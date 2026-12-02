@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { CheckCircle2, Eye, RotateCcw, XCircle } from 'lucide-react';
 import type { ChangeRequestRecord, UserAccount } from '../types/pcms';
-import { canUserApproveStage, WORKFLOW_STAGE_ORDER } from '../utils/workflow';
+import { canUserApproveStage, getStageDecisionCopy, WORKFLOW_STAGE_ORDER } from '../utils/workflow';
 import { StatusText } from './ui/StatusBadge';
 
 interface ApprovalCenterProps {
@@ -122,15 +122,15 @@ export function ApprovalCenter({
           </div>
 
           {/* Decision Panel */}
-          {selected && (
+          {selected && (() => {
+            const gateCopy = getStageDecisionCopy(selected.currentStage);
+            return (
             <div className="lg:col-span-5 surface-card p-6 space-y-6">
               <div className="border-b border-[#E4E7EC] pb-4 space-y-1">
                 <p className="font-mono text-xs font-bold text-[#D97700]">{selected.pcrfNo}</p>
                 <h3 className="text-base font-bold text-[#111318]">{selected.title}</h3>
-                <p className="text-xs text-[#5C6470]">
-                  Submitted by {selected.createdBy} ({selected.form1.department}) · Due{' '}
-                  <span className="font-mono tabular-nums">{selected.dueDate}</span>
-                </p>
+                <p className="text-xs font-semibold text-[#111318] mt-1">{gateCopy.gateTitle}</p>
+                <p className="text-xs text-[#5C6470]">{gateCopy.gateDescription}</p>
               </div>
 
               <div className="space-y-4 text-xs">
@@ -175,29 +175,34 @@ export function ApprovalCenter({
                   className="flex-1 btn-primary"
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  <span>Approve</span>
+                  <span>{gateCopy.approveLabel}</span>
                 </button>
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => handleAction('RETURN')}
-                  className="btn-secondary"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  <span>Return</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => handleAction('REJECT')}
-                  className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg border border-red-600 text-red-600 text-[13px] font-semibold hover:bg-red-50 cursor-pointer disabled:opacity-55 transition-colors"
-                >
-                  <XCircle className="w-4 h-4" />
-                  <span>Reject</span>
-                </button>
+                {gateCopy.allowReturn && gateCopy.returnLabel && (
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => handleAction('RETURN')}
+                    className="btn-secondary"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>{gateCopy.returnLabel}</span>
+                  </button>
+                )}
+                {gateCopy.allowReject && gateCopy.rejectLabel && (
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => handleAction('REJECT')}
+                    className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg border border-red-600 text-red-600 text-[13px] font-semibold hover:bg-red-50 cursor-pointer disabled:opacity-55 transition-colors"
+                  >
+                    <XCircle className="w-4 h-4" />
+                    <span>{gateCopy.rejectLabel}</span>
+                  </button>
+                )}
               </div>
             </div>
-          )}
+            );
+          })()}
         </div>
       )}
     </div>

@@ -13,19 +13,191 @@ import type {
 
 export const WORKFLOW_STAGE_ORDER: Array<{
   key: WorkflowStageKey;
+  stageNumber: string;
   label: string;
   formCode?: string;
+  gateQuestion?: string;
+  gateNote?: string;
 }> = [
-  { key: 'PCRF', label: 'Process Change Requisition', formCode: 'QF/07/MRO-15' },
-  { key: 'FEASIBILITY', label: 'Feasibility Report', formCode: 'QF/07/MRO-02' },
-  { key: 'RISK_ANALYSIS', label: 'Risk Analysis', formCode: 'QF/07/MKT-14' },
-  { key: 'TIMING_PLAN', label: 'Timing Plan', formCode: 'QF/07/MKT-08' },
-  { key: 'INTERNAL_APPROVAL', label: 'Plant Head / Internal Approval' },
-  { key: 'CHANGE_CHECKLIST', label: 'Change Management Checklist', formCode: 'QF/07/MRO-03' },
-  { key: 'PTR', label: 'PTR Initiation', formCode: 'QF/07/MRO-16' },
-  { key: 'PPAP', label: 'PPAP Initiation', formCode: 'QF/07/MRO-05' },
-  { key: 'CLOSURE', label: 'Final Closure' },
+  {
+    key: 'PCRF',
+    stageNumber: '01',
+    label: '01 Change Initiation',
+    formCode: 'QF/07/MRO-15',
+  },
+  {
+    key: 'CHANGE_CHECKLIST',
+    stageNumber: '02',
+    label: '02 Change Tracking',
+    formCode: 'QF/07/MRO-03',
+  },
+  {
+    key: 'FEASIBILITY',
+    stageNumber: '03',
+    label: '03 Feasibility Report',
+    formCode: 'QF/07/MRO-02',
+    gateQuestion: 'CFT Gate 1 — Feasible?',
+    gateNote: 'Yes → advance to 04 Risk Analysis · No → close the request as Rejected with documented reasons.',
+  },
+  {
+    key: 'RISK_ANALYSIS',
+    stageNumber: '04',
+    label: '04 Risk Analysis',
+    formCode: 'QF/07/MKT-14',
+    gateQuestion: 'Risk Assessment Ok?',
+    gateNote: 'Ok → routes to Internal approval from Unit head (Form 1 sign-off) before 05 Timing Plan.',
+  },
+  {
+    key: 'INTERNAL_APPROVAL',
+    stageNumber: '04B',
+    label: 'Unit Head Internal Approval',
+    formCode: 'QF/07/MRO-15',
+    gateQuestion: 'Internal approval from Unit head',
+    gateNote: 'Records Unit Head internal approval on 01 Change Initiation (Form 1) and advances to 05 Timing Plan.',
+  },
+  {
+    key: 'TIMING_PLAN',
+    stageNumber: '05',
+    label: '05 Timing Plan',
+    formCode: 'QF/07/MKT-08',
+  },
+  {
+    key: 'PTR',
+    stageNumber: '06',
+    label: '06 PTR Initiation',
+    formCode: 'QF/07/MRO-16',
+    gateQuestion: 'CFT Gate 2 — PTR OK?',
+    gateNote: 'Yes → advance to 07 PPAP Initiation · No: revise & re-trial → loops back to 05 Timing Plan.',
+  },
+  {
+    key: 'PPAP',
+    stageNumber: '07',
+    label: '07 PPAP Initiation',
+    formCode: 'QF/07/MRO-05',
+    gateQuestion: 'CFT Gate 3 — PPAP OK?',
+    gateNote: 'Yes → advance to Close-Out (Update SOPs & controls) · No → Revise and resubmit PPAP (loops back to 07 PPAP Initiation).',
+  },
+  {
+    key: 'CLOSEOUT_SOPS',
+    stageNumber: 'CO-1',
+    label: 'Close-Out: Update SOPs & Controls',
+    formCode: 'QF/07/MRO-03',
+    gateQuestion: 'SOPs & Controls Updated in Change Tracking?',
+    gateNote: 'Document updates should be tracked through the Change Tracking sheet before final closure.',
+  },
+  {
+    key: 'CLOSURE',
+    stageNumber: 'CO-2',
+    label: 'Close-Out: Close & Record Impact',
+  },
 ];
+
+export interface StageDecisionCopy {
+  gateTitle: string;
+  gateDescription: string;
+  approveLabel: string;
+  returnLabel?: string;
+  rejectLabel?: string;
+  allowReturn: boolean;
+  allowReject: boolean;
+}
+
+export function getStageDecisionCopy(stageKey: WorkflowStageKey): StageDecisionCopy {
+  switch (stageKey) {
+    case 'PCRF':
+      return {
+        gateTitle: '01 Change Initiation — HOD / Unit Review',
+        gateDescription: 'Verify 4M change initiation details and forward to 02 Change Tracking.',
+        approveLabel: 'Approve & Move to 02 Change Tracking',
+        returnLabel: 'Return for Correction',
+        allowReturn: true,
+        allowReject: false,
+      };
+    case 'CHANGE_CHECKLIST':
+      return {
+        gateTitle: '02 Change Tracking — Impact Tracking Sheet Verification',
+        gateDescription: 'Confirm initial 33-point Change Tracking impact sheet before 03 Feasibility Report.',
+        approveLabel: 'Approve & Move to 03 Feasibility Report',
+        returnLabel: 'Return to Revise Tracking Sheet',
+        allowReturn: true,
+        allowReject: false,
+      };
+    case 'FEASIBILITY':
+      return {
+        gateTitle: 'CFT Decision Gate 1 — Feasible?',
+        gateDescription: 'Solid path (Yes): advance to 04 Risk Analysis. Dashed "No": close the request with documented reasons.',
+        approveLabel: 'Feasible (Yes) → 04 Risk Analysis',
+        returnLabel: 'Return for Feasibility Rework',
+        rejectLabel: 'No — Reject & Close with Reasons',
+        allowReturn: true,
+        allowReject: true,
+      };
+    case 'RISK_ANALYSIS':
+      return {
+        gateTitle: '04 Risk Analysis — CFT Evaluation (Ok → Unit Head Approval)',
+        gateDescription: 'When Risk Analysis is Ok, routes to Internal approval from Unit head on 01 Change Initiation.',
+        approveLabel: 'Risk Analysis Ok → Unit Head Internal Approval',
+        returnLabel: 'Return for Risk Mitigation',
+        allowReturn: true,
+        allowReject: false,
+      };
+    case 'INTERNAL_APPROVAL':
+      return {
+        gateTitle: 'Internal Approval from Unit Head (Form 1 Sign-off)',
+        gateDescription: 'Unit Head records internal approval on 01 Change Initiation and releases the request to 05 Timing Plan.',
+        approveLabel: 'Grant Unit Head Approval → 05 Timing Plan',
+        returnLabel: 'Return to 01 Change Initiation',
+        rejectLabel: 'Reject Change Request',
+        allowReturn: true,
+        allowReject: true,
+      };
+    case 'TIMING_PLAN':
+      return {
+        gateTitle: '05 Timing Plan — APQP Schedule Sign-off',
+        gateDescription: 'Approve the APQP Timing Plan schedule to initiate 06 PTR Initiation.',
+        approveLabel: 'Approve Timing Plan → 06 PTR Initiation',
+        returnLabel: 'Return to Revise Timing Plan',
+        allowReturn: true,
+        allowReject: false,
+      };
+    case 'PTR':
+      return {
+        gateTitle: 'CFT Decision Gate 2 — PTR OK?',
+        gateDescription: 'Solid path (Yes): advance to 07 PPAP Initiation. Dashed "No: revise & re-trial": loops back to 05 Timing Plan.',
+        approveLabel: 'PTR OK (Yes) → 07 PPAP Initiation',
+        returnLabel: 'No: Revise & Re-Trial (Back to 05 Timing Plan)',
+        allowReturn: true,
+        allowReject: false,
+      };
+    case 'PPAP':
+      return {
+        gateTitle: 'CFT Decision Gate 3 — PPAP OK?',
+        gateDescription: 'Solid path (Yes): advance to Close-Out (Update SOPs & controls). Dashed "No": Revise and resubmit PPAP (loops back to 07 PPAP Initiation).',
+        approveLabel: 'PPAP OK (Yes) → Close-Out: Update SOPs & Controls',
+        returnLabel: 'No: Revise and Resubmit PPAP',
+        allowReturn: true,
+        allowReject: false,
+      };
+    case 'CLOSEOUT_SOPS':
+      return {
+        gateTitle: 'CLOSE-OUT 1 — Update SOPs & Controls (Tracked in Change Tracking)',
+        gateDescription: 'Verify all document, SOP, PFD, and Control Plan updates are tracked in the Change Tracking sheet (QF/07/MRO-03).',
+        approveLabel: 'SOPs & Change Tracking Verified → Close & Record Impact',
+        returnLabel: 'Return to Update Change Tracking Sheet',
+        allowReturn: true,
+        allowReject: false,
+      };
+    case 'CLOSURE':
+    default:
+      return {
+        gateTitle: 'CLOSE-OUT 2 — Close & Record Impact',
+        gateDescription: 'Record final QCD impact and formally close the change request.',
+        approveLabel: 'Close & Record Impact (Final Closure)',
+        allowReturn: false,
+        allowReject: false,
+      };
+  }
+}
 
 export const PARTICULARS_DROPDOWN_OPTIONS = [
   'Process Parameter Modification',
@@ -428,20 +600,22 @@ export function canUserApproveStage(role: UserRole, stageKey: WorkflowStageKey):
   switch (stageKey) {
     case 'PCRF':
       return role === 'HOD' || role === 'HOF' || role === 'COF';
+    case 'CHANGE_CHECKLIST':
+      return role === 'CFT' || role === 'CFT_LEADER' || role === 'HOD' || role === 'COF';
     case 'FEASIBILITY':
       return role === 'CFT' || role === 'CFT_LEADER' || role === 'COF';
     case 'RISK_ANALYSIS':
       return role === 'CFT' || role === 'CFT_LEADER';
-    case 'TIMING_PLAN':
-      return role === 'CFT_LEADER' || role === 'PLANT_HEAD';
     case 'INTERNAL_APPROVAL':
       return role === 'PLANT_HEAD' || role === 'HOF' || role === 'COF';
-    case 'CHANGE_CHECKLIST':
-      return role === 'CFT' || role === 'CFT_LEADER' || role === 'HOD';
+    case 'TIMING_PLAN':
+      return role === 'CFT_LEADER' || role === 'PLANT_HEAD' || role === 'COF';
     case 'PTR':
       return role === 'CFT' || role === 'CFT_LEADER' || role === 'HOD';
     case 'PPAP':
-      return role === 'CFT_LEADER' || role === 'PLANT_HEAD' || role === 'HOF';
+      return role === 'CFT_LEADER' || role === 'PLANT_HEAD' || role === 'HOF' || role === 'CFT';
+    case 'CLOSEOUT_SOPS':
+      return role === 'CFT' || role === 'CFT_LEADER' || role === 'HOD' || role === 'PLANT_HEAD';
     case 'CLOSURE':
       return role === 'PLANT_HEAD' || role === 'CFT_LEADER';
     default:
@@ -457,22 +631,40 @@ export function applyWorkflowDecision(
   comments: string,
 ): ChangeRequestRecord {
   const now = new Date().toISOString().slice(0, 10);
+  const baseWorkflow =
+    record.workflow && record.workflow.length === WORKFLOW_STAGE_ORDER.length
+      ? record.workflow
+      : WORKFLOW_STAGE_ORDER.map((stage) => {
+          const existingMatch = (record.workflow || []).find((w) => w.key === stage.key);
+          return (
+            existingMatch || {
+              key: stage.key,
+              label: stage.label,
+              formCode: stage.formCode,
+              status: stage.key === record.currentStage ? ('IN_PROGRESS' as const) : ('PENDING' as const),
+            }
+          );
+        });
+
   const currentIdx = WORKFLOW_STAGE_ORDER.findIndex((s) => s.key === record.currentStage);
   if (currentIdx === -1) return record;
 
-  const updatedWorkflow = record.workflow.map((st, idx) => {
-    if (idx !== currentIdx) return st;
+  const updatedWorkflow = baseWorkflow.map((st, idx) => {
+    const canonicalMeta = WORKFLOW_STAGE_ORDER[idx];
+    const syncedSt = { ...st, label: canonicalMeta.label, formCode: canonicalMeta.formCode };
+    if (idx !== currentIdx) return syncedSt;
     if (decision === 'APPROVE') {
-      return { ...st, status: 'COMPLETED' as const, updatedAt: now, updatedBy: actorName, comments };
+      return { ...syncedSt, status: 'COMPLETED' as const, updatedAt: now, updatedBy: actorName, comments };
     }
     if (decision === 'REJECT') {
-      return { ...st, status: 'REJECTED' as const, updatedAt: now, updatedBy: actorName, comments };
+      return { ...syncedSt, status: 'REJECTED' as const, updatedAt: now, updatedBy: actorName, comments };
     }
-    return { ...st, status: 'RETURNED' as const, updatedAt: now, updatedBy: actorName, comments };
+    return { ...syncedSt, status: 'RETURNED' as const, updatedAt: now, updatedBy: actorName, comments };
   });
 
-  let nextStage = record.currentStage;
+  let nextStage: WorkflowStageKey = record.currentStage;
   let nextOverallStatus = record.overallStatus;
+  let actionLabel = '';
 
   if (decision === 'APPROVE') {
     if (currentIdx + 1 < WORKFLOW_STAGE_ORDER.length) {
@@ -485,14 +677,92 @@ export function applyWorkflowDecision(
     } else {
       nextOverallStatus = 'Closed';
     }
+
+    if (record.currentStage === 'FEASIBILITY') {
+      actionLabel = 'CFT Gate 1 (Feasible? = Yes) — Approved 03 Feasibility Report';
+    } else if (record.currentStage === 'RISK_ANALYSIS') {
+      actionLabel = '04 Risk Analysis Ok — Routed for Internal Approval from Unit Head';
+    } else if (record.currentStage === 'INTERNAL_APPROVAL') {
+      actionLabel = 'Internal Approval from Unit Head granted on 01 Change Initiation';
+    } else if (record.currentStage === 'PTR') {
+      actionLabel = 'CFT Gate 2 (PTR OK? = Yes) — Approved 06 PTR Initiation';
+    } else if (record.currentStage === 'PPAP') {
+      actionLabel = 'CFT Gate 3 (PPAP OK? = Yes) — Approved 07 PPAP Initiation';
+    } else if (record.currentStage === 'CLOSEOUT_SOPS') {
+      actionLabel = 'Close-Out: Updated SOPs & Controls tracked in Change Tracking';
+    } else if (record.currentStage === 'CLOSURE') {
+      actionLabel = 'Close-Out: Closed & Recorded Final Impact';
+    } else {
+      actionLabel = `Approved ${WORKFLOW_STAGE_ORDER[currentIdx].label}`;
+    }
   } else if (decision === 'REJECT') {
     nextOverallStatus = 'Rejected';
+    actionLabel =
+      record.currentStage === 'FEASIBILITY'
+        ? 'CFT Gate 1 (Feasible? = No) — Rejected & closed request with documented reasons'
+        : `Rejected ${WORKFLOW_STAGE_ORDER[currentIdx].label}`;
   } else {
+    // Conditional CFT Gate loopbacks matching the MCMS workflow diagram:
+    // - PTR OK? = No ("No: revise & re-trial") -> loops back to 05 TIMING_PLAN
+    // - PPAP OK? = No ("Revise and resubmit PPAP") -> loops back to 07 PPAP
+    // - INTERNAL_APPROVAL Return -> loops back to 01 PCRF (Change Initiation)
     nextOverallStatus = 'Returned';
+    if (record.currentStage === 'PTR') {
+      nextStage = 'TIMING_PLAN';
+      const timingIdx = WORKFLOW_STAGE_ORDER.findIndex((s) => s.key === 'TIMING_PLAN');
+      if (timingIdx !== -1) {
+        updatedWorkflow[timingIdx] = {
+          ...updatedWorkflow[timingIdx],
+          status: 'IN_PROGRESS',
+          updatedAt: now,
+          updatedBy: actorName,
+          comments,
+        };
+      }
+      actionLabel = 'CFT Gate 2 (PTR OK? = No: revise & re-trial) — Looped back to 05 Timing Plan';
+    } else if (record.currentStage === 'PPAP') {
+      nextStage = 'PPAP';
+      updatedWorkflow[currentIdx] = {
+        ...updatedWorkflow[currentIdx],
+        status: 'IN_PROGRESS',
+        updatedAt: now,
+        updatedBy: actorName,
+        comments,
+      };
+      actionLabel = 'CFT Gate 3 (PPAP OK? = No) — Revise and resubmit PPAP (07 PPAP Initiation)';
+    } else if (record.currentStage === 'INTERNAL_APPROVAL') {
+      nextStage = 'PCRF';
+      const pcrfIdx = WORKFLOW_STAGE_ORDER.findIndex((s) => s.key === 'PCRF');
+      if (pcrfIdx !== -1) {
+        updatedWorkflow[pcrfIdx] = {
+          ...updatedWorkflow[pcrfIdx],
+          status: 'IN_PROGRESS',
+          updatedAt: now,
+          updatedBy: actorName,
+          comments,
+        };
+      }
+      actionLabel = 'Unit Head returned request to 01 Change Initiation';
+    } else {
+      actionLabel = `Returned ${WORKFLOW_STAGE_ORDER[currentIdx].label} for correction`;
+    }
+  }
+
+  let updatedForm1 = record.form1;
+  if (record.currentStage === 'INTERNAL_APPROVAL') {
+    updatedForm1 = {
+      ...record.form1,
+      internalApprovalStatus:
+        decision === 'APPROVE' ? 'Approved' : decision === 'REJECT' ? 'Rejected' : 'Pending',
+      plantHeadApproval:
+        decision === 'APPROVE' ? 'Approved' : decision === 'REJECT' ? 'Rejected' : 'Pending',
+      plantHeadSign: `${actorName} (${now})`,
+    };
   }
 
   return {
     ...record,
+    form1: updatedForm1,
     currentStage: nextStage,
     overallStatus: nextOverallStatus,
     updatedAt: now,
@@ -503,12 +773,7 @@ export function applyWorkflowDecision(
         timestamp: new Date().toISOString(),
         actorName,
         actorRole,
-        action:
-          decision === 'APPROVE'
-            ? `Approved ${WORKFLOW_STAGE_ORDER[currentIdx].label}`
-            : decision === 'REJECT'
-            ? `Rejected ${WORKFLOW_STAGE_ORDER[currentIdx].label}`
-            : `Returned ${WORKFLOW_STAGE_ORDER[currentIdx].label} for correction`,
+        action: actionLabel,
         stage: WORKFLOW_STAGE_ORDER[currentIdx].label,
         comments,
       },

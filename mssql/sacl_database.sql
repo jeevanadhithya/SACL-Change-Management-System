@@ -188,13 +188,24 @@ BEGIN
     CONSTRAINT CK_ChangeRequests_Priority CHECK (priority IN (N'Critical', N'High', N'Normal')),
     CONSTRAINT CK_ChangeRequests_Stage CHECK (
       currentStage IN (
-        N'PCRF', N'FEASIBILITY', N'RISK_ANALYSIS', N'TIMING_PLAN',
-        N'INTERNAL_APPROVAL', N'CHANGE_CHECKLIST', N'PTR', N'PPAP', N'CLOSURE'
+        N'PCRF', N'CHANGE_CHECKLIST', N'FEASIBILITY', N'RISK_ANALYSIS',
+        N'INTERNAL_APPROVAL', N'TIMING_PLAN', N'PTR', N'PPAP', N'CLOSEOUT_SOPS', N'CLOSURE'
       )
     ),
     CONSTRAINT CK_ChangeRequests_WorkflowJson CHECK (ISJSON(workflowJson) = 1),
     CONSTRAINT CK_ChangeRequests_DocumentsJson CHECK (ISJSON(documentsJson) = 1),
     CONSTRAINT CK_ChangeRequests_HistoryJson CHECK (ISJSON(activityHistoryJson) = 1)
+  );
+END
+ELSE
+BEGIN
+  IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = N'CK_ChangeRequests_Stage' AND parent_object_id = OBJECT_ID(N'dbo.ChangeRequests'))
+    ALTER TABLE dbo.ChangeRequests DROP CONSTRAINT CK_ChangeRequests_Stage;
+  ALTER TABLE dbo.ChangeRequests ADD CONSTRAINT CK_ChangeRequests_Stage CHECK (
+    currentStage IN (
+      N'PCRF', N'CHANGE_CHECKLIST', N'FEASIBILITY', N'RISK_ANALYSIS',
+      N'INTERNAL_APPROVAL', N'TIMING_PLAN', N'PTR', N'PPAP', N'CLOSEOUT_SOPS', N'CLOSURE'
+    )
   );
 END;
 GO

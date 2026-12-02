@@ -277,16 +277,75 @@ test('canAdvancePTRStage enforces PTR 1 -> PTR 2 -> PTR 3 progression', () => {
   assert.equal(canAdvancePTRStage(ptr, 'ptr3').allowed, true);
 });
 
-test('RBAC and workflow progression work as expected', () => {
+test('RBAC and MCMS 7-stage + 3 CFT decision gate workflow progression work as expected', () => {
   assert.equal(canUserApproveStage('EMPLOYEE', 'PCRF'), false);
   assert.equal(canUserApproveStage('HOD', 'PCRF'), true);
   assert.equal(canUserApproveStage('PLANT_HEAD', 'INTERNAL_APPROVAL'), true);
   assert.equal(canUserApproveStage('HOF', 'FEASIBILITY'), false);
   assert.equal(canUserApproveStage('COF', 'FEASIBILITY'), true);
+  assert.equal(canUserApproveStage('CFT_LEADER', 'CLOSEOUT_SOPS'), true);
 
+  // Stage 01 Change Initiation -> Stage 02 Change Tracking
   const rec = makeDummyRecord();
-  const approved = applyWorkflowDecision(rec, 'APPROVE', 'S. Murugan', 'HOD', 'Verified and approved');
-  assert.equal(approved.currentStage, 'FEASIBILITY');
-  assert.equal(approved.workflow[0].status, 'COMPLETED');
-  assert.equal(approved.workflow[1].status, 'IN_PROGRESS');
+  const s2 = applyWorkflowDecision(rec, 'APPROVE', 'S. Murugan', 'HOD', 'Initiation verified');
+  assert.equal(s2.currentStage, 'CHANGE_CHECKLIST');
+  assert.equal(s2.workflow[0].status, 'COMPLETED');
+  assert.equal(s2.workflow[1].status, 'IN_PROGRESS');
+
+  // Stage 02 Change Tracking -> Stage 03 Feasibility Report
+  const s3 = applyWorkflowDecision(s2, 'APPROVE', 'D. Prakash Raj', 'CFT_LEADER', 'Tracking initialized');
+  assert.equal(s3.currentStage, 'FEASIBILITY');
+
+  // CFT Gate 1 (Feasible? = No) -> Rejected with documented reasons
+  const rejectedAtFeasibility = applyWorkflowDecision(
+    s3,
+    'REJECT',
+    'D. Prakash Raj',
+    'CFT_LEADER',
+    'Spindle load exceeds VMC capability',
+  );
+  assert.equal(rejectedAtFeasibility.overallStatus, 'Rejected');
+
+  // CFT Gate 1 (Feasible? = Yes) -> Stage 04 Risk Analysis
+  const s4 = applyWorkflowDecision(s3, 'APPROVE', 'D. Prakash Raj', 'CFT_LEADER', 'Feasible');
+  assert.equal(s4.currentStage, 'RISK_ANALYSIS');
+
+  // Stage 04 Risk Analysis (Ok) -> Internal approval from Unit head
+  const s4b = applyWorkflowDecision(s4, 'APPROVE', 'P. Anitha', 'CFT', 'Risk Level L - Ok');
+  assert.equal(s4b.currentStage, 'INTERNAL_APPROVAL');
+
+  // Unit Head Internal Approval -> records approval on Form 1 (01 Change Initiation) & advances to 05 Timing Plan
+  const s5 = applyWorkflowDecision(s4b, 'APPROVE', 'N. Chandrasekhar', 'PLANT_HEAD', 'Unit Head approved');
+  assert.equal(s5.currentStage, 'TIMING_PLAN');
+  assert.equal(s5.form1.internalApprovalStatus, 'Approved');
+
+  // Stage 05 Timing Plan -> Stage 06 PTR Initiation
+  const s6 = applyWorkflowDecision(s5, 'APPROVE', 'D. Prakash Raj', 'CFT_LEADER', 'Timing plan locked');
+  assert.equal(s6.currentStage, 'PTR');
+
+  // CFT Gate 2 (PTR OK? = No: revise & re-trial) -> Loops back to Stage 05 Timing Plan
+  const ptrLoopback = applyWorkflowDecision(s6, 'RETURN', 'P. Anitha', 'CFT', 'No: revise & re-trial');
+  assert.equal(ptrLoopback.currentStage, 'TIMING_PLAN');
+  assert.equal(ptrLoopback.overallStatus, 'Returned');
+
+  // CFT Gate 2 (PTR OK? = Yes) -> Stage 07 PPAP Initiation
+  const s7 = applyWorkflowDecision(s6, 'APPROVE', 'D. Prakash Raj', 'CFT_LEADER', 'PTR 1-3 OK');
+  assert.equal(s7.currentStage, 'PPAP');
+
+  // CFT Gate 3 (PPAP OK? = No: Revise and resubmit PPAP) -> Loops back to Stage 07 PPAP Initiation
+  const ppapLoopback = applyWorkflowDecision(s7, 'RETURN', 'D. Prakash Raj', 'CFT_LEADER', 'Revise dimensional report');
+  assert.equal(ppapLoopback.currentStage, 'PPAP');
+  assert.equal(ppapLoopback.overallStatus, 'Returned');
+
+  // CFT Gate 3 (PPAP OK? = Yes) -> Close-Out: Update SOPs & controls
+  const co1 = applyWorkflowDecision(s7, 'APPROVE', 'D. Prakash Raj', 'CFT_LEADER', 'PPAP PSW approved');
+  assert.equal(co1.currentStage, 'CLOSEOUT_SOPS');
+
+  // Close-Out 1 (Update SOPs & controls tracked via Change Tracking) -> Close-Out 2: Close & record impact
+  const co2 = applyWorkflowDecision(co1, 'APPROVE', 'D. Prakash Raj', 'CFT_LEADER', 'SOPs & Change Tracking updated');
+  assert.equal(co2.currentStage, 'CLOSURE');
+
+  // Close-Out 2 (Close & record impact) -> Final Closed status
+  const closed = applyWorkflowDecision(co2, 'APPROVE', 'N. Chandrasekhar', 'PLANT_HEAD', 'Impact recorded and closed');
+  assert.equal(closed.overallStatus, 'Closed');
 });

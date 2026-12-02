@@ -3,15 +3,29 @@ const { fetchFullPCRF } = require('./processChangeRequisitionFormController');
 
 const STAGE_ORDER = [
   'PCRF',
+  'CHANGE_CHECKLIST',
   'FEASIBILITY',
   'RISK_ANALYSIS',
-  'TIMING_PLAN',
   'INTERNAL_APPROVAL',
-  'CHANGE_CHECKLIST',
+  'TIMING_PLAN',
   'PTR',
   'PPAP',
+  'CLOSEOUT_SOPS',
   'CLOSURE',
 ];
+
+const STAGE_LABELS = {
+  PCRF: '01 Change Initiation',
+  CHANGE_CHECKLIST: '02 Change Tracking',
+  FEASIBILITY: '03 Feasibility Report',
+  RISK_ANALYSIS: '04 Risk Analysis',
+  INTERNAL_APPROVAL: 'Unit Head Internal Approval',
+  TIMING_PLAN: '05 Timing Plan',
+  PTR: '06 PTR Initiation',
+  PPAP: '07 PPAP Initiation',
+  CLOSEOUT_SOPS: 'Close-Out: Update SOPs & Controls',
+  CLOSURE: 'Close-Out: Close & Record Impact',
+};
 
 exports.getMasterData = async (_req, res) => {
   try {
@@ -36,14 +50,15 @@ exports.getMasterData = async (_req, res) => {
 
 const STAGE_APPROVER_ROLES = {
   PCRF: ['HOD', 'HOF', 'COF', 'ADMIN'],
+  CHANGE_CHECKLIST: ['CFT', 'CFT_LEADER', 'HOD', 'COF', 'ADMIN'],
   FEASIBILITY: ['CFT', 'CFT_LEADER', 'COF', 'ADMIN'],
   RISK_ANALYSIS: ['CFT', 'CFT_LEADER', 'ADMIN'],
-  TIMING_PLAN: ['CFT_LEADER', 'COF', 'ADMIN'],
-  INTERNAL_APPROVAL: ['PLANT_HEAD', 'COF', 'ADMIN'],
-  CHANGE_CHECKLIST: ['CFT', 'CFT_LEADER', 'ADMIN'],
+  INTERNAL_APPROVAL: ['PLANT_HEAD', 'HOF', 'COF', 'ADMIN'],
+  TIMING_PLAN: ['CFT_LEADER', 'PLANT_HEAD', 'COF', 'ADMIN'],
   PTR: ['CFT', 'CFT_LEADER', 'HOD', 'ADMIN'],
-  PPAP: ['CFT_LEADER', 'PLANT_HEAD', 'ADMIN'],
-  CLOSURE: ['PLANT_HEAD', 'ADMIN'],
+  PPAP: ['CFT_LEADER', 'PLANT_HEAD', 'HOF', 'CFT', 'ADMIN'],
+  CLOSEOUT_SOPS: ['CFT', 'CFT_LEADER', 'HOD', 'PLANT_HEAD', 'ADMIN'],
+  CLOSURE: ['PLANT_HEAD', 'CFT_LEADER', 'ADMIN'],
 };
 
 exports.submitDecision = async (req, res) => {
@@ -70,10 +85,26 @@ exports.submitDecision = async (req, res) => {
     let nextStage = existing.currentStage;
     let nextStatus = existing.overallStatus;
 
-    const workflow = (existing.workflow || []).map((w, idx) => {
-      if (idx !== currentIdx) return w;
+    const baseWorkflow =
+      Array.isArray(existing.workflow) && existing.workflow.length === STAGE_ORDER.length
+        ? existing.workflow
+        : STAGE_ORDER.map((key) => {
+            const match = (existing.workflow || []).find((w) => w.key === key);
+            return (
+              match || {
+                key,
+                label: STAGE_LABELS[key] || key,
+                status: key === existing.currentStage ? 'IN_PROGRESS' : 'PENDING',
+              }
+            );
+          });
+
+    const workflow = baseWorkflow.map((w, idx) => {
+      const key = STAGE_ORDER[idx];
+      const synced = { ...w, key, label: STAGE_LABELS[key] || w.label };
+      if (idx !== currentIdx) return synced;
       return {
-        ...w,
+        ...synced,
         status: decision === 'APPROVE' ? 'COMPLETED' : decision === 'REJECT' ? 'REJECTED' : 'RETURNED',
         updatedAt: now,
         updatedBy: actorName,
@@ -95,6 +126,39 @@ exports.submitDecision = async (req, res) => {
       nextStatus = 'Rejected';
     } else {
       nextStatus = 'Returned';
+      if (existing.currentStage === 'PTR') {
+        nextStage = 'TIMING_PLAN';
+        const timingIdx = STAGE_ORDER.indexOf('TIMING_PLAN');
+        if (timingIdx !== -1 && workflow[timingIdx]) {
+          workflow[timingIdx].status = 'IN_PROGRESS';
+        }
+      } else if (existing.currentStage === 'PPAP') {
+        nextStage = 'PPAP';
+        if (workflow[currentIdx]) {
+          workflow[currentIdx].status = 'IN_PROGRESS';
+        }
+      } else if (existing.currentStage === 'INTERNAL_APPROVAL') {
+        nextStage = 'PCRF';
+        const pcrfIdx = STAGE_ORDER.indexOf('PCRF');
+        if (pcrfIdx !== -1 && workflow[pcrfIdx]) {
+          workflow[pcrfIdx].status = 'IN_PROGRESS';
+        }
+      }
+    }
+
+    if (existing.currentStage === 'INTERNAL_APPROVAL' && existing.form1) {
+      const nextForm1 = {
+        ...existing.form1,
+        internalApprovalStatus:
+          decision === 'APPROVE' ? 'Approved' : decision === 'REJECT' ? 'Rejected' : 'Pending',
+        plantHeadApproval:
+          decision === 'APPROVE' ? 'Approved' : decision === 'REJECT' ? 'Rejected' : 'Pending',
+        plantHeadSign: `${actorName} (${now})`,
+      };
+      await query(
+        `UPDATE dbo.Form1_PCRF SET formDataJson = @formDataJson, updatedAt = SYSUTCDATETIME() WHERE pcrfId = @id`,
+        { id, formDataJson: JSON.stringify(nextForm1) },
+      );
     }
 
     const history = [
@@ -103,8 +167,8 @@ exports.submitDecision = async (req, res) => {
         timestamp: new Date().toISOString(),
         actorName: actorName || 'Approver',
         actorRole: actorRole || 'HOD',
-        action: `${decision} at ${existing.currentStage}`,
-        stage: existing.currentStage,
+        action: `${decision} at ${STAGE_LABELS[existing.currentStage] || existing.currentStage}`,
+        stage: STAGE_LABELS[existing.currentStage] || existing.currentStage,
         comments: comments || '',
       },
       ...(existing.activityHistory || []),

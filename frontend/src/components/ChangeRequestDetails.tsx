@@ -13,7 +13,13 @@ import type {
   FormIdentifier,
   UserAccount,
 } from '../types/pcms';
-import { canUserApproveStage, computeChecklistProgress, computeOverallRisk, WORKFLOW_STAGE_ORDER } from '../utils/workflow';
+import {
+  canUserApproveStage,
+  computeChecklistProgress,
+  computeOverallRisk,
+  getStageDecisionCopy,
+  WORKFLOW_STAGE_ORDER,
+} from '../utils/workflow';
 import { StatusText } from './ui/StatusBadge';
 import { ProcessChangeRequisitionForm } from './forms/ProcessChangeRequisitionForm';
 import { FeasibilityReportForChangeRequest } from './forms/FeasibilityReportForChangeRequest';
@@ -56,14 +62,14 @@ interface ChangeRequestDetailsProps {
 
 const TABS: Array<{ key: DetailsTabKey; label: string }> = [
   { key: 'overview', label: 'Overview' },
-  { key: 'form1', label: '1. PCRF' },
-  { key: 'form2', label: '2. Feasibility' },
-  { key: 'form3', label: '3. Risk Analysis' },
-  { key: 'form4', label: '4. Timing Plan' },
-  { key: 'approval', label: 'Approval' },
-  { key: 'form5', label: '5. Checklist (4 Pg)' },
-  { key: 'form6', label: '6. PTR' },
-  { key: 'form7', label: '7. PPAP' },
+  { key: 'form1', label: '01 Change Initiation' },
+  { key: 'form5', label: '02 Change Tracking (4 Pg)' },
+  { key: 'form2', label: '03 Feasibility Report' },
+  { key: 'form3', label: '04 Risk Analysis' },
+  { key: 'form4', label: '05 Timing Plan' },
+  { key: 'form6', label: '06 PTR Initiation' },
+  { key: 'form7', label: '07 PPAP Initiation' },
+  { key: 'approval', label: 'CFT Gate / Approval' },
   { key: 'documents', label: 'Documents' },
   { key: 'history', label: 'Activity History' },
 ];
@@ -85,23 +91,25 @@ export function ChangeRequestDetails({
 
   const canApproveCurrent = canUserApproveStage(user.role, record.currentStage);
   const currentStageMeta = WORKFLOW_STAGE_ORDER.find((s) => s.key === record.currentStage);
+  const decisionCopy = getStageDecisionCopy(record.currentStage);
   const riskStats = computeOverallRisk(record.form3.riskRows);
   const checklistStats = computeChecklistProgress(record.form5.items);
 
   const stageToTabMap: Record<string, DetailsTabKey> = {
     PCRF: 'form1',
+    CHANGE_CHECKLIST: 'form5',
     FEASIBILITY: 'form2',
     RISK_ANALYSIS: 'form3',
+    INTERNAL_APPROVAL: 'form1',
     TIMING_PLAN: 'form4',
-    INTERNAL_APPROVAL: 'approval',
-    CHANGE_CHECKLIST: 'form5',
     PTR: 'form6',
     PPAP: 'form7',
+    CLOSEOUT_SOPS: 'form5',
     CLOSURE: 'overview',
   };
 
   const recommendedTab: DetailsTabKey = stageToTabMap[record.currentStage] || 'form1';
-  const FORM_SEQUENCE: DetailsTabKey[] = ['form1', 'form2', 'form3', 'form4', 'form5', 'form6', 'form7'];
+  const FORM_SEQUENCE: DetailsTabKey[] = ['form1', 'form5', 'form2', 'form3', 'form4', 'form6', 'form7'];
   const currentFormIdx = FORM_SEQUENCE.indexOf(activeTab);
 
   async function handleSave<K extends FormIdentifier>(key: K, val: ChangeRequestRecord[K]) {
@@ -201,26 +209,31 @@ export function ChangeRequestDetails({
           </div>
         </div>
 
-        {/* 9-Stage Interactive Workflow Timeline */}
+        {/* 7-Stage + 3 CFT Decision Gates + Close-Out Interactive Workflow Timeline */}
         <div className="pt-6 border-t border-[#E4E7EC]">
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 xl:grid-cols-9 gap-2">
-            {record.workflow.map((st, idx) => {
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 xl:grid-cols-10 gap-2">
+            {WORKFLOW_STAGE_ORDER.map((meta, idx) => {
+              const st = record.workflow.find((w) => w.key === meta.key) || {
+                key: meta.key,
+                label: meta.label,
+                status: meta.key === record.currentStage ? 'IN_PROGRESS' : 'PENDING',
+              };
               const isCompleted = st.status === 'COMPLETED';
-              const isCurrent = st.status === 'IN_PROGRESS';
+              const isCurrent = meta.key === record.currentStage || st.status === 'IN_PROGRESS';
               const isRejected = st.status === 'REJECTED';
               const isReturned = st.status === 'RETURNED';
-              const targetTab = stageToTabMap[st.key] || 'overview';
+              const targetTab = stageToTabMap[meta.key] || 'overview';
               return (
                 <button
-                  key={st.key}
+                  key={meta.key}
                   type="button"
                   onClick={() => setActiveTab(targetTab)}
-                  title={`Open ${st.label}`}
+                  title={`Open ${meta.label}`}
                   className="flex flex-col text-left group cursor-pointer rounded-lg p-2 hover:bg-[#F8F9FB] transition-colors min-w-0"
                 >
                   <div className="flex items-center gap-2 mb-2 w-full">
                     <span
-                      className={`w-6 h-6 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 tabular-nums transition-transform group-hover:scale-105 ${
+                      className={`px-1.5 h-6 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 tabular-nums transition-transform group-hover:scale-105 ${
                         isCompleted
                           ? 'bg-emerald-600 text-white'
                           : isCurrent
@@ -232,7 +245,7 @@ export function ChangeRequestDetails({
                           : 'bg-[#F4F5F7] text-[#5C6470] border border-[#E4E7EC]'
                       }`}
                     >
-                      {idx + 1}
+                      {meta.stageNumber || idx + 1}
                     </span>
                     <div
                       className={`h-0.5 flex-1 ${
@@ -241,7 +254,7 @@ export function ChangeRequestDetails({
                     />
                   </div>
                   <p className="text-[11px] font-bold text-[#111318] group-hover:text-[#D97700] leading-4">
-                    {st.label}
+                    {meta.label}
                   </p>
                   <div className="mt-1">
                     <StatusText status={st.status} />
@@ -317,13 +330,13 @@ export function ChangeRequestDetails({
             <div className="divide-y divide-[#E4E7EC]">
               {(
                 [
-                  ['form1', 'Form 1 — Process Change Requisition (PCRF)', 'QF/07/MRO-15', `${record.form1.particularsRows.length} particular(s)`],
-                  ['form2', 'Form 2 — Feasibility Report', 'QF/07/MRO-02', record.form2.conclusion],
-                  ['form3', 'Form 3 — Risk Analysis Check Sheet', 'QF/07/MKT-14', `Overall Risk: ${record.form3.overallRiskLevel} (${riskStats.evaluatedCount}/${record.form3.riskRows.length})`],
-                  ['form4', 'Form 4 — Timing Plan (APQP Phase I)', 'QF/07/MKT-08', `Go Next Phase: ${record.form4.goForNextPhase}`],
-                  ['form5', 'Form 5 — Change Management Checklist (4 Pages)', 'QF/07/MRO-03', `${checklistStats.percentComplete}% Complete`],
-                  ['form6', 'Form 6 — PTR Initiation (1 / 2 / 3)', 'QF/07/MRO-16', `PTR1: ${record.form6.ptr1.sampleStatus} · PTR2: ${record.form6.ptr2.sampleStatus}`],
-                  ['form7', 'Form 7 — PPAP Initiation & Production Report', 'QF/07/MRO-05', `Submission: ${record.form7.submissionStatus}`],
+                  ['form1', '01 Change Initiation — Process Change Requisition (PCRF)', 'QF/07/MRO-15', `${record.form1.particularsRows.length} particular(s)`],
+                  ['form5', '02 Change Tracking — Checklist for Managing & Tracking Change (4 Pages)', 'QF/07/MRO-03', `${checklistStats.percentComplete}% Complete`],
+                  ['form2', '03 Feasibility Report — CFT Gate 1 (Feasible?)', 'QF/07/MRO-02', record.form2.conclusion],
+                  ['form3', '04 Risk Analysis — Check Sheet (Ok → Unit Head Approval)', 'QF/07/MKT-14', `Overall Risk: ${record.form3.overallRiskLevel} (${riskStats.evaluatedCount}/${record.form3.riskRows.length})`],
+                  ['form4', '05 Timing Plan — APQP Phase I Schedule', 'QF/07/MKT-08', `Go Next Phase: ${record.form4.goForNextPhase}`],
+                  ['form6', '06 PTR Initiation — CFT Gate 2 (PTR OK?)', 'QF/07/MRO-16', `PTR1: ${record.form6.ptr1.sampleStatus} · PTR2: ${record.form6.ptr2.sampleStatus}`],
+                  ['form7', '07 PPAP Initiation — CFT Gate 3 (PPAP OK?)', 'QF/07/MRO-05', `Submission: ${record.form7.submissionStatus}`],
                 ] as const
               ).map(([fKey, label, code, summary]) => (
                 <div key={fKey} className="py-4 flex flex-wrap items-center justify-between gap-4">
@@ -490,26 +503,41 @@ export function ChangeRequestDetails({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E4E7EC] pb-4">
             <div className="space-y-1">
               <h3 className="text-base font-bold text-[#111318]">
-                Stage Approval Gate — {currentStageMeta?.label}
+                {decisionCopy.gateTitle}
               </h3>
               <p className="text-xs text-[#5C6470]">
-                Authorized decisions advance or return the change request across the 9-stage workflow.
+                {decisionCopy.gateDescription}
               </p>
             </div>
             <StatusText status={record.overallStatus} />
           </div>
 
+          {record.currentStage === 'CLOSEOUT_SOPS' && (
+            <div className="p-4 rounded-lg bg-[#FFF6EB] border border-[#F28C00]/30 flex flex-wrap items-center justify-between gap-4 text-xs">
+              <span className="font-semibold text-[#111318]">
+                Document updates should be tracked through the Change Tracking sheet (QF/07/MRO-03).
+              </span>
+              <button
+                type="button"
+                onClick={() => setActiveTab('form5')}
+                className="btn-compact bg-[#121417] hover:bg-[#F28C00] text-white"
+              >
+                Open 02 Change Tracking Sheet →
+              </button>
+            </div>
+          )}
+
           {canApproveCurrent ? (
             <div className="space-y-4">
               <div>
                 <label className="field-label">
-                  Approval / Review Comments &amp; Sign-Off Note
+                  CFT Decision / Review Comments &amp; Documented Reasons
                 </label>
                 <textarea
                   rows={3}
                   value={decisionComments}
                   onChange={(e) => setDecisionComments(e.target.value)}
-                  placeholder="Enter technical review remarks, conditions, or rejection/return justification..."
+                  placeholder="Enter technical review remarks, CFT gate decision notes, or documented rejection/rework reasons..."
                   className="field-textarea"
                 />
               </div>
@@ -522,32 +550,36 @@ export function ChangeRequestDetails({
                   className="btn-primary"
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  <span>Approve &amp; Advance Stage</span>
+                  <span>{decisionCopy.approveLabel}</span>
                 </button>
-                <button
-                  type="button"
-                  disabled={submittingDecision}
-                  onClick={() => handleDecisionSubmit('RETURN')}
-                  className="btn-secondary"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  <span>Return for Correction</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={submittingDecision}
-                  onClick={() => handleDecisionSubmit('REJECT')}
-                  className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg border border-red-600 text-red-600 hover:bg-red-50 text-[13px] font-semibold cursor-pointer disabled:opacity-55 transition-colors"
-                >
-                  <XCircle className="w-4 h-4" />
-                  <span>Reject Change</span>
-                </button>
+                {decisionCopy.allowReturn && decisionCopy.returnLabel && (
+                  <button
+                    type="button"
+                    disabled={submittingDecision}
+                    onClick={() => handleDecisionSubmit('RETURN')}
+                    className="btn-secondary"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>{decisionCopy.returnLabel}</span>
+                  </button>
+                )}
+                {decisionCopy.allowReject && decisionCopy.rejectLabel && (
+                  <button
+                    type="button"
+                    disabled={submittingDecision}
+                    onClick={() => handleDecisionSubmit('REJECT')}
+                    className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg border border-red-600 text-red-600 hover:bg-red-50 text-[13px] font-semibold cursor-pointer disabled:opacity-55 transition-colors"
+                  >
+                    <XCircle className="w-4 h-4" />
+                    <span>{decisionCopy.rejectLabel}</span>
+                  </button>
+                )}
               </div>
             </div>
           ) : (
             <div className="p-4 rounded-lg bg-[#F8F9FB] text-xs text-[#5C6470]">
               Your current role (<strong className="text-[#111318]">{user.role}</strong>) is read-only for the{' '}
-              <strong className="text-[#111318]">{currentStageMeta?.label}</strong> approval gate. Authorized approvers can sign
+              <strong className="text-[#111318]">{currentStageMeta?.label}</strong> gate. Authorized approvers can sign
               off from this screen or the Approval Center.
             </div>
           )}

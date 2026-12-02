@@ -78,13 +78,14 @@ export interface PartMasterRecord {
 
 export type WorkflowStageKey =
   | 'PCRF'
+  | 'CHANGE_CHECKLIST'
   | 'FEASIBILITY'
   | 'RISK_ANALYSIS'
-  | 'TIMING_PLAN'
   | 'INTERNAL_APPROVAL'
-  | 'CHANGE_CHECKLIST'
+  | 'TIMING_PLAN'
   | 'PTR'
   | 'PPAP'
+  | 'CLOSEOUT_SOPS'
   | 'CLOSURE';
 
 export type StageStatus =

@@ -35,13 +35,13 @@ const FORM_CARDS: Array<{
   title: string;
   desc: string;
 }> = [
-  { formKey: 'form1', tabKey: 'form1', code: 'QF/07/MRO-15', title: '1. Process Change Requisition Form', desc: 'Master change requisition, 4M classification, Particulars dropdown, Foundry/Machine Shop comments & SOP reflection.' },
-  { formKey: 'form2', tabKey: 'form2', code: 'QF/07/MRO-02', title: '2. Feasibility Report for Change Request', desc: 'Manufacturing, system, inspection & resource feasibility assessment with 6 CFT member sign-offs.' },
-  { formKey: 'form3', tabKey: 'form3', code: 'QF/07/MKT-14', title: '3. Risk Analysis Check Sheet', desc: '18-point Man/Method/Machine/Material/QCD risk matrix with AP/NAP & H/M/L overall risk scoring.' },
-  { formKey: 'form4', tabKey: 'form4', code: 'QF/07/MKT-08', title: '4. Timing Plan (APQP Phase I)', desc: 'APQP Phase I milestone schedule for Customer, Internal, and Tier-2 alignment with Go/No-Go gate.' },
-  { formKey: 'form5', tabKey: 'form5', code: 'QF/07/MRO-03', title: '5. Checklist for Managing & Tracking Change', desc: 'Complete 4-page 33-item impact checklist with Yes/No termination rule, stock/tooling actions & core team sign-offs.' },
-  { formKey: 'form6', tabKey: 'form6', code: 'QF/07/MRO-16', title: '6. PTR Initiation Form', desc: 'Production Trial Run progression across PTR 1 (5 Nos), PTR 2 (25 Nos), and PTR 3 (50 Nos) with 5-dept approval.' },
-  { formKey: 'form7', tabKey: 'form7', code: 'QF/07/MRO-05', title: '7. PPAP Initiation cum Production Report', desc: 'First production run, PFD/Control Plan revision validation, deviations, PSW approval & dispatch authorization.' },
+  { formKey: 'form1', tabKey: 'form1', code: 'QF/07/MRO-15', title: '01. Change Initiation (PCRF)', desc: 'Master change requisition, 4M classification, Particulars dropdown, Foundry/Machine Shop comments & Unit Head internal approval.' },
+  { formKey: 'form5', tabKey: 'form5', code: 'QF/07/MRO-03', title: '02. Change Tracking (4-Page Checklist)', desc: 'Complete 4-page 33-item impact tracking sheet used at Stage 02 and during Close-Out to track SOP & control updates.' },
+  { formKey: 'form2', tabKey: 'form2', code: 'QF/07/MRO-02', title: '03. Feasibility Report (CFT Gate 1: Feasible?)', desc: 'Manufacturing, system, inspection & resource feasibility assessment with 6 CFT member sign-offs and Feasible? decision gate.' },
+  { formKey: 'form3', tabKey: 'form3', code: 'QF/07/MKT-14', title: '04. Risk Analysis Check Sheet', desc: '18-point Man/Method/Machine/Material/QCD risk matrix (Ok routes to Internal approval from Unit head on 01 Change Initiation).' },
+  { formKey: 'form4', tabKey: 'form4', code: 'QF/07/MKT-08', title: '05. Timing Plan (APQP Phase I)', desc: 'APQP Phase I milestone schedule for Customer, Internal, and Tier-2 alignment; target for PTR revise & re-trial loopback.' },
+  { formKey: 'form6', tabKey: 'form6', code: 'QF/07/MRO-16', title: '06. PTR Initiation Form (CFT Gate 2: PTR OK?)', desc: 'Production Trial Run progression across PTR 1 (5 Nos), PTR 2 (25 Nos), and PTR 3 (50 Nos); No loops back to 05 Timing Plan.' },
+  { formKey: 'form7', tabKey: 'form7', code: 'QF/07/MRO-05', title: '07. PPAP Initiation Report (CFT Gate 3: PPAP OK?)', desc: 'First production run, PFD/Control Plan validation, PSW approval & dispatch authorization; Yes advances to Close-Out SOPs & Impact.' },
 ];
 
 export function ConsultancyFormsHub({
