@@ -2,7 +2,7 @@ const sql = require('mssql');
 
 const dbConfig = {
   user: process.env.DB_USER || 'sa',
-  password: process.env.DB_PASSWORD || 'YourStrongPassword123!',
+  password: process.env.DB_PASSWORD || 'SaclDb@2026!Secure',
   server: process.env.DB_SERVER || 'localhost',
   port: Number(process.env.DB_PORT) || 1433,
   database: process.env.DB_DATABASE || 'SACL',

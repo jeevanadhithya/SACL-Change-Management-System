@@ -7,13 +7,9 @@ const { getPool } = require('./config/db');
 const PORT = Number(process.env.PORT) || 5000;
 const app = express();
 
-const allowedOrigins = process.env.CORS_ORIGIN
-  ? process.env.CORS_ORIGIN.split(',').map((s) => s.trim()).filter(Boolean)
-  : [];
-
 app.use(
   cors({
-    origin: allowedOrigins.length > 0 ? allowedOrigins : true,
+    origin: true,
     credentials: true,
     allowedHeaders: ['Content-Type', 'Authorization', 'x-user-role'],
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],

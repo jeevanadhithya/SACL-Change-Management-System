@@ -36,21 +36,13 @@ cp backend/.env.example backend/.env
 Edit `backend/.env` with your local SQL Server credentials:
 
 ```env
-# Express API Server Port
 PORT=5000
-
-# Microsoft SQL Server Connection Settings
 DB_USER=sa
-DB_PASSWORD=YourStrongPassword123!
+DB_PASSWORD=SaclDb@2026!Secure
 DB_SERVER=localhost
 DB_PORT=1433
 DB_DATABASE=SACL
-
-# JWT Signing Secret (replace with a long random string in production)
-JWT_SECRET=change_this_to_a_long_random_secret_string
-
-# Allowed Frontend Origins (comma-separated for CORS)
-CORS_ORIGIN=http://localhost:3000,http://127.0.0.1:3000
+JWT_SECRET=super_secret_jwt_key_2026
 ```
 
 #### Variable Reference (`backend/.env`)
@@ -59,12 +51,11 @@ CORS_ORIGIN=http://localhost:3000,http://127.0.0.1:3000
 |---|---|---|---|
 | `PORT` | No | `5000` | Port where `backend/server.js` listens for `/api/*` requests. |
 | `DB_USER` | Yes | `sa` | SQL Server login username (SQL Server Authentication). |
-| `DB_PASSWORD` | Yes | — | Password for `DB_USER`. |
+| `DB_PASSWORD` | Yes | `SaclDb@2026!Secure` | Password for `DB_USER`. |
 | `DB_SERVER` | Yes | `localhost` | Hostname or IP of your MSSQL Server (e.g., `localhost`, `127.0.0.1`, or `192.168.x.x`). |
 | `DB_PORT` | No | `1433` | TCP port SQL Server listens on (standard default is `1433`). |
 | `DB_DATABASE` | Yes | `SACL` | Target database name created by `mssql/sacl_database.sql`. |
-| `JWT_SECRET` | Yes | — | Secret key used to sign and verify 12-hour HS256 JWT tokens. |
-| `CORS_ORIGIN` | No | All origins | Comma-separated list of allowed frontend URLs (e.g., `http://localhost:3000`). |
+| `JWT_SECRET` | Yes | `super_secret_jwt_key_2026` | Secret key used to sign and verify 12-hour HS256 JWT tokens. |
 
 > **Important (Using SQL Server Express / Named Instance like `localhost\SQLEXPRESS`):**
 > `backend/config/db.js` connects over TCP using `DB_SERVER` and `DB_PORT` (`1433`). If you use `SQLEXPRESS`, enable **TCP/IP** and set the static TCP Port to `1433` in **SQL Server Configuration Manager** (see Section 5), then keep `DB_SERVER=localhost` and `DB_PORT=1433`.
@@ -98,7 +89,7 @@ REACT_APP_API_URL=http://localhost:5000
 Only needed if you run SQL Server via `docker-compose.yml`:
 
 ```env
-SA_PASSWORD=YourStrongPassword123!
+SA_PASSWORD=SaclDb@2026!Secure
 CLOUDFLARE_TUNNEL_TOKEN=optional_tunnel_token
 ```
 
@@ -124,7 +115,7 @@ It creates the `[SACL]` database, all 15 relational tables, indexes, views, stor
 ### Option 2: Using `sqlcmd` from Command Line
 
 ```bash
-sqlcmd -S localhost,1433 -U sa -P "YourStrongPassword123!" -C -i mssql/sacl_database.sql
+sqlcmd -S localhost,1433 -U sa -P "SaclDb@2026!Secure" -C -i mssql/sacl_database.sql
 ```
 
 ### Option 3: Using Docker SQL Server
@@ -133,7 +124,7 @@ sqlcmd -S localhost,1433 -U sa -P "YourStrongPassword123!" -C -i mssql/sacl_data
 docker compose up -d database
 docker cp mssql/sacl_database.sql sacl-sql2025:/tmp/sacl_database.sql
 docker exec -it sacl-sql2025 /opt/mssql-tools18/bin/sqlcmd \
-  -S localhost -U sa -P "YourStrongPassword123!" -C -i /tmp/sacl_database.sql
+  -S localhost -U sa -P "SaclDb@2026!Secure" -C -i /tmp/sacl_database.sql
 ```
 
 ---
@@ -206,5 +197,4 @@ Open **`http://localhost:3000`** in your browser. All login requests, user accou
 | `ECONNREFUSED` / `Failed to connect to localhost:1433` | TCP/IP disabled or SQL Server stopped | Enable TCP/IP on port `1433` in SQL Server Configuration Manager and start the SQL Server service. |
 | `Login failed for user 'sa'` | Wrong password, `sa` disabled, or Windows-only auth | Enable Mixed Mode authentication, enable `sa` login, verify `DB_PASSWORD` in `backend/.env`, and restart SQL Server. |
 | `Cannot open database "SACL"` | Database script not yet executed | Run `mssql/sacl_database.sql` in SSMS or via `sqlcmd`. |
-| `CORS error` in browser console | Frontend URL not listed in `CORS_ORIGIN` | Add `http://localhost:3000` to `CORS_ORIGIN` in `backend/.env` and restart `backend/server.js`. |
 | `self signed certificate` / TLS error | Connecting to cloud/remote SQL Server requiring TLS | Set `encrypt: true` (keeping `trustServerCertificate: true` for dev) in `backend/config/db.js`. |
