@@ -88,47 +88,20 @@ export function RoleDashboard({
     count: pcrfs.filter((p) => p.currentStage === st.key && p.overallStatus !== 'Closed').length,
   }));
 
-  const roleHeadline: Record<string, { title: string; subtitle: string }> = {
-    ADMIN: {
-      title: 'Administrator Control Tower',
-      subtitle: 'Plant-wide change request volume, company units management, and governance metrics.',
-    },
-    HOF: {
-      title: 'Head of Foundry (HOF) Workspace',
-      subtitle: 'Foundry change approvals, sand/alloy process trials, and pending reviews.',
-    },
-    COF: {
-      title: 'Chief of Facility (COF) Operations',
-      subtitle: 'Cross-facility feasibility coordination, machine shop capacity, and CFT oversight.',
-    },
-    HOD: {
-      title: 'Head of Department (HOD) Dashboard',
-      subtitle: 'Departmental requisitions awaiting initial HOD sign-off and team task tracking.',
-    },
-    EMPLOYEE: {
-      title: 'My Change Requests',
-      subtitle: 'Raise new Process Change Requisitions and track real-time approval progress.',
-    },
-    COMPANY_USER: {
-      title: user.companyName ? `${user.companyName} — Portal` : 'Company Representative Portal',
-      subtitle: 'Raise and monitor Process Change Requisitions for your assigned company and manufactured parts.',
-    },
-    CFT: {
-      title: 'CFT Engineering Workspace',
-      subtitle: 'Feasibility evaluations, risk analysis matrices, checklists, PTR & PPAP execution.',
-    },
-    CFT_LEADER: {
-      title: 'CFT Leader — APQP & Change Control',
-      subtitle: 'Timing plan milestones, team sign-offs, and Plant Head readiness gates.',
-    },
-    PLANT_HEAD: {
-      title: 'Plant Head Executive Dashboard',
-      subtitle: 'Executive approvals, critical & high-risk changes, and plant performance summary.',
-    },
+  const roleHeadline: Record<string, string> = {
+    ADMIN: 'Administrator Control Tower',
+    HOF: 'Head of Foundry (HOF) Workspace',
+    COF: 'Chief of Facility (COF) Operations',
+    HOD: 'Head of Department (HOD) Dashboard',
+    EMPLOYEE: 'My Change Requests',
+    COMPANY_USER: user.companyName ? `${user.companyName} — Portal` : 'Company Representative Portal',
+    CFT: 'CFT Engineering Workspace',
+    CFT_LEADER: 'CFT Leader — APQP & Change Control',
+    PLANT_HEAD: 'Plant Head Executive Dashboard',
   };
 
   const isRequisitionerOnly = user.role === 'EMPLOYEE' || user.role === 'COMPANY_USER';
-  const head = roleHeadline[user.role] || roleHeadline.EMPLOYEE;
+  const headTitle = roleHeadline[user.role] || roleHeadline.EMPLOYEE;
 
   async function handleAdminAddCompany(e: React.FormEvent) {
     e.preventDefault();
@@ -200,9 +173,8 @@ export function RoleDashboard({
             {RoleDisplayLabel(user.role)} · {user.department}
           </p>
           <h2 className="text-2xl leading-8 font-extrabold text-[#111318] tracking-tight">
-            {head.title}
+            {headTitle}
           </h2>
-          <p className="text-sm text-[#5C6470]">{head.subtitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-4 shrink-0">
@@ -291,75 +263,6 @@ export function RoleDashboard({
         </div>
       </div>
 
-      {/* Flattened 3-Step Guided Quick-Action Workflow Strip (Single Elevation) */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {canCreatePCRF ? (
-          <button
-            type="button"
-            onClick={onCreateNew}
-            className="surface-card p-6 text-left hover:border-[#F28C00] hover:bg-[#FFF6EB]/40 transition-colors cursor-pointer group"
-          >
-            <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#D97700]">
-              Step 1 · Initiate
-            </p>
-            <p className="text-sm font-bold text-[#111318] mt-2 group-hover:text-[#D97700] transition-colors">
-              Raise New Change Request →
-            </p>
-            <p className="text-xs text-[#5C6470] mt-1 leading-5">
-              Select plant unit, 4M classification &amp; part details (QF/07/MRO-15).
-            </p>
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => onNavigate('pcrfs')}
-            className="surface-card p-6 text-left hover:border-[#F28C00] hover:bg-[#FFF6EB]/40 transition-colors cursor-pointer group"
-          >
-            <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#D97700]">
-              Step 1 · Track
-            </p>
-            <p className="text-sm font-bold text-[#111318] mt-2 group-hover:text-[#D97700] transition-colors">
-              Browse All Change Requests →
-            </p>
-            <p className="text-xs text-[#5C6470] mt-1 leading-5">
-              Inspect active plant PCRFs, 4M changes, and department submissions.
-            </p>
-          </button>
-        )}
-
-        <button
-          type="button"
-          onClick={() => onNavigate('forms-hub')}
-          className="surface-card p-6 text-left hover:border-[#F28C00] hover:bg-[#FFF6EB]/40 transition-colors cursor-pointer group"
-        >
-          <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#D97700]">
-            Step 2 · Fill &amp; Sync
-          </p>
-          <p className="text-sm font-bold text-[#111318] mt-2 group-hover:text-[#D97700] transition-colors">
-            Open 7 Interconnected Forms →
-          </p>
-          <p className="text-xs text-[#5C6470] mt-1 leading-5">
-            Feasibility, Risk Analysis, Timing Plan, Checklist, PTR &amp; PPAP.
-          </p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigate(isRequisitionerOnly ? 'pcrfs' : 'approvals')}
-          className="surface-card p-6 text-left hover:border-[#F28C00] hover:bg-[#FFF6EB]/40 transition-colors cursor-pointer group"
-        >
-          <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#D97700]">
-            Step 3 · Review &amp; Print
-          </p>
-          <p className="text-sm font-bold text-[#111318] mt-2 group-hover:text-[#D97700] transition-colors">
-            {isRequisitionerOnly ? 'Track Status & Print PDFs →' : 'Review Approvals & Print →'}
-          </p>
-          <p className="text-xs text-[#5C6470] mt-1 leading-5">
-            Sign off pending stage gates and export exact consultancy PDFs.
-          </p>
-        </button>
-      </div>
-
       {/* Admin-Only Company Management Section directly in Admin Dashboard */}
       {user.role === 'ADMIN' && (
         <section className="surface-card overflow-hidden">
@@ -370,11 +273,8 @@ export function RoleDashboard({
               </div>
               <div className="min-w-0">
                 <h3 className="text-sm font-bold text-[#111318]">
-                  Companies &amp; Manufacturing Units (Admin Control)
+                  Companies &amp; Manufacturing Units
                 </h3>
-                <p className="text-xs text-[#5C6470] mt-1">
-                  Only System Administrators can register new group companies and plant units.
-                </p>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">

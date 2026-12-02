@@ -27,7 +27,7 @@ router.get('/auth/portal-accounts', authController.getPortalAccounts);
 router.post('/auth/login', authController.login);
 router.get('/auth/me', verifyToken, authController.me);
 router.put('/auth/profile', verifyToken, authController.updateOwnProfile);
-router.put('/auth/password', verifyToken, authController.changeOwnPassword);
+router.put('/auth/password', verifyToken, requireRole('ADMIN'), authController.changeOwnPassword);
 router.get('/users', verifyToken, requireRole('ADMIN'), authController.getUsers);
 router.post('/users', verifyToken, requireRole('ADMIN'), authController.createUser);
 router.put('/users/:id', verifyToken, requireRole('ADMIN'), authController.updateUser);

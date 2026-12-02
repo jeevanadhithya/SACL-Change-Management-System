@@ -43,15 +43,10 @@ export function PCRFListPage({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div className="space-y-1">
-          <h2 className="text-2xl leading-8 font-extrabold text-[#111318] tracking-tight">
-            All Process Change Requests
-          </h2>
-          <p className="text-sm text-[#5C6470]">
-            Select any PCRF to fill or inspect all 7 interconnected Sakthi Auto consultancy forms.
-          </p>
-        </div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <h2 className="text-2xl leading-8 font-extrabold text-[#111318] tracking-tight">
+          All Process Change Requests
+        </h2>
         {canCreatePCRF && (
           <button
             type="button"

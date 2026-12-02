@@ -62,15 +62,10 @@ export function ConsultancyFormsHub({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div className="space-y-1">
-          <h2 className="text-2xl leading-8 font-extrabold text-[#111318] tracking-tight">
-            Interconnected Consultancy Forms Hub
-          </h2>
-          <p className="text-sm text-[#5C6470]">
-            Select a Change Request to fill or print any of the 7 linked Sakthi Auto official forms.
-          </p>
-        </div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <h2 className="text-2xl leading-8 font-extrabold text-[#111318] tracking-tight">
+          Interconnected Consultancy Forms Hub
+        </h2>
         {pcrfs.length > 0 && (
           <select
             aria-label="Select active Change Request"
@@ -171,15 +166,10 @@ export function MyTasksPage({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div className="space-y-1">
-          <h2 className="text-2xl leading-8 font-extrabold text-[#111318] tracking-tight">
-            My Tasks &amp; Milestones
-          </h2>
-          <p className="text-sm text-[#5C6470]">
-            Active workflow tasks and stage deliverables for {user.name}.
-          </p>
-        </div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <h2 className="text-2xl leading-8 font-extrabold text-[#111318] tracking-tight">
+          My Tasks &amp; Milestones
+        </h2>
         <div className="surface-card flex items-center gap-1 p-1 w-fit">
           {(['ALL', 'PENDING', 'COMPLETED'] as const).map((f) => (
             <button
@@ -257,15 +247,10 @@ export function NotificationsPage({
 }) {
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div className="space-y-1">
-          <h2 className="text-2xl leading-8 font-extrabold text-[#111318] tracking-tight">
-            Notifications
-          </h2>
-          <p className="text-sm text-[#5C6470]">
-            Real-time workflow alerts, approval requests, and milestone updates.
-          </p>
-        </div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <h2 className="text-2xl leading-8 font-extrabold text-[#111318] tracking-tight">
+          Notifications
+        </h2>
         <button
           type="button"
           onClick={onMarkAllRead}
@@ -341,14 +326,9 @@ export function DocumentCenterPage({
 }) {
   return (
     <div className="space-y-6">
-      <div className="space-y-1">
-        <h2 className="text-2xl leading-8 font-extrabold text-[#111318] tracking-tight">
-          Document Center
-        </h2>
-        <p className="text-sm text-[#5C6470]">
-          Print or export official Sakthi Auto PDF formats generated directly from saved PCRF records.
-        </p>
-      </div>
+      <h2 className="text-2xl leading-8 font-extrabold text-[#111318] tracking-tight">
+        Document Center
+      </h2>
 
       <div className="space-y-4">
         {pcrfs.length === 0 ? (
@@ -405,15 +385,10 @@ export function ReportsAnalyticsPage({ pcrfs }: { pcrfs: ChangeRequestRecord[] }
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div className="space-y-1">
-          <h2 className="text-2xl leading-8 font-extrabold text-[#111318] tracking-tight">
-            Reports &amp; Analytics
-          </h2>
-          <p className="text-sm text-[#5C6470]">
-            Live metrics computed from persisted Change Request records.
-          </p>
-        </div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <h2 className="text-2xl leading-8 font-extrabold text-[#111318] tracking-tight">
+          Reports &amp; Analytics
+        </h2>
         <select
           aria-label="Filter analytics by department"
           value={deptFilter}
@@ -481,14 +456,19 @@ export function ReportsAnalyticsPage({ pcrfs }: { pcrfs: ChangeRequestRecord[] }
 }
 
 export function UsersRolesPage({
+  currentUser,
   users,
   companies,
   onCreateUser,
+  onChangeUserPassword,
 }: {
+  currentUser?: UserAccount;
   users: UserAccount[];
   companies: CompanyRecord[];
   onCreateUser: (payload: Partial<UserAccount> & { password?: string }) => Promise<void>;
+  onChangeUserPassword?: (id: string, password: string) => Promise<void>;
 }) {
+  const isAdmin = !currentUser || currentUser.role === 'ADMIN';
   const [companyId, setCompanyId] = useState(companies[0]?.id || '');
   const [username, setUsername] = useState('');
   const [name, setName] = useState('');
@@ -500,6 +480,60 @@ export function UsersRolesPage({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+
+  // Admin inline password management for all accounts
+  const [passwordUserId, setPasswordUserId] = useState<string | null>(null);
+  const [resetPasswordVal, setResetPasswordVal] = useState('');
+  const [resetPasswordConfirm, setResetPasswordConfirm] = useState('');
+  const [showResetPassword, setShowResetPassword] = useState(false);
+  const [passwordSaving, setPasswordSaving] = useState(false);
+  const [passwordBanner, setPasswordBanner] = useState<{
+    type: 'error' | 'success';
+    text: string;
+  } | null>(null);
+
+  if (!isAdmin) {
+    return null;
+  }
+
+  function startPasswordReset(u: UserAccount) {
+    setPasswordBanner(null);
+    setPasswordUserId(u.id);
+    setResetPasswordVal('');
+    setResetPasswordConfirm('');
+    setShowResetPassword(false);
+  }
+
+  async function handleSaveUserPassword(userId: string, label: string) {
+    if (!onChangeUserPassword) return;
+    if (resetPasswordVal.trim().length < 4) {
+      setPasswordBanner({ type: 'error', text: 'New password must be at least 4 characters long.' });
+      return;
+    }
+    if (resetPasswordConfirm && resetPasswordVal !== resetPasswordConfirm) {
+      setPasswordBanner({ type: 'error', text: 'New password and confirmation do not match.' });
+      return;
+    }
+    setPasswordSaving(true);
+    setPasswordBanner(null);
+    try {
+      await onChangeUserPassword(userId, resetPasswordVal.trim());
+      setPasswordBanner({
+        type: 'success',
+        text: `Password updated for "${label}". They can sign in with the new password immediately.`,
+      });
+      setPasswordUserId(null);
+      setResetPasswordVal('');
+      setResetPasswordConfirm('');
+    } catch (err) {
+      setPasswordBanner({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Unable to update user password.',
+      });
+    } finally {
+      setPasswordSaving(false);
+    }
+  }
 
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
@@ -539,14 +573,9 @@ export function UsersRolesPage({
 
   return (
     <div className="space-y-6">
-      <div className="space-y-1">
-        <h2 className="text-2xl leading-8 font-extrabold text-[#111318] tracking-tight">
-          Users &amp; JWT Role Permissions
-        </h2>
-        <p className="text-sm text-[#5C6470]">
-          Provision individual login accounts with custom usernames, passwords, company assignments, and JWT role permissions.
-        </p>
-      </div>
+      <h2 className="text-2xl leading-8 font-extrabold text-[#111318] tracking-tight">
+        Users &amp; JWT Role Permissions
+      </h2>
 
       <form onSubmit={handleAdd} className="surface-card p-6 space-y-6">
         <div className="flex items-center gap-2 pb-4 border-b border-[#E4E7EC]">
@@ -701,6 +730,29 @@ export function UsersRolesPage({
       </form>
 
       <div className="surface-card overflow-hidden">
+        <div className="surface-header flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2">
+            <KeyRound className="w-4 h-4 text-[#F28C00] shrink-0" />
+            <h3 className="text-sm font-bold text-[#111318]">
+              All User Accounts &amp; Password Control ({users.length})
+            </h3>
+          </div>
+        </div>
+
+        {passwordBanner && (
+          <div
+            role={passwordBanner.type === 'error' ? 'alert' : 'status'}
+            className={`mx-6 mt-4 px-4 py-2 rounded-lg border text-xs font-semibold flex items-center gap-2 ${
+              passwordBanner.type === 'error'
+                ? 'bg-red-50 border-red-200 text-red-700'
+                : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+            }`}
+          >
+            {passwordBanner.type === 'success' && <Check className="w-4 h-4 shrink-0" />}
+            <span>{passwordBanner.text}</span>
+          </div>
+        )}
+
         <div className="overflow-x-auto no-scrollbar">
           <table className="w-full text-left border-collapse text-sm">
             <thead>
@@ -710,7 +762,8 @@ export function UsersRolesPage({
                 <th className="h-10 px-4">Company / Unit</th>
                 <th className="h-10 px-4">Role</th>
                 <th className="h-10 px-4">Department</th>
-                <th className="h-10 px-6">Facility</th>
+                <th className="h-10 px-4">Facility</th>
+                {onChangeUserPassword && <th className="h-10 px-6 text-right">Password Access</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E4E7EC]">
@@ -718,33 +771,119 @@ export function UsersRolesPage({
                 const matchedCompany = u.companyId
                   ? companies.find((c) => c.id === u.companyId)
                   : undefined;
+                const loginLabel = u.username || u.employeeId;
+                const isResettingThis = passwordUserId === u.id;
                 return (
-                  <tr key={u.id} className="hover:bg-[#F8F9FB] transition-colors">
-                    <td className="py-4 px-6 font-mono text-xs font-bold text-[#111318] whitespace-nowrap">
-                      {u.username || u.employeeId}
-                    </td>
-                    <td className="py-4 px-4">
-                      <p className="font-semibold text-[#111318]">{u.name}</p>
-                      <p className="text-xs text-[#5C6470] mt-1">{u.email}</p>
-                    </td>
-                    <td className="py-4 px-4 text-xs text-[#111318]">
-                      {matchedCompany ? (
-                        <div>
-                          <span className="font-mono font-bold text-[#D97700]">{matchedCompany.code}</span>
-                          <p className="text-xs text-[#5C6470] mt-1">{matchedCompany.name}</p>
-                        </div>
-                      ) : u.companyCode ? (
-                        <span className="font-mono font-bold text-[#D97700]">{u.companyCode}</span>
-                      ) : (
-                        <span className="text-[#5C6470]">Corporate / All Units</span>
+                  <React.Fragment key={u.id}>
+                    <tr className="hover:bg-[#F8F9FB] transition-colors">
+                      <td className="py-4 px-6 font-mono text-xs font-bold text-[#111318] whitespace-nowrap">
+                        {loginLabel}
+                      </td>
+                      <td className="py-4 px-4">
+                        <p className="font-semibold text-[#111318]">{u.name}</p>
+                        <p className="text-xs text-[#5C6470] mt-1">{u.email}</p>
+                      </td>
+                      <td className="py-4 px-4 text-xs text-[#111318]">
+                        {matchedCompany ? (
+                          <div>
+                            <span className="font-mono font-bold text-[#D97700]">{matchedCompany.code}</span>
+                            <p className="text-xs text-[#5C6470] mt-1">{matchedCompany.name}</p>
+                          </div>
+                        ) : u.companyCode ? (
+                          <span className="font-mono font-bold text-[#D97700]">{u.companyCode}</span>
+                        ) : (
+                          <span className="text-[#5C6470]">Corporate / All Units</span>
+                        )}
+                      </td>
+                      <td className="py-4 px-4 text-xs font-bold text-[#D97700] whitespace-nowrap">
+                        {RoleDisplayLabel(u.role)}
+                      </td>
+                      <td className="py-4 px-4 text-xs text-[#5C6470]">{u.department}</td>
+                      <td className="py-4 px-4 text-xs text-[#5C6470]">{u.facility}</td>
+                      {onChangeUserPassword && (
+                        <td className="py-4 px-6 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            aria-label={`Change password for ${loginLabel}`}
+                            onClick={() =>
+                              isResettingThis ? setPasswordUserId(null) : startPasswordReset(u)
+                            }
+                            className="btn-compact border border-[#D5DAE1] bg-white hover:border-[#F28C00] hover:text-[#D97700] text-[#111318]"
+                          >
+                            <KeyRound className="w-3.5 h-3.5" />
+                            <span>{isResettingThis ? 'Close' : 'Change Password'}</span>
+                          </button>
+                        </td>
                       )}
-                    </td>
-                    <td className="py-4 px-4 text-xs font-bold text-[#D97700] whitespace-nowrap">
-                      {RoleDisplayLabel(u.role)}
-                    </td>
-                    <td className="py-4 px-4 text-xs text-[#5C6470]">{u.department}</td>
-                    <td className="py-4 px-6 text-xs text-[#5C6470]">{u.facility}</td>
-                  </tr>
+                    </tr>
+
+                    {onChangeUserPassword && isResettingThis && (
+                      <tr className="bg-[#FFF6EB]/60">
+                        <td colSpan={7} className="p-6">
+                          <div className="flex flex-wrap items-end gap-4">
+                            <div className="flex-1 min-w-[200px]">
+                              <label htmlFor={`users-reset-pw-${u.id}`} className="field-label">
+                                New Password for {loginLabel} (min 4 chars) *
+                              </label>
+                              <div className="relative flex items-center">
+                                <input
+                                  id={`users-reset-pw-${u.id}`}
+                                  type={showResetPassword ? 'text' : 'password'}
+                                  value={resetPasswordVal}
+                                  onChange={(e) => setResetPasswordVal(e.target.value)}
+                                  placeholder="Enter new password"
+                                  className="field-input !pr-10"
+                                />
+                                <button
+                                  type="button"
+                                  aria-label={showResetPassword ? 'Hide reset password' : 'Show reset password'}
+                                  onClick={() => setShowResetPassword((p) => !p)}
+                                  className="absolute right-2 w-8 h-8 flex items-center justify-center text-[#5C6470] hover:text-[#111318] cursor-pointer"
+                                >
+                                  {showResetPassword ? (
+                                    <EyeOff className="w-4 h-4" />
+                                  ) : (
+                                    <Eye className="w-4 h-4" />
+                                  )}
+                                </button>
+                              </div>
+                            </div>
+                            <div className="flex-1 min-w-[200px]">
+                              <label htmlFor={`users-reset-pw-confirm-${u.id}`} className="field-label">
+                                Confirm New Password
+                              </label>
+                              <input
+                                id={`users-reset-pw-confirm-${u.id}`}
+                                type={showResetPassword ? 'text' : 'password'}
+                                value={resetPasswordConfirm}
+                                onChange={(e) => setResetPasswordConfirm(e.target.value)}
+                                placeholder="Re-enter new password"
+                                className="field-input"
+                              />
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={passwordSaving}
+                                onClick={() => void handleSaveUserPassword(u.id, loginLabel)}
+                                className="btn-primary"
+                              >
+                                <KeyRound className="w-4 h-4" />
+                                <span>{passwordSaving ? 'Updating...' : 'Update Password'}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setPasswordUserId(null)}
+                                className="btn-secondary"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </React.Fragment>
                 );
               })}
             </tbody>
@@ -869,14 +1008,9 @@ export function CompaniesPage({
 
   return (
     <div className="space-y-6">
-      <div className="space-y-1">
-        <h2 className="text-2xl font-bold text-[#111318] tracking-tight">
-          Companies &amp; Individual Login Accounts
-        </h2>
-        <p className="text-sm text-[#5C6470]">
-          Register Sakthi Auto group companies/units and provision individual username &amp; password accounts with JWT role-based access.
-        </p>
-      </div>
+      <h2 className="text-2xl font-bold text-[#111318] tracking-tight">
+        Companies &amp; Individual Login Accounts
+      </h2>
 
       {/* Add Company + Optional Individual Account Form */}
       <form onSubmit={handleSubmit} className="surface-card p-6 space-y-6">
@@ -1121,7 +1255,7 @@ export function CompaniesPage({
             Registered Companies ({companies.length})
           </span>
           <span className="text-xs text-[#5C6470]">
-            Double-click any company row or click <strong className="text-[#111318]">View</strong> to manage users, passwords &amp; manufactured parts.
+            Double-click a row or click <strong className="text-[#111318]">View</strong>
           </span>
         </div>
         <div className="overflow-x-auto no-scrollbar">
@@ -1274,12 +1408,7 @@ export function DepartmentsPage({
 
   return (
     <div className="space-y-6">
-      <div className="space-y-1">
-        <h2 className="text-2xl font-bold text-[#111318] tracking-tight">Departments &amp; CFT Units</h2>
-        <p className="text-sm text-[#5C6470]">
-          Live department and Cross-Functional Team (CFT) units stored in the database.
-        </p>
-      </div>
+      <h2 className="text-2xl font-bold text-[#111318] tracking-tight">Departments &amp; CFT Units</h2>
 
       {canManage && (
         <form onSubmit={handleAddDepartment} className="surface-card p-6 space-y-6">
@@ -1516,12 +1645,7 @@ export function CustomersPartsPage({
 
   return (
     <div className="space-y-6">
-      <div className="space-y-1">
-        <h2 className="text-2xl font-bold text-[#111318] tracking-tight">Customers &amp; Parts Master</h2>
-        <p className="text-sm text-[#5C6470]">
-          Real OEM customers and part numbers stored in the database.
-        </p>
-      </div>
+      <h2 className="text-2xl font-bold text-[#111318] tracking-tight">Customers &amp; Parts Master</h2>
 
       {canManage && onCreateCustomer && onCreatePart && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -1794,12 +1918,7 @@ export function CustomersPartsPage({
 export function AuditLogsPage({ auditLogs }: { auditLogs: AuditLogItem[] }) {
   return (
     <div className="space-y-6">
-      <div className="space-y-1">
-        <h2 className="text-2xl font-bold text-[#111318] tracking-tight">System Audit Logs</h2>
-        <p className="text-sm text-[#5C6470]">
-          Immutable compliance trail of all workflow transitions and approvals.
-        </p>
-      </div>
+      <h2 className="text-2xl font-bold text-[#111318] tracking-tight">System Audit Logs</h2>
       <div className="surface-card overflow-hidden">
         <div className="overflow-x-auto no-scrollbar">
           <table className="w-full text-left border-collapse text-xs">
@@ -1851,10 +1970,7 @@ export function SettingsPage() {
 
   return (
     <div className="space-y-6 max-w-2xl">
-      <div className="space-y-1">
-        <h2 className="text-2xl font-bold text-[#111318] tracking-tight">System Settings</h2>
-        <p className="text-sm text-[#5C6470]">Configure workflow gating and form interconnection rules.</p>
-      </div>
+      <h2 className="text-2xl font-bold text-[#111318] tracking-tight">System Settings</h2>
       <div className="surface-card p-6 space-y-6">
         <label className="flex items-center justify-between gap-4 cursor-pointer">
           <div className="space-y-1">

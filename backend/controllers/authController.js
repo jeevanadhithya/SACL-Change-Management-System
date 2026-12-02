@@ -231,6 +231,9 @@ exports.updateOwnProfile = async (req, res) => {
 
 exports.changeOwnPassword = async (req, res) => {
   try {
+    if (req.user?.role !== 'ADMIN') {
+      return res.status(403).json({ error: 'Password changes are restricted to System Administrators only.' });
+    }
     const currentPassword = String(req.body?.currentPassword || '').trim();
     const newPassword = String(req.body?.newPassword || '').trim();
 
@@ -433,6 +436,9 @@ exports.updateUser = async (req, res) => {
 
 exports.changeUserPassword = async (req, res) => {
   try {
+    if (req.user?.role !== 'ADMIN') {
+      return res.status(403).json({ error: 'Password changes are restricted to System Administrators only.' });
+    }
     const { id } = req.params;
     const rawPassword = (req.body?.password || '').trim();
     if (rawPassword.length < 4) {

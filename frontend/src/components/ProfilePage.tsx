@@ -31,7 +31,7 @@ interface ProfilePageProps {
     emailNotifications: boolean;
     inAppNotifications: boolean;
   }) => Promise<UserAccount>;
-  onChangePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  onChangePassword?: (currentPassword: string, newPassword: string) => Promise<void>;
 }
 
 const FACILITIES: Array<UserAccount['facility']> = [
@@ -54,6 +54,7 @@ function computeInitials(name: string, custom?: string): string {
 }
 
 export function ProfilePage({ user, onUpdateProfile, onChangePassword }: ProfilePageProps) {
+  const isAdmin = user.role === 'ADMIN';
   // Editable personal & work profile state
   const [name, setName] = useState(user.name);
   const [email, setEmail] = useState(user.email);
@@ -196,6 +197,14 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
       return;
     }
 
+    if (!isAdmin || !onChangePassword) {
+      setPasswordBanner({
+        type: 'error',
+        text: 'Password changes are restricted to System Administrators only.',
+      });
+      return;
+    }
+
     setPasswordSaving(true);
     try {
       await onChangePassword(currentPassword.trim(), newPassword.trim());
@@ -309,9 +318,6 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
               </div>
               <div className="min-w-0">
                 <h3 className="text-sm font-bold text-[#111318]">Personal &amp; Work Profile</h3>
-                <p className="text-xs text-[#5C6470] mt-1">
-                  Customize your display name, contact information, plant location, and workflow preferences.
-                </p>
               </div>
             </div>
           </div>
@@ -548,17 +554,13 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
 
         {/* Right Column: Security & Read-Only RBAC Identity */}
         <div className="space-y-6">
-          {/* Self-Service Change Password Card */}
+          {/* Administrator-Only Change Password Card */}
+          {isAdmin && onChangePassword && (
           <section className="surface-card overflow-hidden">
             <div className="surface-header flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <KeyRound className="w-4 h-4 text-[#F28C00] shrink-0" />
-                <div>
-                  <h3 className="text-sm font-bold text-[#111318]">Change My Password</h3>
-                  <p className="text-xs text-[#5C6470] mt-1">
-                    Verify your current password before setting a new one.
-                  </p>
-                </div>
+                <h3 className="text-sm font-bold text-[#111318]">Change My Password</h3>
               </div>
               <button
                 type="button"
@@ -639,15 +641,13 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
               </button>
             </form>
           </section>
+          )}
 
           {/* Read-Only Account & RBAC Scope Card */}
           <section className="surface-card overflow-hidden">
             <div className="surface-header flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-[#F28C00] shrink-0" />
-              <div>
-                <h3 className="text-sm font-bold text-[#111318]">Account Access Scope</h3>
-                <p className="text-xs text-[#5C6470] mt-1">Managed by System Administrator</p>
-              </div>
+              <h3 className="text-sm font-bold text-[#111318]">Account Access Scope</h3>
             </div>
             <dl className="divide-y divide-[#E4E7EC] text-xs">
               <div className="px-6 py-4 flex items-center justify-between gap-4">
@@ -663,6 +663,12 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
               <div className="px-6 py-4 flex items-center justify-between gap-4">
                 <dt className="text-[#5C6470]">JWT Access Role</dt>
                 <dd className="font-bold text-[#D97700]">{RoleDisplayLabel(user.role)}</dd>
+              </div>
+              <div className="px-6 py-4 flex items-center justify-between gap-4">
+                <dt className="text-[#5C6470]">Password Access</dt>
+                <dd className={`font-semibold ${isAdmin ? 'text-emerald-700' : 'text-[#5C6470]'}`}>
+                  {isAdmin ? 'Administrator Enabled' : 'Administrator Only'}
+                </dd>
               </div>
               <div className="px-6 py-4 flex items-center justify-between gap-4">
                 <dt className="text-[#5C6470] inline-flex items-center gap-2">

@@ -47,14 +47,9 @@ export function ApprovalCenter({
 
   return (
     <div className="space-y-6">
-      <div className="space-y-1">
-        <h2 className="text-2xl leading-8 font-extrabold text-[#111318] tracking-tight">
-          Approval Center
-        </h2>
-        <p className="text-sm text-[#5C6470]">
-          Items awaiting sign-off from <strong className="text-[#111318]">{user.role}</strong> ({user.name}).
-        </p>
-      </div>
+      <h2 className="text-2xl leading-8 font-extrabold text-[#111318] tracking-tight">
+        Approval Center
+      </h2>
 
       {pendingItems.length === 0 ? (
         <div className="surface-card p-12 text-center space-y-2">

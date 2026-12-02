@@ -409,8 +409,8 @@ async function startServer() {
     res.json({ user: safeUser, token: freshToken });
   });
 
-  // Self-service Password Change: Requires verifying current password
-  app.put('/api/auth/password', requireJwtAuth, (req: AuthenticatedRequest, res) => {
+  // Password Change: Restricted strictly to System Administrators (ADMIN role)
+  app.put('/api/auth/password', requireJwtAuth, requireRoles('ADMIN'), (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
     const idx = db.users.findIndex((u) => u.id === req.authUser?.id && u.active);
     if (idx === -1) {

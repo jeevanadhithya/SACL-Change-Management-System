@@ -562,9 +562,11 @@ export default function App() {
 
               {activeNav === 'users' && user.role === 'ADMIN' && (
                 <UsersRolesPage
+                  currentUser={user}
                   users={users}
                   companies={companies}
                   onCreateUser={handleCreateUser}
+                  onChangeUserPassword={handleChangeUserPassword}
                 />
               )}
 
@@ -629,7 +631,7 @@ export default function App() {
                 <ProfilePage
                   user={user}
                   onUpdateProfile={handleUpdateOwnProfile}
-                  onChangePassword={handleChangeOwnPassword}
+                  onChangePassword={user.role === 'ADMIN' ? handleChangeOwnPassword : undefined}
                 />
               )}
             </>

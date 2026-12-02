@@ -225,9 +225,6 @@ export function CreatePCRFPage({
             <h2 className="text-2xl leading-8 font-extrabold text-[#111318] tracking-tight">
               Create New 4M Change Request (PCRF)
             </h2>
-            <p className="text-sm text-[#5C6470]">
-              Raise a new change requisition and automatically link all 7 interconnected Sakthi Auto consultancy forms.
-            </p>
           </div>
         </div>
 
@@ -691,9 +688,6 @@ export function CreatePCRFPage({
               <ClipboardCheck className="w-4 h-4 text-[#F28C00]" />
               <h3 className="text-sm font-bold text-[#111318]">7 Auto-Linked Consultancy Forms</h3>
             </div>
-            <p className="text-xs text-[#5C6470] leading-5">
-              Submitting this requisition initializes all seven controlled Sakthi Auto forms with synchronized part, customer, and department metadata:
-            </p>
             <ul className="space-y-2">
               {LINKED_OFFICIAL_FORMS.map((item, idx) => (
                 <li

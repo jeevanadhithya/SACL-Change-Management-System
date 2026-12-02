@@ -695,9 +695,6 @@ export function CompanyViewPage({
                 <h3 className="text-sm font-bold text-[#111318]">
                   Company Users &amp; Individual Access ({companyUsers.length})
                 </h3>
-                <p className="text-xs text-[#5C6470] mt-1">
-                  Manage company representatives and plant accounts under {company.code}. Administrators can add, modify, reset passwords, or remove accounts.
-                </p>
               </div>
             </div>
 
@@ -1138,7 +1135,7 @@ export function CompanyViewPage({
       {(activeTab === 'all' || activeTab === 'parts') && (
         <section className="surface-card overflow-hidden">
           <div className="surface-header flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-start gap-4 flex-1 min-w-0">
+            <div className="flex items-center gap-4 flex-1 min-w-0">
               <div className="w-10 h-10 rounded-lg bg-[#FFF6EB] text-[#D97700] flex items-center justify-center shrink-0">
                 <Package className="w-5 h-5" />
               </div>
@@ -1146,9 +1143,6 @@ export function CompanyViewPage({
                 <h3 className="text-sm font-bold text-[#111318]">
                   Manufactured Parts for {company.code} ({companyParts.length})
                 </h3>
-                <p className="text-xs text-[#5C6470] mt-1">
-                  Parts and technical specs defined here automatically appear when raising PCRFs for this company and populate Forms 1–7 (Drawing No., Revision, Material &amp; Process details).
-                </p>
               </div>
             </div>
 

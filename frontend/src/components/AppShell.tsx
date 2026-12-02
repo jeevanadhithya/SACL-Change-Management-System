@@ -205,6 +205,7 @@ export function AppShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [logoLoadError, setLogoLoadError] = useState(false);
 
   const visibleItems = NAV_ITEMS.filter((item) => item.roles.includes(user.role));
   const groups: Array<'Core' | 'Engineering & Forms' | 'Administration'> = [
@@ -233,12 +234,26 @@ export function AppShell({
             className="flex items-center gap-4 min-w-0 text-left cursor-pointer"
           >
             <div className="w-10 h-10 rounded-lg bg-white flex items-center justify-center shrink-0 p-1 shadow-xs">
-              <img
-                src="/assets/aistudio/SakthiLogo_37b22494.png"
-                alt="Sakthi Auto Trident"
-                className="w-full h-full object-contain"
-                referrerPolicy="no-referrer"
-              />
+              {!logoLoadError ? (
+                <img
+                  src="/assets/aistudio/SakthiLogo_37b22494.png"
+                  alt="Sakthi Auto Trident"
+                  className="w-full h-full object-contain"
+                  referrerPolicy="no-referrer"
+                  onError={() => setLogoLoadError(true)}
+                />
+              ) : (
+                <svg viewBox="0 0 36 36" className="w-7 h-7" aria-label="Sakthi Auto Trident">
+                  <path
+                    d="M18 4v26M10 9c0 6 3 9 8 9s8-3 8-9M10 9l-2 2M26 9l2 2M18 4l-2 3h4l-2-3zM14 30h8"
+                    fill="none"
+                    stroke="#F28C00"
+                    strokeWidth="2.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              )}
             </div>
             {!isNarrow && (
               <div className="min-w-0">
@@ -436,16 +451,6 @@ export function AppShell({
               <Menu className="w-5 h-5" />
             </button>
             <div className="min-w-0 flex-1">
-              <p className="text-xs leading-4 text-[#5C6470] truncate">
-                {breadcrumbs.map((crumb, idx) => (
-                  <React.Fragment key={`${crumb}-${idx}`}>
-                    {idx > 0 && <span aria-hidden="true" className="mx-2 text-[#98A2B3]">/</span>}
-                    <span className={idx === breadcrumbs.length - 1 ? 'text-[#111318] font-semibold' : ''}>
-                      {crumb}
-                    </span>
-                  </React.Fragment>
-                ))}
-              </p>
               <h1 className="text-base leading-6 font-bold text-[#111318] truncate">
                 {pageTitle}
               </h1>

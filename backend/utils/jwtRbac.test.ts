@@ -122,3 +122,14 @@ test('COMPANY_USER JWT token retains companyId and updated password hash validat
   assert.equal(verifyPassword('pass1234', newHash), false);
   assert.equal(verifyPassword('newpass99', newHash), true);
 });
+
+test('Password change RBAC boundary restricts access strictly to ADMIN across all roles', () => {
+  assert.equal(hasRequiredRole('ADMIN', RBAC_ROLES.ADMIN_ONLY), true);
+  for (const nonAdminRole of RBAC_ROLES.ALL_AUTHENTICATED.filter((r) => r !== 'ADMIN')) {
+    assert.equal(
+      hasRequiredRole(nonAdminRole, RBAC_ROLES.ADMIN_ONLY),
+      false,
+      `Role ${nonAdminRole} must not have password change privileges`,
+    );
+  }
+});
