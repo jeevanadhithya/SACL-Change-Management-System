@@ -13,6 +13,8 @@ import {
   applyWorkflowDecision,
   canAdvancePTRStage,
   canUserApproveStage,
+  getPartCompanyIds,
+  partBelongsToCompany,
   syncInterconnectedFields,
 } from '../frontend/src/utils/workflow.ts';
 import {
@@ -24,6 +26,7 @@ import {
   extractBearerToken,
   hashPassword,
   hasRequiredRole,
+  normalizeUserRole,
   RBAC_ROLES,
   signJwtToken,
   verifyJwtToken,
@@ -56,12 +59,49 @@ function loadDatabase(): DatabaseSchema {
     const raw = fs.readFileSync(DB_FILE, 'utf-8');
     const parsed = JSON.parse(raw) as Partial<DatabaseSchema>;
     const initial = buildSeedDatabase();
+    const companies =
+      Array.isArray(parsed.companies) && parsed.companies.length > 0
+        ? parsed.companies
+        : initial.companies;
+    const existingUsers =
+      Array.isArray(parsed.users) && parsed.users.length > 0 ? parsed.users : initial.users;
+    const users = existingUsers.map((u) => {
+      const normalizedRole = normalizeUserRole(u.role);
+      return {
+        ...u,
+        role: u.companyId ? ('COMPANY' as UserRole) : normalizedRole,
+      };
+    });
+    for (const seedUser of initial.users) {
+      if (
+        !users.some(
+          (u) =>
+            u.employeeId.toUpperCase() === seedUser.employeeId.toUpperCase() ||
+            u.id === seedUser.id,
+        )
+      ) {
+        users.push(seedUser);
+      }
+    }
+    const rawParts =
+      Array.isArray(parsed.parts) && parsed.parts.length > 0 ? parsed.parts : initial.parts;
+    const parts = rawParts.map((pt) => {
+      const cids = getPartCompanyIds(pt);
+      return {
+        ...pt,
+        companyId: cids[0] ?? null,
+        companyIds: cids,
+      };
+    });
     return {
-      companies: Array.isArray(parsed.companies) ? parsed.companies : [],
-      users: Array.isArray(parsed.users) && parsed.users.length > 0 ? parsed.users : initial.users,
-      departments: Array.isArray(parsed.departments) ? parsed.departments : [],
+      companies,
+      users,
+      departments:
+        Array.isArray(parsed.departments) && parsed.departments.length > 0
+          ? parsed.departments
+          : initial.departments,
       customers: Array.isArray(parsed.customers) ? parsed.customers : [],
-      parts: Array.isArray(parsed.parts) ? parsed.parts : [],
+      parts,
       pcrfs: Array.isArray(parsed.pcrfs) ? parsed.pcrfs : [],
       notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
       auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
@@ -71,6 +111,38 @@ function loadDatabase(): DatabaseSchema {
     fs.writeFileSync(DB_FILE, JSON.stringify(initial, null, 2), 'utf-8');
     return initial;
   }
+}
+
+function sanitizePartForCompany(
+  part: DatabaseSchema['parts'][number],
+  companyId: string,
+  companyName?: string,
+): DatabaseSchema['parts'][number] {
+  return {
+    ...part,
+    companyId,
+    companyIds: [companyId],
+    customer: companyName || part.customer,
+  };
+}
+
+function resolvePartCompanyIds(
+  body: { companyId?: string | null; companyIds?: string[] },
+  companies: CompanyRecord[],
+): string[] {
+  const validIds = new Set(companies.map((c) => c.id));
+  const collected = new Set<string>();
+  if (Array.isArray(body.companyIds)) {
+    for (const id of body.companyIds) {
+      if (typeof id === 'string' && validIds.has(id.trim())) {
+        collected.add(id.trim());
+      }
+    }
+  }
+  if (typeof body.companyId === 'string' && validIds.has(body.companyId.trim())) {
+    collected.add(body.companyId.trim());
+  }
+  return Array.from(collected);
 }
 
 function saveDatabase(db: DatabaseSchema): void {
@@ -175,8 +247,12 @@ function createCompanyAccountInDb(
   }
 
   const validRoles = RBAC_ROLES.ALL_AUTHENTICATED;
-  const defaultRole: UserRole = company ? 'COMPANY_USER' : 'EMPLOYEE';
-  const role: UserRole = payload.role && validRoles.includes(payload.role) ? payload.role : defaultRole;
+  // Strictly enforce JWT role 'COMPANY' for every user attached to a customer company
+  const role: UserRole = company
+    ? 'COMPANY'
+    : payload.role && validRoles.includes(normalizeUserRole(payload.role)) && normalizeUserRole(payload.role) !== 'COMPANY'
+    ? normalizeUserRole(payload.role)
+    : 'EMPLOYEE';
 
   const newUser: UserAccount = {
     id: `u-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
@@ -188,7 +264,7 @@ function createCompanyAccountInDb(
       `${rawLogin.toLowerCase().replace(/[^a-z0-9._-]/g, '')}@sakthiauto.com`,
     role,
     department: payload.department?.trim() || (company ? company.unitName : 'Machine Shop'),
-    title: payload.title?.trim() || (company ? `${company.code} ${role}` : 'Engineer'),
+    title: payload.title?.trim() || (company ? `${company.code} Company User` : 'Engineer'),
     facility: payload.facility || mapFacilityFromCompany(company?.facilityType),
     companyId: company?.id ?? null,
     companyCode: company?.code ?? null,
@@ -211,6 +287,14 @@ function handleSaveForm(
   if (idx === -1) {
     res.status(404).json({ error: 'Change request not found.' });
     return;
+  }
+
+  const existing = db.pcrfs[idx];
+  if (req.authUser?.role === 'COMPANY') {
+    if (!req.authUser.companyId || existing.companyId !== req.authUser.companyId) {
+      res.status(403).json({ error: 'Access denied to another company change request.' });
+      return;
+    }
   }
 
   const { data } = req.body as {
@@ -242,7 +326,6 @@ function handleSaveForm(
   const actorName = req.authUser?.name || 'System User';
   const actorRole = req.authUser?.role || 'CFT';
 
-  const existing = db.pcrfs[idx];
   let updated: ChangeRequestRecord = {
     ...existing,
     [formKey]: data,
@@ -294,7 +377,7 @@ async function startServer() {
       CFT_LEADER: 6,
       PLANT_HEAD: 7,
       ADMIN: 8,
-      COMPANY_USER: 9,
+      COMPANY: 9,
     };
 
     const accounts = db.users
@@ -457,12 +540,23 @@ async function startServer() {
     res.json({ ok: true, user: enrichUser(db.users[idx], db.companies) });
   });
 
-  // Users CRUD — Admin only for listing/creating/toggling accounts
-  app.get('/api/users', requireJwtAuth, requireRoles('ADMIN'), (_req, res) => {
-    const db = loadDatabase();
-    const safeUsers = db.users.map((u) => enrichUser(u, db.companies));
-    res.json({ users: safeUsers });
-  });
+  // Users CRUD — Admin sees all users; COMPANY sees ONLY users belonging to their own company
+  app.get(
+    '/api/users',
+    requireJwtAuth,
+    requireRoles('ADMIN', 'COMPANY'),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const filteredUsers =
+        req.authUser?.role === 'ADMIN'
+          ? db.users
+          : db.users.filter(
+              (u) => Boolean(req.authUser?.companyId) && u.companyId === req.authUser?.companyId,
+            );
+      const safeUsers = filteredUsers.map((u) => enrichUser(u, db.companies));
+      res.json({ users: safeUsers });
+    },
+  );
 
   app.post('/api/users', requireJwtAuth, requireRoles('ADMIN'), (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
@@ -545,11 +639,18 @@ async function startServer() {
       ? db.companies.find((c) => c.id === nextCompanyId) || null
       : null;
 
+    // Users attached to a customer company strictly hold JWT role 'COMPANY'
+    const resolvedRole: UserRole = linkedCompany
+      ? 'COMPANY'
+      : body.role
+      ? normalizeUserRole(body.role)
+      : existing.role;
+
     const updated: UserAccount = {
       ...existing,
       name: body.name !== undefined && body.name.trim() ? body.name.trim() : existing.name,
       email: body.email !== undefined ? body.email.trim() : existing.email,
-      role: body.role || existing.role,
+      role: resolvedRole,
       department:
         body.department !== undefined && body.department.trim()
           ? body.department.trim()
@@ -656,9 +757,16 @@ async function startServer() {
     },
   );
 
-  // Companies CRUD — Read for authenticated users, Mutations strictly ADMIN JWT only
-  app.get('/api/companies', requireJwtAuth, (_req, res) => {
+  // Companies CRUD — COMPANY users strictly see ONLY their own company; Mutations ADMIN JWT only
+  app.get('/api/companies', requireJwtAuth, (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
+    if (req.authUser?.role === 'COMPANY') {
+      const ownCompany = req.authUser.companyId
+        ? db.companies.filter((c) => c.id === req.authUser!.companyId)
+        : [];
+      res.json({ companies: ownCompany });
+      return;
+    }
     res.json({ companies: db.companies });
   });
 
@@ -685,33 +793,34 @@ async function startServer() {
       return;
     }
 
-    // Validate optional initial company account BEFORE saving the company
-    if (body.initialAccount && (body.initialAccount.username || body.initialAccount.password)) {
-      const login = (body.initialAccount.username || '').trim().toUpperCase();
-      if (!login || !(body.initialAccount.name || '').trim()) {
-        res.status(400).json({
-          error: 'Individual Company Account requires Username and Account Holder Name.',
-        });
-        return;
-      }
-      if (!body.initialAccount.password || body.initialAccount.password.trim().length < 4) {
-        res.status(400).json({
-          error: 'Individual Company Account password must be at least 4 characters.',
-        });
-        return;
-      }
-      if (
-        db.users.some(
-          (u) =>
-            u.employeeId.toUpperCase() === login ||
-            (u.username && u.username.toUpperCase() === login),
-        )
-      ) {
-        res.status(400).json({
-          error: `Username "${body.initialAccount.username}" is already registered.`,
-        });
-        return;
-      }
+    // Company Login Account is required when a new company is added
+    const login = (body.initialAccount?.username || '').trim().toUpperCase();
+    const holderName = (body.initialAccount?.name || '').trim();
+    const cleanPassword = (body.initialAccount?.password || '').trim();
+
+    if (!login || !holderName || !cleanPassword) {
+      res.status(400).json({
+        error: 'Company Login Username, Account Holder Name, and Password are required when adding a company.',
+      });
+      return;
+    }
+    if (cleanPassword.length < 4) {
+      res.status(400).json({
+        error: 'Company Login password must be at least 4 characters.',
+      });
+      return;
+    }
+    if (
+      db.users.some(
+        (u) =>
+          u.employeeId.toUpperCase() === login ||
+          (u.username && u.username.toUpperCase() === login),
+      )
+    ) {
+      res.status(400).json({
+        error: `Username "${body.initialAccount?.username}" is already registered.`,
+      });
+      return;
     }
 
     const created: CompanyRecord = {
@@ -728,8 +837,11 @@ async function startServer() {
     db.companies.unshift(created);
 
     let createdAccount: Omit<UserAccount, 'password'> | null = null;
-    if (body.initialAccount && body.initialAccount.username?.trim()) {
-      const accRes = createCompanyAccountInDb(db, created, body.initialAccount);
+    if (body.initialAccount) {
+      const accRes = createCompanyAccountInDb(db, created, {
+        ...body.initialAccount,
+        role: 'COMPANY',
+      });
       if (accRes.ok) {
         createdAccount = enrichUser(accRes.user, db.companies);
       }
@@ -746,7 +858,7 @@ async function startServer() {
       action: 'ADDED_COMPANY',
       details: `Added company ${created.name} (${created.unitName}) at ${created.location}${
         createdAccount
-          ? ` with individual login account "${createdAccount.username || createdAccount.employeeId}" (${createdAccount.role})`
+          ? ` with company login account "${createdAccount.username || createdAccount.employeeId}" (${createdAccount.role})`
           : ''
       }.`,
     });
@@ -767,11 +879,12 @@ async function startServer() {
     res.json({ company: db.companies[idx] });
   });
 
-  // Create an individual login account directly for a specific added company (Admin JWT only)
+  // Create an individual login account directly for a specific company (Admin OR that Company's Login)
+  // Always enforces JWT role 'COMPANY' for customer company accounts
   app.post(
     '/api/companies/:id/accounts',
     requireJwtAuth,
-    requireRoles('ADMIN'),
+    requireRoles('ADMIN', 'COMPANY'),
     (req: AuthenticatedRequest, res) => {
       const db = loadDatabase();
       const company = db.companies.find((c) => c.id === req.params.id);
@@ -780,7 +893,27 @@ async function startServer() {
         return;
       }
 
-      const accRes = createCompanyAccountInDb(db, company, req.body);
+      if (req.authUser?.role === 'COMPANY' && req.authUser.companyId !== company.id) {
+        res.status(403).json({
+          error: 'You can only create user accounts for your own company.',
+        });
+        return;
+      }
+
+      const incomingBody = req.body as {
+        username?: string;
+        name?: string;
+        email?: string;
+        password?: string;
+        role?: UserRole;
+        department?: string;
+        title?: string;
+      };
+
+      const accRes = createCompanyAccountInDb(db, company, {
+        ...incomingBody,
+        role: 'COMPANY',
+      });
       if (!accRes.ok) {
         res.status(400).json({ error: accRes.error });
         return;
@@ -795,7 +928,7 @@ async function startServer() {
         entityType: 'CompanyAccount',
         entityId: accRes.user.employeeId,
         action: 'CREATED_COMPANY_ACCOUNT',
-        details: `Provisioned individual account "${accRes.user.username || accRes.user.employeeId}" (${accRes.user.role}) for ${company.code} — ${company.name}.`,
+        details: `Provisioned COMPANY account "${accRes.user.username || accRes.user.employeeId}" for ${company.code} — ${company.name}.`,
       });
 
       saveDatabase(db);
@@ -803,9 +936,25 @@ async function startServer() {
     },
   );
 
-  // Master Data & Domain Endpoints (Authenticated JWT required)
-  app.get('/api/master-data', requireJwtAuth, (_req, res) => {
+  // Master Data & Domain Endpoints (Authenticated JWT required; strictly tenant-scoped for COMPANY)
+  app.get('/api/master-data', requireJwtAuth, (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
+    if (req.authUser?.role === 'COMPANY') {
+      const cid = req.authUser.companyId;
+      const ownCompany = cid ? db.companies.find((c) => c.id === cid) : undefined;
+      const ownParts = cid
+        ? db.parts
+            .filter((pt) => partBelongsToCompany(pt, cid))
+            .map((pt) => sanitizePartForCompany(pt, cid, ownCompany?.name))
+        : [];
+      res.json({
+        companies: ownCompany ? [ownCompany] : [],
+        departments: [],
+        customers: [],
+        parts: ownParts,
+      });
+      return;
+    }
     res.json({
       companies: db.companies,
       departments: db.departments,
@@ -814,7 +963,11 @@ async function startServer() {
     });
   });
 
-  app.get('/api/departments', requireJwtAuth, (_req, res) => {
+  app.get('/api/departments', requireJwtAuth, (req: AuthenticatedRequest, res) => {
+    if (req.authUser?.role === 'COMPANY') {
+      res.json({ departments: [] });
+      return;
+    }
     const db = loadDatabase();
     res.json({ departments: db.departments });
   });
@@ -866,8 +1019,15 @@ async function startServer() {
     },
   );
 
-  app.get('/api/customers', requireJwtAuth, (_req, res) => {
+  app.get('/api/customers', requireJwtAuth, (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
+    if (req.authUser?.role === 'COMPANY') {
+      const own = req.authUser.companyId
+        ? db.customers.filter((c) => c.companyId === req.authUser!.companyId)
+        : [];
+      res.json({ customers: own });
+      return;
+    }
     res.json({ customers: db.customers });
   });
 
@@ -877,7 +1037,8 @@ async function startServer() {
     requireRoles('ADMIN', 'CFT_LEADER', 'COF'),
     (req: AuthenticatedRequest, res) => {
       const db = loadDatabase();
-      const { code, name, location, contactPerson } = req.body as {
+      const { companyId, code, name, location, contactPerson } = req.body as {
+        companyId?: string | null;
         code?: string;
         name?: string;
         location?: string;
@@ -892,8 +1053,10 @@ async function startServer() {
         res.status(409).json({ error: `Customer code ${normCode} already exists.` });
         return;
       }
+
       const customer = {
         id: `cust-${Date.now()}`,
+        companyId: companyId || null,
         code: normCode,
         name: name.trim(),
         location: location?.trim() || '',
@@ -916,19 +1079,59 @@ async function startServer() {
     },
   );
 
-  app.get('/api/parts', requireJwtAuth, (_req, res) => {
+  app.delete(
+    '/api/customers/:id',
+    requireJwtAuth,
+    requireRoles('ADMIN', 'CFT_LEADER', 'COF'),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const idx = db.customers.findIndex((c) => c.id === req.params.id);
+      if (idx === -1) {
+        res.status(404).json({ error: 'Customer record not found.' });
+        return;
+      }
+      const [removed] = db.customers.splice(idx, 1);
+      db.auditLogs.unshift({
+        id: `al-${Date.now()}`,
+        timestamp: new Date().toISOString(),
+        actorId: req.authUser?.employeeId || 'SYSTEM',
+        actorName: req.authUser?.name || 'System User',
+        actorRole: req.authUser?.role || 'ADMIN',
+        entityType: 'Customer',
+        entityId: removed.code,
+        action: 'CUSTOMER_DELETED',
+        details: `Deleted customer ${removed.code} — ${removed.name}.`,
+      });
+      saveDatabase(db);
+      res.json({ ok: true, deletedId: removed.id });
+    },
+  );
+
+  app.get('/api/parts', requireJwtAuth, (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
+    if (req.authUser?.role === 'COMPANY') {
+      const cid = req.authUser.companyId;
+      const ownCompany = cid ? db.companies.find((c) => c.id === cid) : undefined;
+      const ownParts = cid
+        ? db.parts
+            .filter((pt) => partBelongsToCompany(pt, cid))
+            .map((pt) => sanitizePartForCompany(pt, cid, ownCompany?.name))
+        : [];
+      res.json({ parts: ownParts });
+      return;
+    }
     res.json({ parts: db.parts });
   });
 
   app.post(
     '/api/parts',
     requireJwtAuth,
-    requireRoles('ADMIN', 'CFT_LEADER', 'COF'),
+    requireRoles('ADMIN', 'COMPANY', 'CFT_LEADER', 'COF'),
     (req: AuthenticatedRequest, res) => {
       const db = loadDatabase();
       const {
         companyId,
+        companyIds,
         partNumber,
         partName,
         customer,
@@ -940,6 +1143,7 @@ async function startServer() {
         specifications,
       } = req.body as {
         companyId?: string | null;
+        companyIds?: string[];
         partNumber?: string;
         partName?: string;
         customer?: string;
@@ -959,15 +1163,34 @@ async function startServer() {
         res.status(409).json({ error: `Part Number ${normNo} already exists.` });
         return;
       }
-      const linkedCompany = companyId
-        ? db.companies.find((c) => c.id === companyId) || null
-        : null;
+
+      let resolvedCompanyIds: string[] = [];
+      if (req.authUser?.role === 'COMPANY') {
+        if (!req.authUser.companyId) {
+          res.status(403).json({ error: 'Your company account is not linked to a customer company.' });
+          return;
+        }
+        resolvedCompanyIds = [req.authUser.companyId];
+      } else {
+        resolvedCompanyIds = resolvePartCompanyIds({ companyId, companyIds }, db.companies);
+      }
+
+      const linkedCompanies = resolvedCompanyIds
+        .map((cid) => db.companies.find((c) => c.id === cid))
+        .filter((c): c is CompanyRecord => Boolean(c));
+      const primaryCompany = linkedCompanies[0] || null;
+      const derivedCustomerNames = linkedCompanies.map((c) => c.name).join(', ');
+
       const part = {
         id: `part-${Date.now()}`,
-        companyId: linkedCompany?.id ?? null,
+        companyId: primaryCompany?.id ?? null,
+        companyIds: linkedCompanies.map((c) => c.id),
         partNumber: normNo,
         partName: partName.trim(),
-        customer: customer?.trim() || linkedCompany?.name || '',
+        customer:
+          req.authUser?.role === 'COMPANY'
+            ? primaryCompany?.name || ''
+            : customer?.trim() || derivedCustomerNames,
         facility: facility || 'Machine Shop',
         currentRevision: currentRevision?.trim() || 'Rev 01',
         drawingNumber: drawingNumber?.trim() || '',
@@ -986,18 +1209,25 @@ async function startServer() {
         entityId: part.partNumber,
         action: 'PART_CREATED',
         details: `Added manufactured part ${part.partNumber} — ${part.partName}${
-          linkedCompany ? ` for ${linkedCompany.code}` : ''
+          linkedCompanies.length > 0
+            ? ` for ${linkedCompanies.map((c) => c.code).join(', ')}`
+            : ''
         }.`,
       });
       saveDatabase(db);
-      res.status(201).json({ part });
+      res.status(201).json({
+        part:
+          req.authUser?.role === 'COMPANY' && req.authUser.companyId
+            ? sanitizePartForCompany(part, req.authUser.companyId, primaryCompany?.name)
+            : part,
+      });
     },
   );
 
   app.put(
     '/api/parts/:id',
     requireJwtAuth,
-    requireRoles('ADMIN', 'CFT_LEADER', 'COF'),
+    requireRoles('ADMIN', 'COMPANY', 'CFT_LEADER', 'COF'),
     (req: AuthenticatedRequest, res) => {
       const db = loadDatabase();
       const idx = db.parts.findIndex((p) => p.id === req.params.id);
@@ -1005,38 +1235,72 @@ async function startServer() {
         res.status(404).json({ error: 'Part record not found.' });
         return;
       }
+      const existingPart = db.parts[idx];
+      const existingCompanyIds = getPartCompanyIds(existingPart);
+
+      if (req.authUser?.role === 'COMPANY') {
+        const cid = req.authUser.companyId;
+        const exclusivelyOwned =
+          Boolean(cid) && existingCompanyIds.length === 1 && existingCompanyIds[0] === cid;
+        if (!exclusivelyOwned) {
+          res.status(403).json({
+            error: 'You can only update manufactured parts exclusively assigned to your company.',
+          });
+          return;
+        }
+      }
+
       const body = req.body as Partial<DatabaseSchema['parts'][number]>;
       const nextPartNumber = body.partNumber?.trim()
         ? body.partNumber.trim().toUpperCase()
-        : db.parts[idx].partNumber;
+        : existingPart.partNumber;
 
       if (
-        nextPartNumber !== db.parts[idx].partNumber &&
+        nextPartNumber !== existingPart.partNumber &&
         db.parts.some((p) => p.id !== req.params.id && p.partNumber.toUpperCase() === nextPartNumber)
       ) {
         res.status(409).json({ error: `Part Number ${nextPartNumber} already exists.` });
         return;
       }
 
+      let nextCompanyIds = existingCompanyIds;
+      if (req.authUser?.role !== 'COMPANY' && (body.companyIds !== undefined || body.companyId !== undefined)) {
+        nextCompanyIds = resolvePartCompanyIds(
+          { companyId: body.companyId, companyIds: body.companyIds },
+          db.companies,
+        );
+      }
+
+      const linkedCompanies = nextCompanyIds
+        .map((cid) => db.companies.find((c) => c.id === cid))
+        .filter((c): c is CompanyRecord => Boolean(c));
+      const derivedCustomerNames = linkedCompanies.map((c) => c.name).join(', ');
+
       const updated = {
-        ...db.parts[idx],
-        companyId: body.companyId !== undefined ? body.companyId || null : db.parts[idx].companyId ?? null,
+        ...existingPart,
+        companyId: nextCompanyIds[0] ?? null,
+        companyIds: nextCompanyIds,
         partNumber: nextPartNumber,
-        partName: body.partName?.trim() || db.parts[idx].partName,
-        customer: body.customer !== undefined ? body.customer.trim() : db.parts[idx].customer,
-        facility: body.facility || db.parts[idx].facility,
+        partName: body.partName?.trim() || existingPart.partName,
+        customer:
+          req.authUser?.role === 'COMPANY'
+            ? linkedCompanies[0]?.name || existingPart.customer
+            : body.customer !== undefined && body.customer.trim()
+            ? body.customer.trim()
+            : derivedCustomerNames || existingPart.customer,
+        facility: body.facility || existingPart.facility,
         currentRevision:
           body.currentRevision !== undefined
             ? body.currentRevision.trim() || 'Rev 01'
-            : db.parts[idx].currentRevision,
+            : existingPart.currentRevision,
         drawingNumber:
-          body.drawingNumber !== undefined ? body.drawingNumber.trim() : db.parts[idx].drawingNumber || '',
+          body.drawingNumber !== undefined ? body.drawingNumber.trim() : existingPart.drawingNumber || '',
         materialGrade:
-          body.materialGrade !== undefined ? body.materialGrade.trim() : db.parts[idx].materialGrade || '',
+          body.materialGrade !== undefined ? body.materialGrade.trim() : existingPart.materialGrade || '',
         processType:
-          body.processType !== undefined ? body.processType.trim() : db.parts[idx].processType || '',
+          body.processType !== undefined ? body.processType.trim() : existingPart.processType || '',
         specifications:
-          body.specifications !== undefined ? body.specifications.trim() : db.parts[idx].specifications || '',
+          body.specifications !== undefined ? body.specifications.trim() : existingPart.specifications || '',
       };
 
       db.parts[idx] = updated;
@@ -1052,20 +1316,37 @@ async function startServer() {
         details: `Updated manufactured part ${updated.partNumber} — ${updated.partName}.`,
       });
       saveDatabase(db);
-      res.json({ part: updated });
+      res.json({
+        part:
+          req.authUser?.role === 'COMPANY' && req.authUser.companyId
+            ? sanitizePartForCompany(updated, req.authUser.companyId, linkedCompanies[0]?.name)
+            : updated,
+      });
     },
   );
 
   app.delete(
     '/api/parts/:id',
     requireJwtAuth,
-    requireRoles('ADMIN', 'CFT_LEADER', 'COF'),
+    requireRoles('ADMIN', 'COMPANY', 'CFT_LEADER', 'COF'),
     (req: AuthenticatedRequest, res) => {
       const db = loadDatabase();
       const idx = db.parts.findIndex((p) => p.id === req.params.id);
       if (idx === -1) {
         res.status(404).json({ error: 'Part record not found.' });
         return;
+      }
+      const existingCompanyIds = getPartCompanyIds(db.parts[idx]);
+      if (req.authUser?.role === 'COMPANY') {
+        const cid = req.authUser.companyId;
+        const exclusivelyOwned =
+          Boolean(cid) && existingCompanyIds.length === 1 && existingCompanyIds[0] === cid;
+        if (!exclusivelyOwned) {
+          res.status(403).json({
+            error: 'You can only delete manufactured parts exclusively assigned to your company.',
+          });
+          return;
+        }
       }
       const [removed] = db.parts.splice(idx, 1);
       db.auditLogs.unshift({
@@ -1084,24 +1365,28 @@ async function startServer() {
     },
   );
 
-  app.get('/api/analytics', requireJwtAuth, (_req, res) => {
+  app.get('/api/analytics', requireJwtAuth, (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
+    const scopedPcrfs =
+      req.authUser?.role === 'COMPANY'
+        ? req.authUser.companyId
+          ? db.pcrfs.filter((p) => p.companyId === req.authUser!.companyId)
+          : []
+        : db.pcrfs;
     res.json({
-      total: db.pcrfs.length,
-      closed: db.pcrfs.filter((p) => p.overallStatus === 'Closed').length,
-      inReview: db.pcrfs.filter((p) => p.overallStatus === 'In Review').length,
+      total: scopedPcrfs.length,
+      closed: scopedPcrfs.filter((p) => p.overallStatus === 'Closed').length,
+      inReview: scopedPcrfs.filter((p) => p.overallStatus === 'In Review').length,
     });
   });
 
-  // PCRFs (Authenticated JWT required; COMPANY_USER scoped to their company; Creation role-checked via JWT)
+  // PCRFs (Authenticated JWT required; COMPANY strictly scoped to their own companyId)
   app.get('/api/pcrfs', requireJwtAuth, (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
-    if (req.authUser?.role === 'COMPANY_USER' && req.authUser.companyId) {
-      const scoped = db.pcrfs.filter(
-        (p) =>
-          p.companyId === req.authUser!.companyId ||
-          p.createdByEmployeeId === req.authUser!.employeeId,
-      );
+    if (req.authUser?.role === 'COMPANY') {
+      const scoped = req.authUser.companyId
+        ? db.pcrfs.filter((p) => p.companyId === req.authUser!.companyId)
+        : [];
       res.json({ pcrfs: scoped });
       return;
     }
@@ -1115,14 +1400,11 @@ async function startServer() {
       res.status(404).json({ error: 'Change request not found.' });
       return;
     }
-    if (
-      req.authUser?.role === 'COMPANY_USER' &&
-      req.authUser.companyId &&
-      pcrf.companyId !== req.authUser.companyId &&
-      pcrf.createdByEmployeeId !== req.authUser.employeeId
-    ) {
-      res.status(403).json({ error: 'Access denied to another company change request.' });
-      return;
+    if (req.authUser?.role === 'COMPANY') {
+      if (!req.authUser.companyId || pcrf.companyId !== req.authUser.companyId) {
+        res.status(403).json({ error: 'Access denied to another company change request.' });
+        return;
+      }
     }
     res.json({ pcrf });
   });
@@ -1157,21 +1439,35 @@ async function startServer() {
         specifications?: string;
       };
 
-      if (!body.customer || !body.partName || !body.partNo || !body.reasonForChange) {
+      const isCompanyActor = req.authUser?.role === 'COMPANY';
+      if (isCompanyActor && !req.authUser?.companyId) {
+        res.status(403).json({ error: 'Your company account is not linked to a customer company.' });
+        return;
+      }
+
+      const requestedCompanyId = isCompanyActor
+        ? req.authUser!.companyId || undefined
+        : body.companyId || req.authUser?.companyId || undefined;
+      const company = requestedCompanyId
+        ? db.companies.find((c) => c.id === requestedCompanyId)
+        : undefined;
+      const resolvedCustomer =
+        isCompanyActor && company ? company.name : (body.customer || company?.name || '').trim();
+
+      if (!resolvedCustomer || !body.partName || !body.partNo || !body.reasonForChange) {
         res.status(400).json({ error: 'Customer, Part Name, Part No, and Reason are required.' });
         return;
       }
 
-      const requestedCompanyId =
-        req.authUser?.role === 'COMPANY_USER' && req.authUser.companyId
-          ? req.authUser.companyId
-          : body.companyId || req.authUser?.companyId || undefined;
-      const company = requestedCompanyId
-        ? db.companies.find((c) => c.id === requestedCompanyId)
-        : undefined;
-      const matchedPart = db.parts.find(
+      const rawMatchedPart = db.parts.find(
         (pt) => pt.partNumber.toUpperCase() === body.partNo!.trim().toUpperCase(),
       );
+      const matchedPart =
+        rawMatchedPart &&
+        (!isCompanyActor || partBelongsToCompany(rawMatchedPart, req.authUser?.companyId))
+          ? rawMatchedPart
+          : undefined;
+
       const nextSeq = 1 + db.pcrfs.length;
       const year = new Date().getFullYear();
       const pcrfNo = `PCRF-${year}-${String(nextSeq).padStart(3, '0')}`;
@@ -1183,14 +1479,17 @@ async function startServer() {
         id: `pcrf-${Date.now()}`,
         pcrfNo,
         companyId: company?.id,
-        companyName: body.companyName || (company ? `${company.name} — ${company.unitName}` : undefined),
+        companyName:
+          isCompanyActor && company
+            ? `${company.name} — ${company.unitName}`
+            : body.companyName || (company ? `${company.name} — ${company.unitName}` : undefined),
         title: body.title || `${body.partName} — ${body.particulars || body.changeType || 'Process'} Change`,
         priority: body.priority || 'Normal',
         createdBy: actorName,
         createdByEmployeeId: actorEmpId,
         actorRole,
         department: body.department || req.authUser?.department || 'Machine Shop',
-        customer: body.customer,
+        customer: resolvedCustomer,
         partName: body.partName,
         partNo: body.partNo,
         changeType: body.changeType || 'Process',
@@ -1216,7 +1515,7 @@ async function startServer() {
         message: `${actorName} submitted ${newRecord.title} for ${newRecord.form1.customer}.`,
         pcrfId: newRecord.id,
         pcrfNo,
-        targetRoles: ['HOD', 'HOF', 'COF', 'CFT_LEADER', 'ADMIN'],
+        targetRoles: ['HOD', 'HOF', 'COF', 'CFT_LEADER', 'ADMIN', 'COMPANY'],
         createdAt: new Date().toISOString(),
         read: false,
       });
@@ -1356,7 +1655,7 @@ async function startServer() {
       message: `${actorName} (${actorRole}): ${comments || 'Decision recorded.'}`,
       pcrfId: existing.id,
       pcrfNo: existing.pcrfNo,
-      targetRoles: ['EMPLOYEE', 'HOD', 'CFT', 'CFT_LEADER', 'PLANT_HEAD', 'ADMIN'],
+      targetRoles: ['EMPLOYEE', 'HOD', 'CFT', 'CFT_LEADER', 'PLANT_HEAD', 'ADMIN', 'COMPANY'],
       createdAt: new Date().toISOString(),
       read: false,
     });
@@ -1376,14 +1675,34 @@ async function startServer() {
     res.json({ pcrf: transitioned });
   });
 
-  // Notifications & Audit Logs — JWT protected; Audit Logs restricted to ADMIN & PLANT_HEAD
-  app.get('/api/notifications', requireJwtAuth, (_req, res) => {
+  // Notifications & Audit Logs — JWT protected; COMPANY strictly sees ONLY notifications for their own PCRFs
+  app.get('/api/notifications', requireJwtAuth, (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
+    if (req.authUser?.role === 'COMPANY') {
+      const ownPcrfIds = new Set(
+        req.authUser.companyId
+          ? db.pcrfs.filter((p) => p.companyId === req.authUser!.companyId).map((p) => p.id)
+          : [],
+      );
+      const scoped = db.notifications.filter((n) => ownPcrfIds.has(n.pcrfId));
+      res.json({ notifications: scoped });
+      return;
+    }
     res.json({ notifications: db.notifications });
   });
 
-  app.post('/api/notifications/:id/read', requireJwtAuth, (req, res) => {
+  app.post('/api/notifications/:id/read', requireJwtAuth, (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
+    if (req.authUser?.role === 'COMPANY') {
+      const target = db.notifications.find((n) => n.id === req.params.id);
+      if (target) {
+        const pcrf = db.pcrfs.find((p) => p.id === target.pcrfId);
+        if (!pcrf || !req.authUser.companyId || pcrf.companyId !== req.authUser.companyId) {
+          res.status(403).json({ error: 'Access denied to another company notification.' });
+          return;
+        }
+      }
+    }
     db.notifications = db.notifications.map((n) =>
       n.id === req.params.id ? { ...n, read: true } : n,
     );
@@ -1391,9 +1710,20 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  app.post('/api/notifications/read-all', requireJwtAuth, (_req, res) => {
+  app.post('/api/notifications/read-all', requireJwtAuth, (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
-    db.notifications = db.notifications.map((n) => ({ ...n, read: true }));
+    if (req.authUser?.role === 'COMPANY') {
+      const ownPcrfIds = new Set(
+        req.authUser.companyId
+          ? db.pcrfs.filter((p) => p.companyId === req.authUser!.companyId).map((p) => p.id)
+          : [],
+      );
+      db.notifications = db.notifications.map((n) =>
+        ownPcrfIds.has(n.pcrfId) ? { ...n, read: true } : n,
+      );
+    } else {
+      db.notifications = db.notifications.map((n) => ({ ...n, read: true }));
+    }
     saveDatabase(db);
     res.json({ ok: true });
   });

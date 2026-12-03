@@ -28,8 +28,14 @@ function verifyStoredPassword(plain, stored) {
 
 function normalizeUserRow(row) {
   if (!row) return null;
+  const resolvedRole = row.companyId
+    ? 'COMPANY'
+    : row.role === 'COMPANY_USER'
+    ? 'COMPANY'
+    : row.role;
   return {
     ...row,
+    role: resolvedRole,
     username: row.username || row.employeeId,
     phone: row.phone || '',
     plantLocation: row.plantLocation || '',
@@ -49,22 +55,21 @@ exports.getPortalAccounts = async (_req, res) => {
          u.employeeId,
          COALESCE(u.username, u.employeeId) AS username,
          u.name,
-         u.role,
+         CASE WHEN u.companyId IS NOT NULL OR u.role = N'COMPANY_USER' THEN N'COMPANY' ELSE u.role END AS role,
          c.code AS companyCode
        FROM dbo.Users u
        LEFT JOIN dbo.Companies c ON u.companyId = c.id
        WHERE u.active = 1
        ORDER BY
-         CASE u.role
-           WHEN N'EMPLOYEE'     THEN 1
-           WHEN N'HOD'          THEN 2
-           WHEN N'HOF'          THEN 3
-           WHEN N'COF'          THEN 4
-           WHEN N'CFT'          THEN 5
-           WHEN N'CFT_LEADER'   THEN 6
-           WHEN N'PLANT_HEAD'   THEN 7
-           WHEN N'ADMIN'        THEN 8
-           WHEN N'COMPANY_USER' THEN 9
+         CASE WHEN u.companyId IS NOT NULL OR u.role IN (N'COMPANY', N'COMPANY_USER') THEN 9
+           WHEN u.role = N'EMPLOYEE'   THEN 1
+           WHEN u.role = N'HOD'        THEN 2
+           WHEN u.role = N'HOF'        THEN 3
+           WHEN u.role = N'COF'        THEN 4
+           WHEN u.role = N'CFT'        THEN 5
+           WHEN u.role = N'CFT_LEADER' THEN 6
+           WHEN u.role = N'PLANT_HEAD' THEN 7
+           WHEN u.role = N'ADMIN'      THEN 8
            ELSE 10
          END,
          COALESCE(u.username, u.employeeId) ASC`,
@@ -286,8 +291,22 @@ exports.changeOwnPassword = async (req, res) => {
   }
 };
 
-exports.getUsers = async (_req, res) => {
+exports.getUsers = async (req, res) => {
   try {
+    if (req.user?.role === 'COMPANY') {
+      if (!req.user.companyId) {
+        return res.json({ users: [] });
+      }
+      const result = await query(
+        `SELECT ${USER_SELECT_FIELDS}
+         FROM dbo.Users u
+         LEFT JOIN dbo.Companies c ON u.companyId = c.id
+         WHERE u.companyId = @companyId
+         ORDER BY u.createdAt ASC`,
+        { companyId: req.user.companyId },
+      );
+      return res.json({ users: result.recordset.map(normalizeUserRow) });
+    }
     const result = await query(
       `SELECT ${USER_SELECT_FIELDS}
        FROM dbo.Users u
@@ -332,6 +351,13 @@ exports.createUser = async (req, res) => {
     const normalizedId = rawLogin.toUpperCase();
     const passwordHash = await bcrypt.hash(rawPassword, 10);
 
+    const resolvedCompanyId = companyId || null;
+    const resolvedRole = resolvedCompanyId
+      ? 'COMPANY'
+      : role === 'COMPANY_USER'
+      ? 'COMPANY'
+      : role || 'EMPLOYEE';
+
     await query(
       `INSERT INTO dbo.Users
         (id, employeeId, username, name, email, phone, role, department, title, facility, plantLocation, bio, companyId, passwordHash, active)
@@ -344,13 +370,13 @@ exports.createUser = async (req, res) => {
         name: name.trim(),
         email: email?.trim() || `${normalizedId.toLowerCase()}@sakthiauto.com`,
         phone: phone?.trim() || null,
-        role: role || 'EMPLOYEE',
-        department: department?.trim() || 'Machine Shop',
-        title: title?.trim() || 'Engineer',
+        role: resolvedRole,
+        department: department?.trim() || (resolvedCompanyId ? 'Customer Portal' : 'Machine Shop'),
+        title: title?.trim() || (resolvedCompanyId ? 'Customer Company Representative' : 'Engineer'),
         facility: facility || 'Machine Shop',
         plantLocation: plantLocation?.trim() || null,
         bio: bio?.trim() || null,
-        companyId: companyId || null,
+        companyId: resolvedCompanyId,
         passwordHash,
       },
     );
@@ -384,6 +410,17 @@ exports.updateUser = async (req, res) => {
       }
     }
 
+    const existingRes = await query(`SELECT TOP 1 companyId FROM dbo.Users WHERE id = @id`, { id });
+    if (!existingRes.recordset[0]) {
+      return res.status(404).json({ error: 'User account not found.' });
+    }
+    const effectiveCompanyId = companyId !== undefined ? companyId || null : existingRes.recordset[0].companyId || null;
+    const effectiveRole = effectiveCompanyId
+      ? 'COMPANY'
+      : role === 'COMPANY_USER'
+      ? 'COMPANY'
+      : role || null;
+
     await query(
       `UPDATE dbo.Users
        SET name = COALESCE(@name, name),
@@ -404,7 +441,7 @@ exports.updateUser = async (req, res) => {
         name: name?.trim() || null,
         email: email !== undefined ? email.trim() : null,
         phone: phone !== undefined ? phone.trim() : null,
-        role: role || null,
+        role: effectiveRole,
         department: department?.trim() || null,
         title: title?.trim() || null,
         facility: facility || null,

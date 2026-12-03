@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { CheckCircle2, Eye, RotateCcw, XCircle } from 'lucide-react';
 import type { ChangeRequestRecord, UserAccount } from '../types/pcms';
 import { canUserApproveStage, getStageDecisionCopy, WORKFLOW_STAGE_ORDER } from '../utils/workflow';
+import { notifyError, notifySuccess } from '../utils/notify';
 import { StatusText } from './ui/StatusBadge';
 
 interface ApprovalCenterProps {
@@ -40,6 +41,9 @@ export function ApprovalCenter({
     try {
       await onDecision(selected.id, decision, comments);
       setComments('');
+      notifySuccess(`${selected.pcrfNo}: workflow stage ${decision.toLowerCase()} recorded.`);
+    } catch (err) {
+      notifyError(err instanceof Error ? err.message : 'Unable to record approval decision.');
     } finally {
       setSubmitting(false);
     }

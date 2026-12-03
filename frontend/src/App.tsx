@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Toaster } from 'sonner';
 import {
   api,
   clearAuthSession,
@@ -10,6 +11,7 @@ import {
 import { AppShell, type NavSectionKey } from './components/AppShell';
 import { ApprovalCenter } from './components/ApprovalCenter';
 import { ChangeRequestDetails, type DetailsTabKey } from './components/ChangeRequestDetails';
+import { CompanyDashboard } from './components/CompanyDashboard';
 import { CompanyViewPage } from './components/CompanyViewPage';
 import { CreatePCRFPage } from './components/CreatePCRFPage';
 import { LoginPage } from './components/LoginPage';
@@ -18,10 +20,10 @@ import { OfficialFormPrintModal } from './components/print/OfficialFormPrintModa
 import { ProfilePage } from './components/ProfilePage';
 import { RoleDashboard } from './components/RoleDashboard';
 import {
+  AddCompanyPage,
   AuditLogsPage,
   CompaniesPage,
   ConsultancyFormsHub,
-  CustomersPartsPage,
   DepartmentsPage,
   DocumentCenterPage,
   MyTasksPage,
@@ -42,13 +44,14 @@ import type {
   UserAccount,
   UserRole,
 } from './types/pcms';
+import { notifyError, notifySuccess } from './utils/notify';
 
 const STORAGE_KEY = 'sacl_pcms_user';
 
 const PCRF_CREATOR_ROLES: UserRole[] = [
   'ADMIN',
   'EMPLOYEE',
-  'COMPANY_USER',
+  'COMPANY',
   'HOD',
   'HOF',
   'COF',
@@ -87,7 +90,6 @@ export default function App() {
   const [users, setUsers] = useState<UserAccount[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
   const [loadingData, setLoadingData] = useState(false);
-  const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
   const autostartAttemptedRef = useRef(false);
   const sessionValidatedRef = useRef(false);
@@ -102,7 +104,6 @@ export default function App() {
     setUsers([]);
     setAuditLogs([]);
     setPcrfs([]);
-    setErrorBanner(null);
   }, []);
 
   useEffect(() => {
@@ -149,9 +150,8 @@ export default function App() {
   const loadWorkspaceData = useCallback(async () => {
     if (!activeUserId || !activeUserRole || !getAuthToken()) return;
     setLoadingData(true);
-    setErrorBanner(null);
     try {
-      const canLoadUsers = activeUserRole === 'ADMIN';
+      const canLoadUsers = activeUserRole === 'ADMIN' || activeUserRole === 'COMPANY';
       const canLoadAudits = activeUserRole === 'ADMIN' || activeUserRole === 'PLANT_HEAD';
 
       const [pcrfRes, notifRes, masterRes, usersRes, auditRes] = await Promise.all([
@@ -170,7 +170,7 @@ export default function App() {
       setUsers(usersRes.users);
       setAuditLogs(auditRes.auditLogs);
     } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : 'Failed to load workspace data');
+      notifyError(err instanceof Error ? err.message : 'Failed to load workspace data');
     } finally {
       setLoadingData(false);
     }
@@ -220,6 +220,7 @@ export default function App() {
     const { pcrf } = await api.createPCRF(payload);
     setPcrfs((prev) => [pcrf, ...prev]);
     await loadWorkspaceData();
+    notifySuccess(`Change Request ${pcrf.pcrfNo} created and 7 consultancy forms linked.`);
     setActiveNav('pcrfs');
     handleOpenPCRF(pcrf.id, 'form1');
   }
@@ -233,9 +234,8 @@ export default function App() {
     try {
       const { pcrf } = await api.saveForm(pcrfId, formKey, data, user.name, user.role);
       setPcrfs((prev) => prev.map((item) => (item.id === pcrf.id ? pcrf : item)));
-      setErrorBanner(null);
     } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : 'Unable to save form');
+      notifyError(err instanceof Error ? err.message : 'Unable to save form');
       throw err;
     }
   }
@@ -287,6 +287,7 @@ export default function App() {
     if (account) {
       setUsers((prev) => [...prev, account]);
     }
+    return company;
   }
 
   async function handleUpdateCompany(id: string, payload: Partial<CompanyRecord>) {
@@ -311,16 +312,6 @@ export default function App() {
   }) {
     const { department } = await api.createDepartment(payload);
     setDepartments((prev) => [...prev, department]);
-  }
-
-  async function handleCreateCustomer(payload: {
-    code: string;
-    name: string;
-    location: string;
-    contactPerson: string;
-  }) {
-    const { customer } = await api.createCustomer(payload);
-    setCustomers((prev) => [...prev, customer]);
   }
 
   async function handleCreatePart(payload: Partial<PartMasterRecord>) {
@@ -365,7 +356,19 @@ export default function App() {
   }
 
   if (!user) {
-    return <LoginPage onLoginSuccess={handleLoginSuccess} />;
+    return (
+      <>
+        <Toaster
+          position="top-right"
+          richColors
+          closeButton
+          toastOptions={{
+            className: 'font-sans text-xs font-semibold shadow-lg',
+          }}
+        />
+        <LoginPage onLoginSuccess={handleLoginSuccess} />
+      </>
+    );
   }
 
   const selectedPcrf = selectedPcrfId
@@ -394,8 +397,8 @@ export default function App() {
     documents: { title: 'Document Center', crumbs: ['Engineering', 'Documents'] },
     users: { title: 'Users & Roles', crumbs: ['Administration', 'Users & Roles'] },
     companies: { title: 'Companies', crumbs: ['Administration', 'Companies'] },
+    'add-company': { title: 'Add Company', crumbs: ['Administration', 'Companies', 'Add Company'] },
     departments: { title: 'Departments & CFT', crumbs: ['Administration', 'Departments'] },
-    'customers-parts': { title: 'Customers & Parts', crumbs: ['Administration', 'Masters'] },
     'audit-logs': { title: 'Audit Logs', crumbs: ['Administration', 'Audit Logs'] },
     settings: { title: 'Settings', crumbs: ['Administration', 'Settings'] },
     profile: { title: 'My Profile', crumbs: ['Account', 'My Profile'] },
@@ -415,6 +418,14 @@ export default function App() {
 
   return (
     <>
+      <Toaster
+        position="top-right"
+        richColors
+        closeButton
+        toastOptions={{
+          className: 'font-sans text-xs font-semibold shadow-lg',
+        }}
+      />
       <div className={printRecord && printPreview ? 'no-print' : undefined}>
         <AppShell
           user={user}
@@ -435,19 +446,6 @@ export default function App() {
           onMarkAllRead={handleMarkAllRead}
           onLogout={handleLogout}
         >
-          {errorBanner && (
-            <div className="mb-6 px-4 py-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold flex items-center justify-between gap-4">
-              <span>{errorBanner}</span>
-              <button
-                type="button"
-                onClick={() => setErrorBanner(null)}
-                className="underline cursor-pointer shrink-0"
-              >
-                Dismiss
-              </button>
-            </div>
-          )}
-
           {loadingData && pcrfs.length === 0 ? (
             <div className="surface-card p-8 space-y-4">
               <div className="h-6 w-48 bg-[#F4F5F7] rounded animate-pulse" />
@@ -468,19 +466,44 @@ export default function App() {
             />
           ) : (
             <>
-              {activeNav === 'dashboard' && (
-                <RoleDashboard
-                  user={user}
-                  pcrfs={pcrfs}
-                  companies={companies}
-                  canCreatePCRF={canCreatePCRF}
-                  onCreateCompany={user.role === 'ADMIN' ? handleCreateCompany : undefined}
-                  onViewCompany={user.role === 'ADMIN' ? handleViewCompany : undefined}
-                  onOpenPCRF={(id) => handleOpenPCRF(id, 'overview')}
-                  onCreateNew={() => handleOpenCreatePCRF()}
-                  onNavigate={handleSelectNav}
-                />
-              )}
+              {activeNav === 'dashboard' &&
+                (user.role === 'COMPANY' ? (
+                  <CompanyDashboard
+                    user={user}
+                    company={
+                      companies.find((c) => c.id === user.companyId) ||
+                      companies.find((c) => c.name === user.companyName) ||
+                      null
+                    }
+                    users={users}
+                    parts={parts}
+                    pcrfs={pcrfs}
+                    onCreateCompanyAccount={handleCreateCompanyAccount}
+                    onCreatePart={handleCreatePart}
+                    onDeletePart={handleDeletePart}
+                    onOpenPCRF={(id) => handleOpenPCRF(id, 'overview')}
+                    onPrintForm={(pcrfId, formKey) => setPrintPreview({ pcrfId, formKey })}
+                    onCreatePCRF={(compId) => handleOpenCreatePCRF(compId)}
+                  />
+                ) : (
+                  <RoleDashboard
+                    user={user}
+                    pcrfs={pcrfs}
+                    companies={companies}
+                    canCreatePCRF={canCreatePCRF}
+                    onCreateCompany={
+                      user.role === 'ADMIN'
+                        ? async (payload) => {
+                            await handleCreateCompany(payload);
+                          }
+                        : undefined
+                    }
+                    onViewCompany={user.role === 'ADMIN' ? handleViewCompany : undefined}
+                    onOpenPCRF={(id) => handleOpenPCRF(id, 'overview')}
+                    onCreateNew={() => handleOpenCreatePCRF()}
+                    onNavigate={handleSelectNav}
+                  />
+                ))}
 
               {activeNav === 'pcrfs' && (
                 <PCRFListPage
@@ -575,6 +598,7 @@ export default function App() {
                   <CompanyViewPage
                     key={selectedCompany.id}
                     company={selectedCompany}
+                    allCompanies={companies}
                     currentUser={user}
                     users={users}
                     parts={parts}
@@ -597,26 +621,31 @@ export default function App() {
                     users={users}
                     parts={parts}
                     currentUser={user}
-                    onCreateCompany={handleCreateCompany}
+                    onOpenAddCompany={() => handleSelectNav('add-company')}
                     onViewCompany={handleViewCompany}
                   />
                 ))}
+
+              {activeNav === 'add-company' && (
+                <AddCompanyPage
+                  currentUser={user}
+                  onCreateCompany={handleCreateCompany}
+                  onCancel={() => handleSelectNav('companies')}
+                  onCompanyCreated={(newCompanyId) => {
+                    if (newCompanyId) {
+                      handleViewCompany(newCompanyId);
+                    } else {
+                      handleSelectNav('companies');
+                    }
+                  }}
+                />
+              )}
 
               {activeNav === 'departments' && (
                 <DepartmentsPage
                   departments={departments}
                   currentUser={user}
                   onCreateDepartment={handleCreateDepartment}
-                />
-              )}
-
-              {activeNav === 'customers-parts' && (
-                <CustomersPartsPage
-                  customers={customers}
-                  parts={parts}
-                  currentUser={user}
-                  onCreateCustomer={handleCreateCustomer}
-                  onCreatePart={handleCreatePart}
                 />
               )}
 

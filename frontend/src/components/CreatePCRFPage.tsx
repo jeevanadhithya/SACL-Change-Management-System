@@ -18,7 +18,8 @@ import type {
   PartMasterRecord,
   UserAccount,
 } from '../types/pcms';
-import { PARTICULARS_DROPDOWN_OPTIONS } from '../utils/workflow';
+import { PARTICULARS_DROPDOWN_OPTIONS, partBelongsToCompany } from '../utils/workflow';
+import { notifyError } from '../utils/notify';
 import { RoleDisplayLabel } from './ui/StatusBadge';
 
 interface CreatePCRFPageProps {
@@ -52,7 +53,7 @@ export function CreatePCRFPage({
   onCancel,
   onCreate,
 }: CreatePCRFPageProps) {
-  const isLockedCompanyUser = user.role === 'COMPANY_USER' && !!user.companyId;
+  const isLockedCompanyUser = user.role === 'COMPANY' && !!user.companyId;
   const defaultCompany =
     (isLockedCompanyUser ? companies.find((c) => c.id === user.companyId) : undefined) ||
     (initialCompanyId ? companies.find((c) => c.id === initialCompanyId) : undefined) ||
@@ -60,19 +61,25 @@ export function CreatePCRFPage({
     companies[0];
 
   const initialPartsForCompany = defaultCompany
-    ? parts.filter((pt) => pt.companyId === defaultCompany.id)
+    ? parts.filter((pt) => partBelongsToCompany(pt, defaultCompany.id))
     : [];
-  const defaultPart = initialPartsForCompany[0] || parts[0];
+  const defaultPart = isLockedCompanyUser
+    ? initialPartsForCompany[0]
+    : initialPartsForCompany[0] || parts[0];
 
   const [companyId, setCompanyId] = useState(defaultCompany?.id || '');
   const [customer, setCustomer] = useState(
-    defaultPart?.customer || defaultCompany?.name || customers[0]?.name || '',
+    isLockedCompanyUser
+      ? defaultCompany?.name || user.companyName || ''
+      : defaultCompany?.name || defaultPart?.customer || customers[0]?.name || '',
   );
   const [selectedPartNo, setSelectedPartNo] = useState(defaultPart?.partNumber || '');
   const [partName, setPartName] = useState(defaultPart?.partName || '');
   const [partNo, setPartNo] = useState(defaultPart?.partNumber || '');
   const [department, setDepartment] = useState(
-    departments.some((d) => d.name === user.department)
+    isLockedCompanyUser
+      ? user.department || defaultCompany?.unitName || 'Customer Portal'
+      : departments.some((d) => d.name === user.department)
       ? user.department
       : departments[0]?.name || user.department || '',
   );
@@ -96,14 +103,15 @@ export function CreatePCRFPage({
     return d.toISOString().slice(0, 10);
   });
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const selectedCompany = companies.find((c) => c.id === companyId);
   const companySpecificParts = companyId
-    ? parts.filter((pt) => pt.companyId === companyId)
+    ? parts.filter((pt) => partBelongsToCompany(pt, companyId))
     : [];
-  const otherMasterParts = companyId
-    ? parts.filter((pt) => pt.companyId !== companyId)
+  const otherMasterParts = isLockedCompanyUser
+    ? []
+    : companyId
+    ? parts.filter((pt) => !partBelongsToCompany(pt, companyId))
     : parts;
   const selectedPartObj = parts.find(
     (pt) => pt.partNumber.toUpperCase() === (selectedPartNo || partNo).trim().toUpperCase(),
@@ -115,7 +123,7 @@ export function CreatePCRFPage({
     if (found) {
       setPartName(found.partName);
       setPartNo(found.partNumber);
-      setCustomer(found.customer || selectedCompany?.name || customer);
+      setCustomer(isLockedCompanyUser ? selectedCompany?.name || customer : selectedCompany?.name || found.customer || customer);
       setFacilityScope(found.facility);
       if (!currentStatus.trim()) {
         const autoDetails = [
@@ -137,21 +145,24 @@ export function CreatePCRFPage({
     setCompanyId(compId);
     const comp = companies.find((c) => c.id === compId);
     if (comp) {
+      setCustomer(comp.name);
       if (comp.facilityType === 'Machine Shop') setFacilityScope('Machine Shop');
       else if (comp.facilityType === 'Foundry') setFacilityScope('Foundry');
       else if (comp.facilityType === 'Foundry & Machine Shop') {
         setFacilityScope('Foundry & Machine Shop');
       }
-      const compParts = parts.filter((pt) => pt.companyId === comp.id);
+      const compParts = parts.filter((pt) => partBelongsToCompany(pt, comp.id));
       if (compParts.length > 0) {
         const firstPart = compParts[0];
         setSelectedPartNo(firstPart.partNumber);
         setPartName(firstPart.partName);
         setPartNo(firstPart.partNumber);
-        setCustomer(firstPart.customer || comp.name);
-        setFacilityScope(firstPart.facility);
-      } else if (!customer.trim()) {
         setCustomer(comp.name);
+        setFacilityScope(firstPart.facility);
+      } else {
+        setSelectedPartNo('');
+        setPartName('');
+        setPartNo('');
       }
     }
   }
@@ -165,10 +176,9 @@ export function CreatePCRFPage({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!customer.trim() || !partName.trim() || !partNo.trim() || !reasonForChange.trim()) {
-      setError('Customer, Part Name, Part Number, and Reason for Change are required.');
+      notifyError('Customer, Part Name, Part Number, and Reason for Change are required.');
       return;
     }
-    setError(null);
     setSubmitting(true);
     try {
       await onCreate({
@@ -199,7 +209,7 @@ export function CreatePCRFPage({
         specifications: selectedPartObj?.specifications,
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create Change Request');
+      notifyError(err instanceof Error ? err.message : 'Failed to create Change Request');
     } finally {
       setSubmitting(false);
     }
@@ -241,15 +251,6 @@ export function CreatePCRFPage({
       <form onSubmit={handleSubmit} className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         {/* Left 8 Columns: Structured Requisition Form */}
         <div className="xl:col-span-8 space-y-6">
-          {error && (
-            <div
-              role="alert"
-              className="px-4 py-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold"
-            >
-              {error}
-            </div>
-          )}
-
           {/* Section 1: Company, Part & Customer */}
           <section className="surface-card p-6 space-y-6">
             <div className="flex items-center gap-2 pb-4 border-b border-[#E4E7EC]">
@@ -324,19 +325,25 @@ export function CreatePCRFPage({
 
               <div>
                 <label htmlFor="pcrf-customer" className="field-label">
-                  Customer *
+                  Customer Company *
                 </label>
                 <input
                   id="pcrf-customer"
                   type="text"
-                  list="pcrf-customers-datalist"
+                  list={isLockedCompanyUser ? undefined : 'pcrf-customers-datalist'}
                   value={customer}
-                  onChange={(e) => setCustomer(e.target.value)}
-                  placeholder="Select or enter OEM Customer name"
-                  className="field-input"
+                  readOnly={isLockedCompanyUser}
+                  onChange={(e) => {
+                    if (!isLockedCompanyUser) setCustomer(e.target.value);
+                  }}
+                  placeholder="Customer company name"
+                  className={`field-input ${isLockedCompanyUser ? 'bg-[#F4F5F7] cursor-not-allowed' : ''}`}
                 />
-                {customers.length > 0 && (
+                {!isLockedCompanyUser && (companies.length > 0 || customers.length > 0) && (
                   <datalist id="pcrf-customers-datalist">
+                    {companies.map((c) => (
+                      <option key={c.id} value={c.name} />
+                    ))}
                     {customers.map((c) => (
                       <option key={c.id} value={c.name} />
                     ))}

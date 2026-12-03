@@ -210,6 +210,11 @@ export const api = {
       body: JSON.stringify(payload),
     });
   },
+  deleteCustomer(id: string) {
+    return apiJson<{ ok: boolean; deletedId: string }>(`/api/customers/${id}`, {
+      method: 'DELETE',
+    });
+  },
   createPart(payload: Partial<PartMasterRecord>) {
     return apiJson<{ part: PartMasterRecord }>('/api/parts', {
       method: 'POST',

@@ -33,15 +33,20 @@ async function fetchFullPCRF(pcrfId) {
 
 exports.listPCRFs = async (req, res) => {
   try {
-    const isCompanyUser = req.user?.role === 'COMPANY_USER' && req.user?.companyId;
-    const baseRows = isCompanyUser
-      ? await query(
-          `SELECT * FROM dbo.ChangeRequests
-           WHERE companyId = @companyId OR createdByEmployeeId = @empId
-           ORDER BY createdAt DESC`,
-          { companyId: req.user.companyId, empId: req.user.employeeId },
-        )
-      : await query(`SELECT * FROM dbo.ChangeRequests ORDER BY createdAt DESC`);
+    if (req.user?.role === 'COMPANY') {
+      if (!req.user.companyId) {
+        return res.json({ pcrfs: [] });
+      }
+      const baseRows = await query(
+        `SELECT * FROM dbo.ChangeRequests
+         WHERE companyId = @companyId
+         ORDER BY createdAt DESC`,
+        { companyId: req.user.companyId },
+      );
+      const pcrfs = await Promise.all(baseRows.recordset.map((r) => fetchFullPCRF(r.id)));
+      return res.json({ pcrfs: pcrfs.filter(Boolean) });
+    }
+    const baseRows = await query(`SELECT * FROM dbo.ChangeRequests ORDER BY createdAt DESC`);
     const pcrfs = await Promise.all(baseRows.recordset.map((r) => fetchFullPCRF(r.id)));
     return res.json({ pcrfs: pcrfs.filter(Boolean) });
   } catch (err) {
@@ -56,6 +61,9 @@ exports.getPCRFById = async (req, res) => {
     if (!pcrf) {
       return res.status(404).json({ error: 'Change request not found.' });
     }
+    if (req.user?.role === 'COMPANY' && pcrf.companyId !== req.user.companyId) {
+      return res.status(403).json({ error: 'You are only permitted to access your own company records.' });
+    }
     return res.json({ pcrf });
   } catch (err) {
     console.error('processChangeRequisitionFormController.getPCRFById error:', err);
@@ -66,7 +74,22 @@ exports.getPCRFById = async (req, res) => {
 exports.createPCRF = async (req, res) => {
   try {
     const body = req.body || {};
-    if (!body.customer || !body.partName || !body.partNo || !body.reasonForChange) {
+    const isCompanyCaller = req.user?.role === 'COMPANY';
+    let resolvedCompanyId = isCompanyCaller ? req.user.companyId || null : body.companyId || null;
+    let resolvedCompanyName = isCompanyCaller ? req.user.companyName || null : body.companyName || null;
+    let resolvedCustomer = body.customer || '';
+
+    if (isCompanyCaller && resolvedCompanyId) {
+      const compRes = await query(`SELECT TOP 1 name, unitName FROM dbo.Companies WHERE id = @id`, {
+        id: resolvedCompanyId,
+      });
+      if (compRes.recordset[0]) {
+        resolvedCustomer = compRes.recordset[0].name;
+        resolvedCompanyName = `${compRes.recordset[0].name} (${compRes.recordset[0].unitName})`;
+      }
+    }
+
+    if (!resolvedCustomer || !body.partName || !body.partNo || !body.reasonForChange) {
       return res
         .status(400)
         .json({ error: 'Customer, Part Name, Part No, and Reason are required.' });
@@ -89,7 +112,7 @@ exports.createPCRF = async (req, res) => {
       department: body.department || req.user?.department || '',
       requisitionerHodSign: '',
       date: today,
-      customer: body.customer,
+      customer: resolvedCustomer,
       partName: body.partName,
       partNo: body.partNo,
       classifications: body.classifications?.length ? body.classifications : ['Method'],
@@ -146,7 +169,7 @@ exports.createPCRF = async (req, res) => {
       form2: { slNo: pcrfNo, date: today, to: 'CFT', requirements: [], conclusion: 'PENDING', cftSignatures: [] },
       form3: { date: today, riskRows: [], conclusion: 'Pending', overallRiskLevel: 'L', cftSignatures: [] },
       form4: {
-        projectName: `${body.customer} — ${body.partName}`,
+        projectName: `${resolvedCustomer} — ${body.partName}`,
         drawingPartNo: drawingAndPart,
         revision: shortRev,
         preparedDate: today,
@@ -166,8 +189,8 @@ exports.createPCRF = async (req, res) => {
       {
         id,
         pcrfNo,
-        companyId: body.companyId || req.user?.companyId || null,
-        companyName: body.companyName || req.user?.companyName || null,
+        companyId: resolvedCompanyId,
+        companyName: resolvedCompanyName,
         title: body.title || `${body.partName} — ${body.particulars || 'Process Change'}`,
         priority: body.priority || 'Normal',
         createdBy: actorName,
@@ -246,6 +269,9 @@ exports.saveProcessChangeRequisitionForm = async (req, res) => {
     const existing = await fetchFullPCRF(id);
     if (!existing) {
       return res.status(404).json({ error: 'Change request not found.' });
+    }
+    if (req.user?.role === 'COMPANY' && existing.companyId !== req.user.companyId) {
+      return res.status(403).json({ error: 'You are only permitted to update your own company records.' });
     }
 
     const synced = syncDownstreamFromPCRF(data, existing);

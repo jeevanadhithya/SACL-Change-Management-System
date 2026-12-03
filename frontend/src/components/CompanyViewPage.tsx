@@ -26,29 +26,19 @@ import type {
   CompanyRecord,
   PartMasterRecord,
   UserAccount,
-  UserRole,
 } from '../types/pcms';
+import { notifyError, notifySuccess } from '../utils/notify';
+import { getPartCompanyIds, partBelongsToCompany } from '../utils/workflow';
 import { RoleDisplayLabel, StatusText } from './ui/StatusBadge';
-
-const ALL_ROLES: UserRole[] = [
-  'COMPANY_USER',
-  'EMPLOYEE',
-  'HOD',
-  'HOF',
-  'COF',
-  'CFT',
-  'CFT_LEADER',
-  'PLANT_HEAD',
-  'ADMIN',
-];
 
 interface CompanyViewPageProps {
   company: CompanyRecord;
+  allCompanies?: CompanyRecord[];
   currentUser: UserAccount;
   users: UserAccount[];
   parts: PartMasterRecord[];
   pcrfs: ChangeRequestRecord[];
-  onBack: () => void;
+  onBack?: () => void;
   onUpdateCompany: (id: string, payload: Partial<CompanyRecord>) => Promise<void>;
   onCreateCompanyAccount: (companyId: string, payload: CreateCompanyAccountPayload) => Promise<void>;
   onUpdateUser: (id: string, payload: Partial<UserAccount>) => Promise<void>;
@@ -63,6 +53,7 @@ interface CompanyViewPageProps {
 
 export function CompanyViewPage({
   company,
+  allCompanies = [],
   currentUser,
   users,
   parts,
@@ -80,8 +71,11 @@ export function CompanyViewPage({
   onCreatePCRFForCompany,
 }: CompanyViewPageProps) {
   const isAdmin = currentUser.role === 'ADMIN';
+  const availableCompanies = allCompanies.length > 0 ? allCompanies : [company];
+  const canManageCompanyAssets =
+    isAdmin || (currentUser.role === 'COMPANY' && currentUser.companyId === company.id);
   const companyUsers = users.filter((u) => u.companyId === company.id);
-  const companyParts = parts.filter((pt) => pt.companyId === company.id);
+  const companyParts = parts.filter((pt) => partBelongsToCompany(pt, company.id));
   const companyPcrfs = pcrfs.filter((p) => p.companyId === company.id);
 
   // Section filter
@@ -97,25 +91,21 @@ export function CompanyViewPage({
   const [compEmail, setCompEmail] = useState(company.contactEmail);
   const [compActive, setCompActive] = useState(company.active);
   const [compSaving, setCompSaving] = useState(false);
-  const [compBanner, setCompBanner] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
 
-  // Add User state
+  // Add User state (strictly JWT role COMPANY)
   const [showAddUser, setShowAddUser] = useState(false);
   const [newUsername, setNewUsername] = useState('');
   const [newFullName, setNewFullName] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
-  const [newRole, setNewRole] = useState<UserRole>('COMPANY_USER');
   const [newDept, setNewDept] = useState(company.unitName);
   const [userSaving, setUserSaving] = useState(false);
-  const [userBanner, setUserBanner] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
 
-  // Modify User state
+  // Modify User state (strictly JWT role COMPANY)
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
   const [editUserName, setEditUserName] = useState('');
   const [editUserEmail, setEditUserEmail] = useState('');
-  const [editUserRole, setEditUserRole] = useState<UserRole>('COMPANY_USER');
   const [editUserDept, setEditUserDept] = useState('');
   const [editUserActive, setEditUserActive] = useState(true);
 
@@ -128,7 +118,7 @@ export function CompanyViewPage({
   // Delete User inline confirmation
   const [confirmDeleteUserId, setConfirmDeleteUserId] = useState<string | null>(null);
 
-  // Add / Edit Manufactured Part state
+  // Add / Edit Manufactured Part state (supports single or multiple customer companies)
   const [showAddPart, setShowAddPart] = useState(false);
   const [partNumber, setPartNumber] = useState('');
   const [partName, setPartName] = useState('');
@@ -136,7 +126,7 @@ export function CompanyViewPage({
   const [partRev, setPartRev] = useState('Rev 01');
   const [partMaterial, setPartMaterial] = useState('');
   const [partProcess, setPartProcess] = useState('');
-  const [partCustomer, setPartCustomer] = useState(company.name);
+  const [partCompanyIds, setPartCompanyIds] = useState<string[]>([company.id]);
   const [partFacility, setPartFacility] = useState<PartMasterRecord['facility']>(
     company.facilityType === 'Foundry'
       ? 'Foundry'
@@ -146,20 +136,46 @@ export function CompanyViewPage({
   );
   const [partSpecs, setPartSpecs] = useState('');
   const [partSaving, setPartSaving] = useState(false);
-  const [partBanner, setPartBanner] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
 
   const [editingPartId, setEditingPartId] = useState<string | null>(null);
   const [editPartData, setEditPartData] = useState<Partial<PartMasterRecord>>({});
   const [confirmDeletePartId, setConfirmDeletePartId] = useState<string | null>(null);
 
+  function toggleNewPartCompany(cid: string) {
+    setPartCompanyIds((prev) => {
+      if (prev.includes(cid)) {
+        const next = prev.filter((id) => id !== cid);
+        return next.length > 0 ? next : [company.id];
+      }
+      return [...prev, cid];
+    });
+  }
+
+  function toggleEditPartCompany(cid: string) {
+    setEditPartData((prev) => {
+      const current = getPartCompanyIds({
+        companyId: prev.companyId ?? company.id,
+        companyIds: prev.companyIds,
+      });
+      const next = current.includes(cid)
+        ? current.filter((id) => id !== cid)
+        : [...current, cid];
+      const safeNext = next.length > 0 ? next : [company.id];
+      return {
+        ...prev,
+        companyId: safeNext[0],
+        companyIds: safeNext,
+      };
+    });
+  }
+
   async function handleSaveCompany(e: React.FormEvent) {
     e.preventDefault();
     if (!compName.trim() || !compLocation.trim()) {
-      setCompBanner({ type: 'error', text: 'Company Name and Plant Location are required.' });
+      notifyError('Company Name and Plant Location are required.');
       return;
     }
     setCompSaving(true);
-    setCompBanner(null);
     try {
       await onUpdateCompany(company.id, {
         name: compName.trim(),
@@ -170,13 +186,10 @@ export function CompanyViewPage({
         contactEmail: compEmail.trim(),
         active: compActive,
       });
-      setCompBanner({ type: 'success', text: 'Company profile updated successfully.' });
+      notifySuccess('Company profile updated successfully.');
       setEditingCompany(false);
     } catch (err) {
-      setCompBanner({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Unable to update company details.',
-      });
+      notifyError(err instanceof Error ? err.message : 'Unable to update company details.');
     } finally {
       setCompSaving(false);
     }
@@ -185,39 +198,33 @@ export function CompanyViewPage({
   async function handleAddUser(e: React.FormEvent) {
     e.preventDefault();
     if (!newUsername.trim() || !newFullName.trim() || !newPassword.trim()) {
-      setUserBanner({ type: 'error', text: 'Username, Full Name, and Password are required.' });
+      notifyError('Username, Full Name, and Password are required.');
       return;
     }
     if (newPassword.trim().length < 4) {
-      setUserBanner({ type: 'error', text: 'Password must be at least 4 characters long.' });
+      notifyError('Password must be at least 4 characters long.');
       return;
     }
     setUserSaving(true);
-    setUserBanner(null);
     try {
       await onCreateCompanyAccount(company.id, {
         username: newUsername.trim(),
         name: newFullName.trim(),
         email: newEmail.trim() || undefined,
         password: newPassword.trim(),
-        role: newRole,
+        role: 'COMPANY',
         department: newDept.trim() || company.unitName,
       });
-      setUserBanner({
-        type: 'success',
-        text: `Added user "${newUsername.trim()}" (${RoleDisplayLabel(newRole)}) under ${company.code}.`,
-      });
+      notifySuccess(
+        `Added company user "${newUsername.trim()}" (JWT Role: COMPANY) under ${company.code}.`,
+      );
       setNewUsername('');
       setNewFullName('');
       setNewEmail('');
       setNewPassword('');
-      setNewRole('COMPANY_USER');
       setShowAddUser(false);
     } catch (err) {
-      setUserBanner({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Unable to add user.',
-      });
+      notifyError(err instanceof Error ? err.message : 'Unable to add user.');
     } finally {
       setUserSaving(false);
     }
@@ -226,37 +233,31 @@ export function CompanyViewPage({
   function startEditUser(u: UserAccount) {
     setPasswordUserId(null);
     setConfirmDeleteUserId(null);
-    setUserBanner(null);
     setEditingUserId(u.id);
     setEditUserName(u.name);
     setEditUserEmail(u.email);
-    setEditUserRole(u.role);
     setEditUserDept(u.department);
     setEditUserActive(u.active);
   }
 
   async function handleSaveUserEdit(userId: string) {
     if (!editUserName.trim()) {
-      setUserBanner({ type: 'error', text: 'User Full Name cannot be empty.' });
+      notifyError('User Full Name cannot be empty.');
       return;
     }
     setUserSaving(true);
-    setUserBanner(null);
     try {
       await onUpdateUser(userId, {
         name: editUserName.trim(),
         email: editUserEmail.trim(),
-        role: editUserRole,
+        role: 'COMPANY',
         department: editUserDept.trim() || company.unitName,
         active: editUserActive,
       });
-      setUserBanner({ type: 'success', text: `Updated user "${editUserName.trim()}" successfully.` });
+      notifySuccess(`Updated company user "${editUserName.trim()}" successfully.`);
       setEditingUserId(null);
     } catch (err) {
-      setUserBanner({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Unable to modify user.',
-      });
+      notifyError(err instanceof Error ? err.message : 'Unable to modify user.');
     } finally {
       setUserSaving(false);
     }
@@ -265,7 +266,6 @@ export function CompanyViewPage({
   function startPasswordReset(u: UserAccount) {
     setEditingUserId(null);
     setConfirmDeleteUserId(null);
-    setUserBanner(null);
     setPasswordUserId(u.id);
     setResetPasswordVal('');
     setResetPasswordConfirm('');
@@ -274,29 +274,24 @@ export function CompanyViewPage({
 
   async function handleSavePassword(userId: string, label: string) {
     if (resetPasswordVal.trim().length < 4) {
-      setUserBanner({ type: 'error', text: 'New password must be at least 4 characters long.' });
+      notifyError('New password must be at least 4 characters long.');
       return;
     }
     if (resetPasswordConfirm && resetPasswordVal !== resetPasswordConfirm) {
-      setUserBanner({ type: 'error', text: 'New password and confirmation do not match.' });
+      notifyError('New password and confirmation do not match.');
       return;
     }
     setUserSaving(true);
-    setUserBanner(null);
     try {
       await onChangeUserPassword(userId, resetPasswordVal.trim());
-      setUserBanner({
-        type: 'success',
-        text: `Password updated for "${label}". They can sign in with the new password immediately.`,
-      });
+      notifySuccess(
+        `Password updated for "${label}". They can sign in with the new password immediately.`,
+      );
       setPasswordUserId(null);
       setResetPasswordVal('');
       setResetPasswordConfirm('');
     } catch (err) {
-      setUserBanner({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Unable to change password.',
-      });
+      notifyError(err instanceof Error ? err.message : 'Unable to change password.');
     } finally {
       setUserSaving(false);
     }
@@ -304,19 +299,12 @@ export function CompanyViewPage({
 
   async function handleDeleteUserConfirm(u: UserAccount) {
     setUserSaving(true);
-    setUserBanner(null);
     try {
       await onDeleteUser(u.id);
-      setUserBanner({
-        type: 'success',
-        text: `Deleted user account "${u.username || u.employeeId}" (${u.name}).`,
-      });
+      notifySuccess(`Deleted user account "${u.username || u.employeeId}" (${u.name}).`);
       setConfirmDeleteUserId(null);
     } catch (err) {
-      setUserBanner({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Unable to delete user.',
-      });
+      notifyError(err instanceof Error ? err.message : 'Unable to delete user.');
     } finally {
       setUserSaving(false);
     }
@@ -325,17 +313,21 @@ export function CompanyViewPage({
   async function handleAddPart(e: React.FormEvent) {
     e.preventDefault();
     if (!partNumber.trim() || !partName.trim()) {
-      setPartBanner({ type: 'error', text: 'Part Number and Part Name are required.' });
+      notifyError('Part Number and Part Name are required.');
       return;
     }
+    const targetIds = partCompanyIds.length > 0 ? partCompanyIds : [company.id];
+    const derivedCustomerNames = availableCompanies
+      .filter((c) => targetIds.includes(c.id))
+      .map((c) => c.name);
     setPartSaving(true);
-    setPartBanner(null);
     try {
       await onCreatePart({
-        companyId: company.id,
+        companyId: targetIds[0],
+        companyIds: targetIds,
         partNumber: partNumber.trim(),
         partName: partName.trim(),
-        customer: partCustomer.trim() || company.name,
+        customer: derivedCustomerNames.join(', ') || company.name,
         facility: partFacility,
         currentRevision: partRev.trim() || 'Rev 01',
         drawingNumber: partDrawing.trim(),
@@ -343,10 +335,9 @@ export function CompanyViewPage({
         processType: partProcess.trim(),
         specifications: partSpecs.trim(),
       });
-      setPartBanner({
-        type: 'success',
-        text: `Added manufactured part "${partNumber.trim().toUpperCase()} — ${partName.trim()}" for ${company.code}. It will reflect on PCRF & linked Forms 1–7.`,
-      });
+      notifySuccess(
+        `Added manufactured part "${partNumber.trim().toUpperCase()} — ${partName.trim()}" (${targetIds.length} ${targetIds.length === 1 ? 'company' : 'companies'}).`,
+      );
       setPartNumber('');
       setPartName('');
       setPartDrawing('');
@@ -354,12 +345,10 @@ export function CompanyViewPage({
       setPartMaterial('');
       setPartProcess('');
       setPartSpecs('');
+      setPartCompanyIds([company.id]);
       setShowAddPart(false);
     } catch (err) {
-      setPartBanner({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Unable to add manufactured part.',
-      });
+      notifyError(err instanceof Error ? err.message : 'Unable to add manufactured part.');
     } finally {
       setPartSaving(false);
     }
@@ -367,33 +356,39 @@ export function CompanyViewPage({
 
   function startEditPart(pt: PartMasterRecord) {
     setConfirmDeletePartId(null);
-    setPartBanner(null);
     setEditingPartId(pt.id);
-    setEditPartData({ ...pt });
+    const linkedIds = getPartCompanyIds(pt);
+    setEditPartData({
+      ...pt,
+      companyIds: linkedIds.length > 0 ? linkedIds : [company.id],
+    });
   }
 
   async function handleSavePartEdit(partId: string) {
     if (!editPartData.partNumber?.trim() || !editPartData.partName?.trim()) {
-      setPartBanner({ type: 'error', text: 'Part Number and Part Name are required.' });
+      notifyError('Part Number and Part Name are required.');
       return;
     }
+    const targetIds = getPartCompanyIds({
+      companyId: editPartData.companyId ?? company.id,
+      companyIds: editPartData.companyIds,
+    });
+    const safeIds = targetIds.length > 0 ? targetIds : [company.id];
+    const derivedCustomerNames = availableCompanies
+      .filter((c) => safeIds.includes(c.id))
+      .map((c) => c.name);
     setPartSaving(true);
-    setPartBanner(null);
     try {
       await onUpdatePart(partId, {
         ...editPartData,
-        companyId: company.id,
+        companyId: safeIds[0],
+        companyIds: safeIds,
+        customer: derivedCustomerNames.join(', ') || editPartData.customer || company.name,
       });
-      setPartBanner({
-        type: 'success',
-        text: `Updated manufactured part "${editPartData.partNumber.trim().toUpperCase()}".`,
-      });
+      notifySuccess(`Updated manufactured part "${editPartData.partNumber.trim().toUpperCase()}".`);
       setEditingPartId(null);
     } catch (err) {
-      setPartBanner({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Unable to update manufactured part.',
-      });
+      notifyError(err instanceof Error ? err.message : 'Unable to update manufactured part.');
     } finally {
       setPartSaving(false);
     }
@@ -401,19 +396,12 @@ export function CompanyViewPage({
 
   async function handleDeletePartConfirm(pt: PartMasterRecord) {
     setPartSaving(true);
-    setPartBanner(null);
     try {
       await onDeletePart(pt.id);
-      setPartBanner({
-        type: 'success',
-        text: `Deleted manufactured part "${pt.partNumber} — ${pt.partName}".`,
-      });
+      notifySuccess(`Deleted manufactured part "${pt.partNumber} — ${pt.partName}".`);
       setConfirmDeletePartId(null);
     } catch (err) {
-      setPartBanner({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Unable to delete manufactured part.',
-      });
+      notifyError(err instanceof Error ? err.message : 'Unable to delete manufactured part.');
     } finally {
       setPartSaving(false);
     }
@@ -424,14 +412,16 @@ export function CompanyViewPage({
       {/* Top Page Navigation & Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="flex items-start gap-4">
-          <button
-            type="button"
-            onClick={onBack}
-            aria-label="Back to Companies list"
-            className="w-10 h-10 rounded-lg border border-[#D5DAE1] bg-white hover:bg-[#F8F9FB] hover:border-[#121417] text-[#111318] flex items-center justify-center transition-colors cursor-pointer shrink-0"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label="Back to Companies list"
+              className="w-10 h-10 rounded-lg border border-[#D5DAE1] bg-white hover:bg-[#F8F9FB] hover:border-[#121417] text-[#111318] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+          )}
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="font-mono font-extrabold text-[#D97700] uppercase tracking-wider">
@@ -459,10 +449,7 @@ export function CompanyViewPage({
           {isAdmin && (
             <button
               type="button"
-              onClick={() => {
-                setEditingCompany((v) => !v);
-                setCompBanner(null);
-              }}
+              onClick={() => setEditingCompany((v) => !v)}
               className="btn-secondary"
             >
               <Edit3 className="w-4 h-4" />
@@ -501,19 +488,6 @@ export function CompanyViewPage({
             </span>
           </div>
         </div>
-
-        {compBanner && (
-          <div
-            role={compBanner.type === 'error' ? 'alert' : 'status'}
-            className={`px-4 py-2 rounded-lg border text-xs font-semibold ${
-              compBanner.type === 'error'
-                ? 'bg-red-50 border-red-200 text-red-700'
-                : 'bg-emerald-50 border-emerald-200 text-emerald-700'
-            }`}
-          >
-            {compBanner.text}
-          </div>
-        )}
 
         {editingCompany ? (
           <form onSubmit={handleSaveCompany} className="space-y-6">
@@ -698,13 +672,10 @@ export function CompanyViewPage({
               </div>
             </div>
 
-            {isAdmin && (
+            {canManageCompanyAssets && (
               <button
                 type="button"
-                onClick={() => {
-                  setShowAddUser((v) => !v);
-                  setUserBanner(null);
-                }}
+                onClick={() => setShowAddUser((v) => !v)}
                 className="btn-dark hover:bg-[#F28C00] shrink-0"
               >
                 <UserPlus className="w-4 h-4" />
@@ -713,21 +684,8 @@ export function CompanyViewPage({
             )}
           </div>
 
-          {userBanner && (
-            <div
-              role={userBanner.type === 'error' ? 'alert' : 'status'}
-              className={`mx-6 mt-4 px-4 py-2 rounded-lg border text-xs font-semibold ${
-                userBanner.type === 'error'
-                  ? 'bg-red-50 border-red-200 text-red-700'
-                  : 'bg-emerald-50 border-emerald-200 text-emerald-700'
-              }`}
-            >
-              {userBanner.text}
-            </div>
-          )}
-
           {/* Add New User Form */}
-          {isAdmin && showAddUser && (
+          {canManageCompanyAssets && showAddUser && (
             <form
               onSubmit={handleAddUser}
               className="p-6 bg-[#F8F9FB] border-b border-[#E4E7EC] space-y-6"
@@ -789,18 +747,13 @@ export function CompanyViewPage({
                   <label htmlFor="cv-new-role" className="field-label">
                     Role (JWT Access)
                   </label>
-                  <select
+                  <input
                     id="cv-new-role"
-                    value={newRole}
-                    onChange={(e) => setNewRole(e.target.value as UserRole)}
-                    className="field-input"
-                  >
-                    {ALL_ROLES.map((r) => (
-                      <option key={r} value={r}>
-                        {RoleDisplayLabel(r)}
-                      </option>
-                    ))}
-                  </select>
+                    type="text"
+                    readOnly
+                    value="COMPANY (Customer Portal JWT Role)"
+                    className="field-input bg-[#F4F5F7] font-mono text-xs font-bold text-[#D97700] cursor-not-allowed"
+                  />
                 </div>
                 <div>
                   <label htmlFor="cv-new-dept" className="field-label">
@@ -992,20 +945,15 @@ export function CompanyViewPage({
                                 </div>
                                 <div>
                                   <label htmlFor={`edit-u-role-${u.id}`} className="field-label">
-                                    Role
+                                    JWT Role
                                   </label>
-                                  <select
+                                  <input
                                     id={`edit-u-role-${u.id}`}
-                                    value={editUserRole}
-                                    onChange={(e) => setEditUserRole(e.target.value as UserRole)}
-                                    className="field-input"
-                                  >
-                                    {ALL_ROLES.map((r) => (
-                                      <option key={r} value={r}>
-                                        {RoleDisplayLabel(r)}
-                                      </option>
-                                    ))}
-                                  </select>
+                                    type="text"
+                                    readOnly
+                                    value="COMPANY"
+                                    className="field-input bg-[#F4F5F7] font-mono text-xs font-bold text-[#D97700] cursor-not-allowed"
+                                  />
                                 </div>
                                 <div>
                                   <label htmlFor={`edit-u-dept-${u.id}`} className="field-label">
@@ -1146,13 +1094,10 @@ export function CompanyViewPage({
               </div>
             </div>
 
-            {isAdmin && (
+            {canManageCompanyAssets && (
               <button
                 type="button"
-                onClick={() => {
-                  setShowAddPart((v) => !v);
-                  setPartBanner(null);
-                }}
+                onClick={() => setShowAddPart((v) => !v)}
                 className="btn-primary self-start sm:self-center shrink-0"
               >
                 <Plus className="w-4 h-4" />
@@ -1161,21 +1106,8 @@ export function CompanyViewPage({
             )}
           </div>
 
-          {partBanner && (
-            <div
-              role={partBanner.type === 'error' ? 'alert' : 'status'}
-              className={`mx-6 mt-4 px-4 py-2 rounded-lg border text-xs font-semibold ${
-                partBanner.type === 'error'
-                  ? 'bg-red-50 border-red-200 text-red-700'
-                  : 'bg-emerald-50 border-emerald-200 text-emerald-700'
-              }`}
-            >
-              {partBanner.text}
-            </div>
-          )}
-
           {/* Add Manufactured Part Form */}
-          {isAdmin && showAddPart && (
+          {canManageCompanyAssets && showAddPart && (
             <form
               onSubmit={handleAddPart}
               className="p-6 bg-[#F8F9FB] border-b border-[#E4E7EC] space-y-6"
@@ -1278,31 +1210,49 @@ export function CompanyViewPage({
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="cv-part-customer" className="field-label">
-                    OEM / Customer Label (for Forms)
-                  </label>
-                  <input
-                    id="cv-part-customer"
-                    type="text"
-                    value={partCustomer}
-                    onChange={(e) => setPartCustomer(e.target.value)}
-                    placeholder={company.name}
-                    className="field-input"
-                  />
-                </div>
-                <div className="sm:col-span-2 lg:col-span-4">
                   <label htmlFor="cv-part-specs" className="field-label">
-                    Key Technical Specifications / Critical Characteristics
+                    Key Technical Specifications
                   </label>
                   <input
                     id="cv-part-specs"
                     type="text"
                     value={partSpecs}
                     onChange={(e) => setPartSpecs(e.target.value)}
-                    placeholder="e.g., Kingpin Bore Ø42 ±0.015mm, Ra 1.6, Hardness 180-230 BHN"
+                    placeholder="e.g., Bore Ø42 ±0.015mm, Ra 1.6"
                     className="field-input"
                   />
                 </div>
+                {isAdmin && availableCompanies.length > 0 && (
+                  <div className="sm:col-span-2 lg:col-span-4 space-y-2">
+                    <span className="field-label">
+                      Manufactured For Customer Companies (Single or Multiple)
+                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      {availableCompanies.map((c) => {
+                        const checked = partCompanyIds.includes(c.id);
+                        return (
+                          <label
+                            key={c.id}
+                            className={`inline-flex items-center gap-2 h-9 px-3 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                              checked
+                                ? 'bg-[#FFF6EB] border-[#F28C00] text-[#111318]'
+                                : 'bg-white border-[#D5DAE1] text-[#5C6470] hover:border-[#98A2B3]'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleNewPartCompany(c.id)}
+                              className="w-4 h-4 accent-[#F28C00]"
+                            />
+                            <span className="font-mono font-bold text-[#D97700]">{c.code}</span>
+                            <span>{c.name}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
               <div className="flex justify-end gap-4">
                 <button
@@ -1334,13 +1284,16 @@ export function CompanyViewPage({
                   <th className="h-10 px-4">Material &amp; Process</th>
                   <th className="h-10 px-4">Facility / Rev</th>
                   <th className="h-10 px-4">Specifications</th>
-                  {isAdmin && <th className="h-10 px-6 text-right">Actions</th>}
+                  {canManageCompanyAssets && <th className="h-10 px-6 text-right">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E4E7EC]">
                 {companyParts.length === 0 ? (
                   <tr>
-                    <td colSpan={isAdmin ? 6 : 5} className="py-12 px-6 text-center text-xs text-[#5C6470]">
+                    <td
+                      colSpan={canManageCompanyAssets ? 6 : 5}
+                      className="py-12 px-6 text-center text-xs text-[#5C6470]"
+                    >
                       No manufactured parts registered for {company.code} yet. Click &ldquo;Add Manufactured Part&rdquo; above to list the components produced for this company.
                     </td>
                   </tr>
@@ -1362,6 +1315,14 @@ export function CompanyViewPage({
                           <td className="py-4 px-4">
                             <p className="font-semibold text-[#111318]">{pt.partName}</p>
                             <p className="text-xs text-[#5C6470] mt-1">{pt.customer || company.name}</p>
+                            {isAdmin && getPartCompanyIds(pt).length > 1 && (
+                              <p className="text-[11px] font-mono font-bold text-[#D97700] mt-1">
+                                Multi-Company:{' '}
+                                {getPartCompanyIds(pt)
+                                  .map((cid) => availableCompanies.find((c) => c.id === cid)?.code || cid)
+                                  .join(' · ')}
+                              </p>
+                            )}
                           </td>
                           <td className="py-4 px-4 text-xs text-[#111318]">
                             <p>{pt.materialGrade || '—'}</p>
@@ -1376,7 +1337,7 @@ export function CompanyViewPage({
                           <td className="py-4 px-4 text-xs text-[#5C6470] max-w-xs">
                             {pt.specifications || '—'}
                           </td>
-                          {isAdmin && (
+                          {canManageCompanyAssets && (
                             <td className="py-4 px-6 text-right whitespace-nowrap">
                               <div className="inline-flex items-center gap-2">
                                 <button
@@ -1429,7 +1390,7 @@ export function CompanyViewPage({
                         </tr>
 
                         {/* Inline Edit Part Row */}
-                        {isAdmin && isEditingThis && (
+                        {canManageCompanyAssets && isEditingThis && (
                           <tr className="bg-[#FFF6EB]/60">
                             <td colSpan={6} className="p-6">
                               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1510,6 +1471,43 @@ export function CompanyViewPage({
                                     className="field-input"
                                   />
                                 </div>
+                                {isAdmin && availableCompanies.length > 0 && (
+                                  <div className="sm:col-span-2 lg:col-span-4 space-y-2">
+                                    <span className="field-label">
+                                      Manufactured For Customer Companies (Single or Multiple)
+                                    </span>
+                                    <div className="flex flex-wrap gap-2">
+                                      {availableCompanies.map((c) => {
+                                        const currentIds = getPartCompanyIds({
+                                          companyId: editPartData.companyId ?? company.id,
+                                          companyIds: editPartData.companyIds,
+                                        });
+                                        const checked = currentIds.includes(c.id);
+                                        return (
+                                          <label
+                                            key={c.id}
+                                            className={`inline-flex items-center gap-2 h-9 px-3 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                                              checked
+                                                ? 'bg-white border-[#F28C00] text-[#111318]'
+                                                : 'bg-white/70 border-[#D5DAE1] text-[#5C6470] hover:border-[#98A2B3]'
+                                            }`}
+                                          >
+                                            <input
+                                              type="checkbox"
+                                              checked={checked}
+                                              onChange={() => toggleEditPartCompany(c.id)}
+                                              className="w-4 h-4 accent-[#F28C00]"
+                                            />
+                                            <span className="font-mono font-bold text-[#D97700]">
+                                              {c.code}
+                                            </span>
+                                            <span>{c.name}</span>
+                                          </label>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                )}
                               </div>
                               <div className="flex justify-end gap-2 mt-4">
                                 <button

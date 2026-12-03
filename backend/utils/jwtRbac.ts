@@ -24,7 +24,7 @@ export const RBAC_ROLES = {
   ALL_AUTHENTICATED: [
     'ADMIN',
     'EMPLOYEE',
-    'COMPANY_USER',
+    'COMPANY',
     'HOD',
     'HOF',
     'COF',
@@ -33,11 +33,19 @@ export const RBAC_ROLES = {
     'PLANT_HEAD',
   ] as UserRole[],
   ADMIN_ONLY: ['ADMIN'] as UserRole[],
-  PCRF_CREATORS: ['ADMIN', 'EMPLOYEE', 'COMPANY_USER', 'HOD', 'HOF', 'COF', 'CFT_LEADER'] as UserRole[],
+  PCRF_CREATORS: ['ADMIN', 'EMPLOYEE', 'COMPANY', 'HOD', 'HOF', 'COF', 'CFT_LEADER'] as UserRole[],
   AUDIT_VIEWERS: ['ADMIN', 'PLANT_HEAD'] as UserRole[],
   MASTER_MANAGERS: ['ADMIN', 'COF', 'CFT_LEADER'] as UserRole[],
   APPROVERS: ['ADMIN', 'HOD', 'HOF', 'COF', 'CFT', 'CFT_LEADER', 'PLANT_HEAD'] as UserRole[],
 };
+
+export function normalizeUserRole(role?: string | null): UserRole {
+  if (role === 'COMPANY_USER' || role === 'COMPANY') return 'COMPANY';
+  if (role && RBAC_ROLES.ALL_AUTHENTICATED.includes(role as UserRole)) {
+    return role as UserRole;
+  }
+  return 'EMPLOYEE';
+}
 
 function base64UrlEncode(input: string | Buffer): string {
   return Buffer.from(input)
@@ -78,7 +86,7 @@ export function signJwtToken(
     employeeId: user.employeeId,
     ...(user.username ? { username: user.username } : {}),
     name: user.name,
-    role: user.role,
+    role: normalizeUserRole(user.role),
     department: user.department,
     companyId: user.companyId ?? null,
     companyCode: user.companyCode ?? null,
@@ -143,6 +151,7 @@ export function verifyJwtToken(
     if (!payload.id || !payload.role) {
       return { valid: false, error: 'Incomplete JWT claims.' };
     }
+    payload.role = normalizeUserRole(payload.role);
 
     return { valid: true, payload };
   } catch {
@@ -157,7 +166,7 @@ export function extractBearerToken(authHeader?: string | string[]): string | nul
 }
 
 export function hasRequiredRole(role: UserRole, allowedRoles: UserRole[]): boolean {
-  return allowedRoles.includes(role);
+  return allowedRoles.includes(normalizeUserRole(role));
 }
 
 export function canApproveStageForRole(role: UserRole, stage: WorkflowStageKey): boolean {

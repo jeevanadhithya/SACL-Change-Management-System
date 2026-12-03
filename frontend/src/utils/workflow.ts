@@ -11,6 +11,36 @@ import type {
   WorkflowStageState,
 } from '../types/pcms.ts';
 
+export function isCompanyRole(role?: string | null): boolean {
+  return role === 'COMPANY' || role === 'COMPANY_USER';
+}
+
+export function getPartCompanyIds(part: {
+  companyId?: string | null;
+  companyIds?: string[];
+}): string[] {
+  const ids = new Set<string>();
+  if (Array.isArray(part.companyIds)) {
+    for (const id of part.companyIds) {
+      if (typeof id === 'string' && id.trim()) {
+        ids.add(id.trim());
+      }
+    }
+  }
+  if (typeof part.companyId === 'string' && part.companyId.trim()) {
+    ids.add(part.companyId.trim());
+  }
+  return Array.from(ids);
+}
+
+export function partBelongsToCompany(
+  part: { companyId?: string | null; companyIds?: string[] },
+  companyId?: string | null,
+): boolean {
+  if (!companyId) return false;
+  return getPartCompanyIds(part).includes(companyId);
+}
+
 export const WORKFLOW_STAGE_ORDER: Array<{
   key: WorkflowStageKey;
   stageNumber: string;

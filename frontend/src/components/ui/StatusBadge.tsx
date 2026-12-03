@@ -70,8 +70,9 @@ export function RoleDisplayLabel(role: string): string {
       return 'Head of Department (HOD)';
     case 'EMPLOYEE':
       return 'Employee / Engineer';
+    case 'COMPANY':
     case 'COMPANY_USER':
-      return 'Company Representative';
+      return 'Company';
     case 'CFT':
       return 'CFT Member';
     case 'CFT_LEADER':

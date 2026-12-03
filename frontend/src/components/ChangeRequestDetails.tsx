@@ -20,6 +20,7 @@ import {
   getStageDecisionCopy,
   WORKFLOW_STAGE_ORDER,
 } from '../utils/workflow';
+import { notifyError, notifySuccess } from '../utils/notify';
 import { StatusText } from './ui/StatusBadge';
 import { ProcessChangeRequisitionForm } from './forms/ProcessChangeRequisitionForm';
 import { FeasibilityReportForChangeRequest } from './forms/FeasibilityReportForChangeRequest';
@@ -87,7 +88,6 @@ export function ChangeRequestDetails({
   const [saving, setSaving] = useState(false);
   const [decisionComments, setDecisionComments] = useState('');
   const [submittingDecision, setSubmittingDecision] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
 
   const canApproveCurrent = canUserApproveStage(user.role, record.currentStage);
   const currentStageMeta = WORKFLOW_STAGE_ORDER.find((s) => s.key === record.currentStage);
@@ -116,8 +116,7 @@ export function ChangeRequestDetails({
     setSaving(true);
     try {
       await onSaveForm(record.id, key, val);
-      setToast(`${key.toUpperCase()} saved & interconnected fields synced.`);
-      setTimeout(() => setToast(null), 3500);
+      notifySuccess(`${key.toUpperCase()} saved successfully.`);
     } finally {
       setSaving(false);
     }
@@ -128,8 +127,9 @@ export function ChangeRequestDetails({
     try {
       await onDecision(record.id, decision, decisionComments);
       setDecisionComments('');
-      setToast(`Workflow stage ${decision.toLowerCase()} recorded.`);
-      setTimeout(() => setToast(null), 3500);
+      notifySuccess(`Workflow stage ${decision.toLowerCase()} recorded.`);
+    } catch (err) {
+      notifyError(err instanceof Error ? err.message : 'Unable to submit workflow decision.');
     } finally {
       setSubmittingDecision(false);
     }
@@ -137,7 +137,7 @@ export function ChangeRequestDetails({
 
   return (
     <div className="space-y-6">
-      {/* Top Action & Toast */}
+      {/* Top Action */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <button
           type="button"
@@ -147,12 +147,6 @@ export function ChangeRequestDetails({
           <ArrowLeft className="w-4 h-4" />
           <span>Back to Change Requests</span>
         </button>
-
-        {toast && (
-          <div className="px-4 py-2 rounded-lg bg-[#121417] text-white text-xs font-semibold">
-            {toast}
-          </div>
-        )}
       </div>
 
       {/* Central PCRF Header Summary */}
@@ -273,11 +267,11 @@ export function ChangeRequestDetails({
             <span className="font-bold uppercase tracking-[0.08em] text-[#D97700]">
               Active Stage: {currentStageMeta?.label || record.currentStage}
             </span>
-            <p className="text-[#344054]">
-              {canApproveCurrent
-                ? 'Your role is authorized to review and sign off on this stage.'
-                : 'Fill or review the active stage form below. Metadata auto-syncs across all 7 forms.'}
-            </p>
+            {canApproveCurrent && (
+              <p className="text-[#344054]">
+                Your role is authorized to review and sign off on this stage.
+              </p>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             {activeTab !== recommendedTab && (
@@ -325,7 +319,7 @@ export function ChangeRequestDetails({
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
           <div className="lg:col-span-2 surface-card p-6 space-y-4">
             <h3 className="text-sm font-bold text-[#111318] border-b border-[#E4E7EC] pb-4">
-              Interconnected 7-Form Completion Status
+              Change Management Forms
             </h3>
             <div className="divide-y divide-[#E4E7EC]">
               {(

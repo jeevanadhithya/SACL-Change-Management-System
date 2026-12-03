@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   Building2,
-  Check,
   Eye,
   EyeOff,
   KeyRound,
@@ -14,6 +13,7 @@ import {
   User,
 } from 'lucide-react';
 import type { UserAccount } from '../types/pcms';
+import { notifyError, notifySuccess } from '../utils/notify';
 import { RoleDisplayLabel } from './ui/StatusBadge';
 
 interface ProfilePageProps {
@@ -71,10 +71,6 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
   const [inAppNotifications, setInAppNotifications] = useState(user.inAppNotifications ?? true);
 
   const [profileSaving, setProfileSaving] = useState(false);
-  const [profileBanner, setProfileBanner] = useState<{
-    type: 'error' | 'success';
-    text: string;
-  } | null>(null);
 
   // Self-service password change state
   const [currentPassword, setCurrentPassword] = useState('');
@@ -82,10 +78,6 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPasswords, setShowPasswords] = useState(false);
   const [passwordSaving, setPasswordSaving] = useState(false);
-  const [passwordBanner, setPasswordBanner] = useState<{
-    type: 'error' | 'success';
-    text: string;
-  } | null>(null);
 
   useEffect(() => {
     setName(user.name);
@@ -115,26 +107,21 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
     setAvatarInitials(user.avatarInitials || computeInitials(user.name));
     setEmailNotifications(user.emailNotifications ?? true);
     setInAppNotifications(user.inAppNotifications ?? true);
-    setProfileBanner(null);
   }
 
   async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
-    setProfileBanner(null);
 
     if (name.trim().length < 2) {
-      setProfileBanner({ type: 'error', text: 'Full Name must be at least 2 characters long.' });
+      notifyError('Full Name must be at least 2 characters long.');
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setProfileBanner({ type: 'error', text: 'Please enter a valid email address.' });
+      notifyError('Please enter a valid email address.');
       return;
     }
     if (!department.trim() || !title.trim()) {
-      setProfileBanner({
-        type: 'error',
-        text: 'Department and Designation / Job Title are required.',
-      });
+      notifyError('Department and Designation / Job Title are required.');
       return;
     }
 
@@ -153,15 +140,9 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
         emailNotifications,
         inAppNotifications,
       });
-      setProfileBanner({
-        type: 'success',
-        text: 'Your profile details have been updated and saved to the database.',
-      });
+      notifySuccess('Your profile details have been updated and saved to the database.');
     } catch (err) {
-      setProfileBanner({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Unable to save profile details.',
-      });
+      notifyError(err instanceof Error ? err.message : 'Unable to save profile details.');
     } finally {
       setProfileSaving(false);
     }
@@ -169,39 +150,26 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
 
   async function handleSavePassword(e: React.FormEvent) {
     e.preventDefault();
-    setPasswordBanner(null);
 
     if (!currentPassword.trim()) {
-      setPasswordBanner({ type: 'error', text: 'Please enter your current password.' });
+      notifyError('Please enter your current password.');
       return;
     }
     if (newPassword.trim().length < 4) {
-      setPasswordBanner({
-        type: 'error',
-        text: 'New password must be at least 4 characters long.',
-      });
+      notifyError('New password must be at least 4 characters long.');
       return;
     }
     if (newPassword.trim() !== confirmPassword.trim()) {
-      setPasswordBanner({
-        type: 'error',
-        text: 'New password and confirmation do not match.',
-      });
+      notifyError('New password and confirmation do not match.');
       return;
     }
     if (newPassword.trim() === currentPassword.trim()) {
-      setPasswordBanner({
-        type: 'error',
-        text: 'New password must be different from your current password.',
-      });
+      notifyError('New password must be different from your current password.');
       return;
     }
 
     if (!isAdmin || !onChangePassword) {
-      setPasswordBanner({
-        type: 'error',
-        text: 'Password changes are restricted to System Administrators only.',
-      });
+      notifyError('Password changes are restricted to System Administrators only.');
       return;
     }
 
@@ -211,15 +179,9 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      setPasswordBanner({
-        type: 'success',
-        text: 'Password updated successfully. Use your new password on your next sign-in.',
-      });
+      notifySuccess('Password updated successfully. Use your new password on your next sign-in.');
     } catch (err) {
-      setPasswordBanner({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Unable to update password.',
-      });
+      notifyError(err instanceof Error ? err.message : 'Unable to update password.');
     } finally {
       setPasswordSaving(false);
     }
@@ -323,20 +285,6 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
           </div>
 
           <form onSubmit={handleSaveProfile} className="p-6 space-y-6">
-            {profileBanner && (
-              <div
-                role={profileBanner.type === 'error' ? 'alert' : 'status'}
-                className={`px-4 py-2 rounded-lg border text-xs font-semibold flex items-center gap-2 ${
-                  profileBanner.type === 'error'
-                    ? 'bg-red-50 border-red-200 text-red-700'
-                    : 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                }`}
-              >
-                {profileBanner.type === 'success' && <Check className="w-4 h-4 shrink-0" />}
-                <span>{profileBanner.text}</span>
-              </div>
-            )}
-
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label htmlFor="profile-full-name" className="field-label">
@@ -573,19 +521,6 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
             </div>
 
             <form onSubmit={handleSavePassword} className="p-6 space-y-4">
-              {passwordBanner && (
-                <div
-                  role={passwordBanner.type === 'error' ? 'alert' : 'status'}
-                  className={`px-4 py-2 rounded-lg border text-xs font-semibold ${
-                    passwordBanner.type === 'error'
-                      ? 'bg-red-50 border-red-200 text-red-700'
-                      : 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                  }`}
-                >
-                  {passwordBanner.text}
-                </div>
-              )}
-
               <div>
                 <label htmlFor="profile-current-password" className="field-label">
                   Current Password *

@@ -28,17 +28,17 @@ router.post('/auth/login', authController.login);
 router.get('/auth/me', verifyToken, authController.me);
 router.put('/auth/profile', verifyToken, authController.updateOwnProfile);
 router.put('/auth/password', verifyToken, requireRole('ADMIN'), authController.changeOwnPassword);
-router.get('/users', verifyToken, requireRole('ADMIN'), authController.getUsers);
+router.get('/users', verifyToken, requireRole('ADMIN', 'COMPANY'), authController.getUsers);
 router.post('/users', verifyToken, requireRole('ADMIN'), authController.createUser);
 router.put('/users/:id', verifyToken, requireRole('ADMIN'), authController.updateUser);
 router.put('/users/:id/password', verifyToken, requireRole('ADMIN'), authController.changeUserPassword);
 router.delete('/users/:id', verifyToken, requireRole('ADMIN'), authController.deleteUser);
 
-// Companies & Individual Company Login Accounts (Admin Only for mutations)
+// Companies & Individual Company Login Accounts
 router.get('/companies', verifyToken, companyController.getCompanies);
 router.post('/companies', verifyToken, requireRole('ADMIN'), companyController.createCompany);
 router.put('/companies/:id', verifyToken, requireRole('ADMIN'), companyController.updateCompany);
-router.post('/companies/:id/accounts', verifyToken, requireRole('ADMIN'), companyController.createCompanyAccount);
+router.post('/companies/:id/accounts', verifyToken, requireRole('ADMIN', 'COMPANY'), companyController.createCompanyAccount);
 
 // Departments, Customers & Parts Master Data
 router.get('/master-data', verifyToken, workflowController.getMasterData);
@@ -46,10 +46,11 @@ router.get('/departments', verifyToken, departmentController.getDepartments);
 router.post('/departments', verifyToken, requireRole('ADMIN', 'COF', 'PLANT_HEAD'), departmentController.createDepartment);
 router.get('/customers', verifyToken, customerPartController.getCustomers);
 router.post('/customers', verifyToken, requireRole('ADMIN', 'CFT_LEADER', 'COF'), customerPartController.createCustomer);
+router.delete('/customers/:id', verifyToken, requireRole('ADMIN', 'CFT_LEADER', 'COF'), customerPartController.deleteCustomer);
 router.get('/parts', verifyToken, customerPartController.getParts);
-router.post('/parts', verifyToken, requireRole('ADMIN', 'CFT_LEADER', 'COF'), customerPartController.createPart);
-router.put('/parts/:id', verifyToken, requireRole('ADMIN', 'CFT_LEADER', 'COF'), customerPartController.updatePart);
-router.delete('/parts/:id', verifyToken, requireRole('ADMIN', 'CFT_LEADER', 'COF'), customerPartController.deletePart);
+router.post('/parts', verifyToken, requireRole('ADMIN', 'COMPANY', 'CFT_LEADER', 'COF'), customerPartController.createPart);
+router.put('/parts/:id', verifyToken, requireRole('ADMIN', 'COMPANY', 'CFT_LEADER', 'COF'), customerPartController.updatePart);
+router.delete('/parts/:id', verifyToken, requireRole('ADMIN', 'COMPANY', 'CFT_LEADER', 'COF'), customerPartController.deletePart);
 
 // Change Requests & Exact PDF Full-Form Controllers (Forms 1 to 7)
 router.get('/pcrfs', verifyToken, processChangeRequisitionFormController.listPCRFs);
@@ -57,7 +58,7 @@ router.get('/pcrfs/:id', verifyToken, processChangeRequisitionFormController.get
 router.post(
   '/pcrfs',
   verifyToken,
-  requireRole('ADMIN', 'EMPLOYEE', 'COMPANY_USER', 'HOD', 'HOF', 'COF', 'CFT_LEADER'),
+  requireRole('ADMIN', 'EMPLOYEE', 'COMPANY', 'HOD', 'HOF', 'COF', 'CFT_LEADER'),
   processChangeRequisitionFormController.createPCRF,
 );
 

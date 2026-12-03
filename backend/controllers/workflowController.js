@@ -27,8 +27,28 @@ const STAGE_LABELS = {
   CLOSURE: 'Close-Out: Close & Record Impact',
 };
 
-exports.getMasterData = async (_req, res) => {
+exports.getMasterData = async (req, res) => {
   try {
+    if (req.user?.role === 'COMPANY') {
+      if (!req.user.companyId) {
+        return res.json({ companies: [], departments: [], customers: [], parts: [] });
+      }
+      const [companies, parts] = await Promise.all([
+        query(`SELECT * FROM dbo.Companies WHERE id = @companyId AND active = 1 ORDER BY name ASC`, {
+          companyId: req.user.companyId,
+        }),
+        query(`SELECT * FROM dbo.Parts WHERE companyId = @companyId ORDER BY partNumber ASC`, {
+          companyId: req.user.companyId,
+        }),
+      ]);
+      return res.json({
+        companies: companies.recordset,
+        departments: [],
+        customers: [],
+        parts: parts.recordset,
+      });
+    }
+
     const [companies, departments, customers, parts] = await Promise.all([
       query(`SELECT * FROM dbo.Companies WHERE active = 1 ORDER BY name ASC`),
       query(`SELECT * FROM dbo.Departments ORDER BY name ASC`),
@@ -199,8 +219,32 @@ exports.submitDecision = async (req, res) => {
   }
 };
 
-exports.getAnalyticsSummary = async (_req, res) => {
+exports.getAnalyticsSummary = async (req, res) => {
   try {
+    if (req.user?.role === 'COMPANY') {
+      if (!req.user.companyId) {
+        return res.json({ total: 0, byStage: [], byStatus: [] });
+      }
+      const [totalRes, stageRes, statusRes] = await Promise.all([
+        query(`SELECT COUNT(*) AS total FROM dbo.ChangeRequests WHERE companyId = @companyId`, {
+          companyId: req.user.companyId,
+        }),
+        query(
+          `SELECT currentStage, COUNT(*) AS count FROM dbo.ChangeRequests WHERE companyId = @companyId GROUP BY currentStage`,
+          { companyId: req.user.companyId },
+        ),
+        query(
+          `SELECT overallStatus, COUNT(*) AS count FROM dbo.ChangeRequests WHERE companyId = @companyId GROUP BY overallStatus`,
+          { companyId: req.user.companyId },
+        ),
+      ]);
+      return res.json({
+        total: totalRes.recordset[0]?.total || 0,
+        byStage: stageRes.recordset,
+        byStatus: statusRes.recordset,
+      });
+    }
+
     const [totalRes, stageRes, statusRes] = await Promise.all([
       query(`SELECT COUNT(*) AS total FROM dbo.ChangeRequests`),
       query(`SELECT currentStage, COUNT(*) AS count FROM dbo.ChangeRequests GROUP BY currentStage`),

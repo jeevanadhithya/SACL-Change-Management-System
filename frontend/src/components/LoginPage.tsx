@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { api, type PortalAccountOption } from '../api/client';
 import type { UserAccount, UserRole } from '../types/pcms';
+import { notifyError } from '../utils/notify';
 
 interface LoginPageProps {
   onLoginSuccess: (user: UserAccount) => void;
@@ -25,7 +26,7 @@ const SHORT_ROLE_LABELS: Record<UserRole, string> = {
   CFT_LEADER: 'CFT Leader',
   PLANT_HEAD: 'Plant Head',
   ADMIN: 'Admin',
-  COMPANY_USER: 'Company Rep',
+  COMPANY: 'Company',
 };
 
 export function LoginPage({ onLoginSuccess }: LoginPageProps) {
@@ -33,7 +34,6 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   // Live database-backed Role-Based Portal Access list
   const [rolePanelOpen, setRolePanelOpen] = useState(true);
@@ -63,13 +63,12 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
   }, []);
 
   async function performLogin(empId: string, pass: string) {
-    setError(null);
     setLoading(true);
     try {
       const { user } = await api.login(empId, pass);
       onLoginSuccess(user);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to sign in');
+      notifyError(err instanceof Error ? err.message : 'Unable to sign in');
     } finally {
       setLoading(false);
     }
@@ -78,7 +77,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!employeeId.trim() || !password.trim()) {
-      setError('Please enter both Username / Employee ID and Password.');
+      notifyError('Please enter both Username / Employee ID and Password.');
       return;
     }
     void performLogin(employeeId, password);
@@ -90,7 +89,6 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
     if (!password) {
       setPassword('password123');
     }
-    setError(null);
   }
 
   return (
@@ -167,15 +165,6 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
               SIGN IN WITH USERNAME OR EMPLOYEE ID
             </p>
           </div>
-
-          {error && (
-            <div
-              role="alert"
-              className="mb-4 px-4 py-2 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs leading-5 font-medium"
-            >
-              {error}
-            </div>
-          )}
 
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             <div>

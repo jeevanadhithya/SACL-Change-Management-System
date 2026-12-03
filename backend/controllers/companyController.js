@@ -7,8 +7,21 @@ function mapCompanyFacility(facilityType) {
   return 'Machine Shop';
 }
 
-exports.getCompanies = async (_req, res) => {
+exports.getCompanies = async (req, res) => {
   try {
+    if (req.user?.role === 'COMPANY') {
+      if (!req.user.companyId) {
+        return res.json({ companies: [] });
+      }
+      const result = await query(
+        `SELECT id, code, name, unitName, facilityType, location, gstOrRegNo, contactEmail, active, createdAt
+         FROM dbo.Companies
+         WHERE id = @companyId
+         ORDER BY createdAt DESC`,
+        { companyId: req.user.companyId },
+      );
+      return res.json({ companies: result.recordset });
+    }
     const result = await query(
       `SELECT id, code, name, unitName, facilityType, location, gstOrRegNo, contactEmail, active, createdAt
        FROM dbo.Companies
@@ -37,6 +50,22 @@ exports.createCompany = async (req, res) => {
     if (!code || !name || !location) {
       return res.status(400).json({
         error: 'Company Code, Company Name, and Location are required.',
+      });
+    }
+
+    if (
+      !initialAccount ||
+      !initialAccount.username?.trim() ||
+      !initialAccount.name?.trim() ||
+      !initialAccount.password?.trim()
+    ) {
+      return res.status(400).json({
+        error: 'Company Login Username, Account Holder Name, and Password are required when adding a company.',
+      });
+    }
+    if (initialAccount.password.trim().length < 4) {
+      return res.status(400).json({
+        error: 'Company Login password must be at least 4 characters.',
       });
     }
 
@@ -73,9 +102,9 @@ exports.createCompany = async (req, res) => {
           employeeId: empId,
           name: initialAccount.name.trim(),
           email: initialAccount.email?.trim() || `${empId.toLowerCase()}@sakthiauto.com`,
-          role: initialAccount.role || 'COMPANY_USER',
+          role: 'COMPANY',
           department: initialAccount.department?.trim() || resolvedUnit,
-          title: `${normalizedCode} ${initialAccount.role || 'COMPANY_USER'}`,
+          title: `${normalizedCode} Customer Portal`,
           facility: mapCompanyFacility(resolvedFacility),
           companyId: id,
           passwordHash,
@@ -87,9 +116,9 @@ exports.createCompany = async (req, res) => {
         username: initialAccount.username.trim(),
         name: initialAccount.name.trim(),
         email: initialAccount.email?.trim() || `${empId.toLowerCase()}@sakthiauto.com`,
-        role: initialAccount.role || 'COMPANY_USER',
+        role: 'COMPANY',
         department: initialAccount.department?.trim() || resolvedUnit,
-        title: `${normalizedCode} ${initialAccount.role || 'COMPANY_USER'}`,
+        title: `${normalizedCode} Customer Portal`,
         facility: mapCompanyFacility(resolvedFacility),
         companyId: id,
         companyCode: normalizedCode,
@@ -127,13 +156,22 @@ exports.createCompanyAccount = async (req, res) => {
       return res.status(404).json({ error: 'Company not found.' });
     }
 
-    const { username, employeeId, name, email, password, role, department, title } = req.body || {};
+    if (req.user?.role === 'COMPANY' && req.user.companyId !== company.id) {
+      return res.status(403).json({
+        error: 'You can only create user accounts for your own company.',
+      });
+    }
+
+    const { username, employeeId, name, email, password, department, title } = req.body || {};
     const rawLogin = (username || employeeId || '').trim();
     if (!rawLogin || !name?.trim() || !password?.trim() || password.trim().length < 4) {
       return res.status(400).json({
         error: 'Username, Full Name, and Password (min 4 chars) are required.',
       });
     }
+
+    // Company users strictly use the JWT role COMPANY
+    const resolvedRole = 'COMPANY';
 
     const id = `u-${Date.now()}`;
     const normalizedId = rawLogin.toUpperCase();
@@ -147,9 +185,9 @@ exports.createCompanyAccount = async (req, res) => {
         employeeId: normalizedId,
         name: name.trim(),
         email: email?.trim() || `${normalizedId.toLowerCase()}@sakthiauto.com`,
-        role: role || 'COMPANY_USER',
+        role: resolvedRole,
         department: department?.trim() || company.unitName,
-        title: title?.trim() || `${company.code} ${role || 'COMPANY_USER'}`,
+        title: title?.trim() || `${company.code} Customer Representative`,
         facility: mapCompanyFacility(company.facilityType),
         companyId: company.id,
         passwordHash,
@@ -163,9 +201,9 @@ exports.createCompanyAccount = async (req, res) => {
         username: rawLogin,
         name: name.trim(),
         email: email?.trim() || `${normalizedId.toLowerCase()}@sakthiauto.com`,
-        role: role || 'COMPANY_USER',
+        role: resolvedRole,
         department: department?.trim() || company.unitName,
-        title: title?.trim() || `${company.code} ${role || 'COMPANY_USER'}`,
+        title: title?.trim() || `${company.code} Customer Representative`,
         facility: mapCompanyFacility(company.facilityType),
         companyId: company.id,
         companyCode: company.code,

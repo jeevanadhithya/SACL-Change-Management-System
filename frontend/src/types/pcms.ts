@@ -4,7 +4,7 @@ export type UserRole =
   | 'COF'
   | 'HOD'
   | 'EMPLOYEE'
-  | 'COMPANY_USER'
+  | 'COMPANY'
   | 'CFT'
   | 'CFT_LEADER'
   | 'PLANT_HEAD';
@@ -56,6 +56,7 @@ export interface DepartmentRecord {
 
 export interface CustomerRecord {
   id: string;
+  companyId?: string | null;
   code: string;
   name: string;
   location: string;
@@ -65,6 +66,7 @@ export interface CustomerRecord {
 export interface PartMasterRecord {
   id: string;
   companyId?: string | null;
+  companyIds?: string[];
   partNumber: string;
   partName: string;
   customer: string;

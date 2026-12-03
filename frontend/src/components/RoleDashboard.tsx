@@ -13,6 +13,7 @@ import {
 import type { ChangeRequestRecord, CompanyRecord, UserAccount, UserRole } from '../types/pcms';
 import type { CreateCompanyPayload } from '../api/client';
 import { canUserApproveStage, WORKFLOW_STAGE_ORDER } from '../utils/workflow';
+import { notifyError, notifySuccess } from '../utils/notify';
 import { RoleDisplayLabel, StatusText } from './ui/StatusBadge';
 import type { NavSectionKey } from './AppShell';
 
@@ -51,10 +52,8 @@ export function RoleDashboard({
   const [accUsername, setAccUsername] = useState('');
   const [accFullName, setAccFullName] = useState('');
   const [accPassword, setAccPassword] = useState('');
-  const [accRole, setAccRole] = useState<UserRole>('COMPANY_USER');
+  const [accRole] = useState<UserRole>('COMPANY');
   const [companySubmitting, setCompanySubmitting] = useState(false);
-  const [companyError, setCompanyError] = useState<string | null>(null);
-  const [companySuccess, setCompanySuccess] = useState<string | null>(null);
 
   const total = pcrfs.length;
   const openCount = pcrfs.filter((p) => p.overallStatus !== 'Closed' && p.overallStatus !== 'Rejected').length;
@@ -94,32 +93,30 @@ export function RoleDashboard({
     COF: 'Chief of Facility (COF) Operations',
     HOD: 'Head of Department (HOD) Dashboard',
     EMPLOYEE: 'My Change Requests',
-    COMPANY_USER: user.companyName ? `${user.companyName} — Portal` : 'Company Representative Portal',
+    COMPANY: user.companyName ? `${user.companyName} — Portal` : 'Customer Company Portal',
     CFT: 'CFT Engineering Workspace',
     CFT_LEADER: 'CFT Leader — APQP & Change Control',
     PLANT_HEAD: 'Plant Head Executive Dashboard',
   };
 
-  const isRequisitionerOnly = user.role === 'EMPLOYEE' || user.role === 'COMPANY_USER';
+  const isRequisitionerOnly = user.role === 'EMPLOYEE' || user.role === 'COMPANY';
   const headTitle = roleHeadline[user.role] || roleHeadline.EMPLOYEE;
 
   async function handleAdminAddCompany(e: React.FormEvent) {
     e.preventDefault();
     if (!onCreateCompany) return;
     if (!code.trim() || !name.trim() || !location.trim()) {
-      setCompanyError('Company Code, Company Name, and Plant Location are required.');
+      notifyError('Company Code, Company Name, and Plant Location are required.');
       return;
     }
     if (createInitialAccount) {
       if (!accUsername.trim() || !accFullName.trim() || accPassword.trim().length < 4) {
-        setCompanyError(
+        notifyError(
           'Individual company account requires Username, Full Name, and Password (min 4 characters).',
         );
         return;
       }
     }
-    setCompanyError(null);
-    setCompanySuccess(null);
     setCompanySubmitting(true);
     try {
       await onCreateCompany({
@@ -142,7 +139,7 @@ export function RoleDashboard({
             }
           : {}),
       });
-      setCompanySuccess(
+      notifySuccess(
         createInitialAccount
           ? `Added ${name.trim()} (${code.trim().toUpperCase()}) with login account "${accUsername.trim()}" (${accRole})`
           : `Added ${name.trim()} (${code.trim().toUpperCase()})`,
@@ -158,7 +155,7 @@ export function RoleDashboard({
       setAccPassword('');
       setShowAddCompany(false);
     } catch (err) {
-      setCompanyError(err instanceof Error ? err.message : 'Unable to add company');
+      notifyError(err instanceof Error ? err.message : 'Unable to add company');
     } finally {
       setCompanySubmitting(false);
     }
@@ -205,7 +202,7 @@ export function RoleDashboard({
         <div className="surface-card p-6">
           <div className="flex items-center justify-between text-xs font-medium text-[#5C6470]">
             <span>
-              {user.role === 'COMPANY_USER'
+              {user.role === 'COMPANY'
                 ? 'Company Requests'
                 : user.role === 'EMPLOYEE'
                 ? 'My Total Requests'
@@ -227,7 +224,7 @@ export function RoleDashboard({
             <Clock className="w-4 h-4 text-[#F28C00] shrink-0" />
           </div>
           <p className="text-[32px] leading-10 font-extrabold text-[#D97700] mt-4 tabular-nums tracking-tight">
-            {user.role === 'COMPANY_USER'
+            {user.role === 'COMPANY'
               ? pcrfs.filter((r) => r.overallStatus !== 'Closed').length
               : user.role === 'EMPLOYEE'
               ? myRequests.filter((r) => r.overallStatus !== 'Closed').length
@@ -273,7 +270,7 @@ export function RoleDashboard({
               </div>
               <div className="min-w-0">
                 <h3 className="text-sm font-bold text-[#111318]">
-                  Companies &amp; Manufacturing Units
+                  Customer Companies (OEM Partners)
                 </h3>
               </div>
             </div>
@@ -283,230 +280,18 @@ export function RoleDashboard({
                 onClick={() => onNavigate('companies')}
                 className="btn-compact border border-[#D5DAE1] bg-white hover:border-[#121417] text-[#111318]"
               >
-                Full Companies Console
+                All Companies ({companies.length})
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setShowAddCompany((v) => !v);
-                  setCompanyError(null);
-                  setCompanySuccess(null);
-                }}
-                className="btn-compact bg-[#121417] hover:bg-[#F28C00] text-white"
+                onClick={() => onNavigate('add-company')}
+                className="btn-compact bg-[#F28C00] hover:bg-[#D97700] text-white"
               >
                 <Plus className="w-4 h-4" />
-                <span>{showAddCompany ? 'Close Form' : 'Add Company'}</span>
+                <span>Add Company</span>
               </button>
             </div>
           </div>
-
-          {companySuccess && (
-            <div
-              role="status"
-              className="mx-6 mt-4 px-4 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold"
-            >
-              {companySuccess}
-            </div>
-          )}
-
-          {showAddCompany && (
-            <form
-              onSubmit={handleAdminAddCompany}
-              className="p-6 bg-[#F8F9FB] border-b border-[#E4E7EC] space-y-6"
-            >
-              {companyError && (
-                <div
-                  role="alert"
-                  className="px-4 py-2 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-semibold"
-                >
-                  {companyError}
-                </div>
-              )}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div>
-                  <label htmlFor="dash-comp-code" className="field-label">
-                    Company Code *
-                  </label>
-                  <input
-                    id="dash-comp-code"
-                    type="text"
-                    value={code}
-                    onChange={(e) => setCode(e.target.value)}
-                    placeholder="SACL-MS2"
-                    className="field-input font-mono"
-                  />
-                </div>
-                <div className="lg:col-span-2">
-                  <label htmlFor="dash-comp-name" className="field-label">
-                    Company Name *
-                  </label>
-                  <input
-                    id="dash-comp-name"
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Sakthi Auto Precision Components Ltd."
-                    className="field-input"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="dash-comp-facility" className="field-label">
-                    Facility Scope
-                  </label>
-                  <select
-                    id="dash-comp-facility"
-                    value={facilityType}
-                    onChange={(e) => setFacilityType(e.target.value as CompanyRecord['facilityType'])}
-                    className="field-input"
-                  >
-                    <option value="Machine Shop">Machine Shop</option>
-                    <option value="Foundry">Foundry</option>
-                    <option value="Foundry & Machine Shop">Foundry &amp; Machine Shop</option>
-                    <option value="Corporate">Corporate</option>
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="dash-comp-unit" className="field-label">
-                    Unit / Division Name
-                  </label>
-                  <input
-                    id="dash-comp-unit"
-                    type="text"
-                    value={unitName}
-                    onChange={(e) => setUnitName(e.target.value)}
-                    placeholder="CNC Machine Shop Unit II"
-                    className="field-input"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="dash-comp-location" className="field-label">
-                    Plant Location *
-                  </label>
-                  <input
-                    id="dash-comp-location"
-                    type="text"
-                    value={location}
-                    onChange={(e) => setLocation(e.target.value)}
-                    placeholder="Pollachi / Coimbatore, TN"
-                    className="field-input"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="dash-comp-gst" className="field-label">
-                    GST / Reg No.
-                  </label>
-                  <input
-                    id="dash-comp-gst"
-                    type="text"
-                    value={gstOrRegNo}
-                    onChange={(e) => setGstOrRegNo(e.target.value)}
-                    placeholder="33AAACS8812N1Z4"
-                    className="field-input font-mono"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="dash-comp-email" className="field-label">
-                    Contact Email
-                  </label>
-                  <input
-                    id="dash-comp-email"
-                    type="email"
-                    value={contactEmail}
-                    onChange={(e) => setContactEmail(e.target.value)}
-                    placeholder="plant@sakthiauto.com"
-                    className="field-input"
-                  />
-                </div>
-              </div>
-
-              <div className="pt-6 border-t border-[#E4E7EC] space-y-4">
-                <label className="inline-flex items-center gap-2 text-xs font-bold text-[#111318] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={createInitialAccount}
-                    onChange={(e) => setCreateInitialAccount(e.target.checked)}
-                    className="w-4 h-4 rounded border-[#D5DAE1] accent-[#F28C00]"
-                  />
-                  <span>Create Individual Login Account (Username &amp; Password) for this Company</span>
-                </label>
-
-                {createInitialAccount && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <div>
-                      <label htmlFor="dash-acc-user" className="field-label">
-                        Username *
-                      </label>
-                      <input
-                        id="dash-acc-user"
-                        type="text"
-                        value={accUsername}
-                        onChange={(e) => setAccUsername(e.target.value)}
-                        placeholder="unit2_hod"
-                        className="field-input font-mono"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="dash-acc-name" className="field-label">
-                        Account Holder Name *
-                      </label>
-                      <input
-                        id="dash-acc-name"
-                        type="text"
-                        value={accFullName}
-                        onChange={(e) => setAccFullName(e.target.value)}
-                        placeholder="M. Kannan"
-                        className="field-input"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="dash-acc-pass" className="field-label">
-                        Password (min 4 chars) *
-                      </label>
-                      <input
-                        id="dash-acc-pass"
-                        type="password"
-                        value={accPassword}
-                        onChange={(e) => setAccPassword(e.target.value)}
-                        placeholder="Enter password"
-                        className="field-input"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="dash-acc-role" className="field-label">
-                        JWT Access Role
-                      </label>
-                      <select
-                        id="dash-acc-role"
-                        value={accRole}
-                        onChange={(e) => setAccRole(e.target.value as UserRole)}
-                        className="field-input"
-                      >
-                        <option value="COMPANY_USER">Company Representative</option>
-                        <option value="EMPLOYEE">Employee / Requisitioner</option>
-                        <option value="HOD">Head of Department (HOD)</option>
-                        <option value="HOF">Head of Foundry (HOF)</option>
-                        <option value="COF">Chief of Facility (COF)</option>
-                        <option value="CFT">CFT Member</option>
-                        <option value="CFT_LEADER">CFT Leader</option>
-                        <option value="PLANT_HEAD">Plant Head</option>
-                      </select>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div className="flex justify-end">
-                <button
-                  type="submit"
-                  disabled={companySubmitting}
-                  className="btn-primary"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>{companySubmitting ? 'Saving...' : 'Save Company Unit'}</span>
-                </button>
-              </div>
-            </form>
-          )}
 
           <div className="overflow-x-auto no-scrollbar">
             <table className="w-full text-left border-collapse text-sm">
@@ -516,7 +301,7 @@ export function RoleDashboard({
                   <th className="h-10 px-4">Company &amp; Unit</th>
                   <th className="h-10 px-4">Facility Scope</th>
                   <th className="h-10 px-4">Location</th>
-                  <th className="h-10 px-6">Status</th>
+                  <th className="h-10 px-6 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E4E7EC]">
@@ -530,9 +315,8 @@ export function RoleDashboard({
                   companies.map((c) => (
                     <tr
                       key={c.id}
-                      onDoubleClick={() => onViewCompany?.(c.id)}
+                      onClick={() => onViewCompany?.(c.id)}
                       className="hover:bg-[#FFF6EB]/50 transition-colors cursor-pointer"
-                      title="Double-click to view company details, users & manufactured parts"
                     >
                       <td className="py-4 px-6 font-mono text-xs font-bold text-[#D97700] whitespace-nowrap">
                         {c.code}
@@ -543,8 +327,17 @@ export function RoleDashboard({
                       </td>
                       <td className="py-4 px-4 text-xs text-[#111318]">{c.facilityType}</td>
                       <td className="py-4 px-4 text-xs text-[#5C6470]">{c.location}</td>
-                      <td className="py-4 px-6 text-xs font-semibold text-emerald-700">
-                        {c.active ? 'Active' : 'Inactive'}
+                      <td className="py-4 px-6 text-right">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onViewCompany?.(c.id);
+                          }}
+                          className="btn-compact border border-[#D5DAE1] bg-white hover:border-[#121417] text-[#111318]"
+                        >
+                          Manage Company
+                        </button>
                       </td>
                     </tr>
                   ))
@@ -639,7 +432,7 @@ export function RoleDashboard({
           <div className="flex items-center gap-2">
             <ClipboardList className="w-4 h-4 text-[#F28C00]" />
             <h3 className="text-sm font-bold text-[#111318]">
-              {user.role === 'COMPANY_USER'
+              {user.role === 'COMPANY'
                 ? 'Company Change Requests'
                 : user.role === 'EMPLOYEE'
                 ? 'My Submitted Change Requests'
@@ -668,7 +461,7 @@ export function RoleDashboard({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E4E7EC]">
-              {(user.role === 'COMPANY_USER'
+              {(user.role === 'COMPANY'
                 ? pcrfs
                 : user.role === 'EMPLOYEE'
                 ? myRequests
@@ -680,7 +473,7 @@ export function RoleDashboard({
                   </td>
                 </tr>
               ) : (
-                (user.role === 'COMPANY_USER'
+                (user.role === 'COMPANY'
                   ? pcrfs
                   : user.role === 'EMPLOYEE'
                   ? myRequests

@@ -1,7 +1,10 @@
 const { query } = require('../config/db');
 
-exports.getDepartments = async (_req, res) => {
+exports.getDepartments = async (req, res) => {
   try {
+    if (req.user?.role === 'COMPANY') {
+      return res.json({ departments: [] });
+    }
     const result = await query(`SELECT * FROM dbo.Departments ORDER BY name ASC`);
     return res.json({ departments: result.recordset });
   } catch (err) {

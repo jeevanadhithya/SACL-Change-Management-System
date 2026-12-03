@@ -6,15 +6,12 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
-  FileSpreadsheet,
   FileText,
   FolderOpen,
-  HelpCircle,
   LayoutDashboard,
   ListChecks,
   LogOut,
   Menu,
-  Package,
   PlusCircle,
   Search,
   Settings,
@@ -41,8 +38,8 @@ export type NavSectionKey =
   | 'documents'
   | 'users'
   | 'companies'
+  | 'add-company'
   | 'departments'
-  | 'customers-parts'
   | 'audit-logs'
   | 'settings'
   | 'profile';
@@ -60,21 +57,21 @@ const NAV_ITEMS: NavItemConfig[] = [
     key: 'dashboard',
     label: 'Dashboard',
     icon: LayoutDashboard,
-    roles: ['ADMIN', 'HOF', 'COF', 'HOD', 'EMPLOYEE', 'COMPANY_USER', 'CFT', 'CFT_LEADER', 'PLANT_HEAD'],
+    roles: ['ADMIN', 'HOF', 'COF', 'HOD', 'EMPLOYEE', 'COMPANY', 'CFT', 'CFT_LEADER', 'PLANT_HEAD'],
     group: 'Core',
   },
   {
     key: 'pcrfs',
     label: 'Change Requests',
     icon: FileText,
-    roles: ['ADMIN', 'HOF', 'COF', 'HOD', 'EMPLOYEE', 'COMPANY_USER', 'CFT', 'CFT_LEADER', 'PLANT_HEAD'],
+    roles: ['ADMIN', 'HOF', 'COF', 'HOD', 'EMPLOYEE', 'COMPANY', 'CFT', 'CFT_LEADER', 'PLANT_HEAD'],
     group: 'Core',
   },
   {
     key: 'create-pcrf',
     label: 'Create PCRF',
     icon: PlusCircle,
-    roles: ['ADMIN', 'EMPLOYEE', 'COMPANY_USER', 'HOD', 'HOF', 'COF', 'CFT_LEADER'],
+    roles: ['ADMIN', 'EMPLOYEE', 'COMPANY', 'HOD', 'HOF', 'COF', 'CFT_LEADER'],
     group: 'Core',
   },
   {
@@ -88,21 +85,21 @@ const NAV_ITEMS: NavItemConfig[] = [
     key: 'tasks',
     label: 'My Tasks',
     icon: ListChecks,
-    roles: ['ADMIN', 'HOF', 'COF', 'HOD', 'EMPLOYEE', 'COMPANY_USER', 'CFT', 'CFT_LEADER', 'PLANT_HEAD'],
+    roles: ['ADMIN', 'HOF', 'COF', 'HOD', 'EMPLOYEE', 'CFT', 'CFT_LEADER', 'PLANT_HEAD'],
     group: 'Core',
   },
   {
     key: 'forms-hub',
     label: 'Consultancy Forms',
     icon: ClipboardCheck,
-    roles: ['ADMIN', 'HOF', 'COF', 'HOD', 'EMPLOYEE', 'COMPANY_USER', 'CFT', 'CFT_LEADER', 'PLANT_HEAD'],
+    roles: ['ADMIN', 'HOF', 'COF', 'HOD', 'EMPLOYEE', 'COMPANY', 'CFT', 'CFT_LEADER', 'PLANT_HEAD'],
     group: 'Engineering & Forms',
   },
   {
     key: 'documents',
     label: 'Document Center',
     icon: FolderOpen,
-    roles: ['ADMIN', 'HOF', 'COF', 'HOD', 'EMPLOYEE', 'COMPANY_USER', 'CFT', 'CFT_LEADER', 'PLANT_HEAD'],
+    roles: ['ADMIN', 'HOF', 'COF', 'HOD', 'EMPLOYEE', 'COMPANY', 'CFT', 'CFT_LEADER', 'PLANT_HEAD'],
     group: 'Engineering & Forms',
   },
   {
@@ -116,22 +113,15 @@ const NAV_ITEMS: NavItemConfig[] = [
     key: 'notifications',
     label: 'Notifications',
     icon: Bell,
-    roles: ['ADMIN', 'HOF', 'COF', 'HOD', 'EMPLOYEE', 'COMPANY_USER', 'CFT', 'CFT_LEADER', 'PLANT_HEAD'],
+    roles: ['ADMIN', 'HOF', 'COF', 'HOD', 'EMPLOYEE', 'COMPANY', 'CFT', 'CFT_LEADER', 'PLANT_HEAD'],
     group: 'Engineering & Forms',
   },
   {
     key: 'profile',
     label: 'My Profile',
     icon: UserCircle,
-    roles: ['ADMIN', 'HOF', 'COF', 'HOD', 'EMPLOYEE', 'COMPANY_USER', 'CFT', 'CFT_LEADER', 'PLANT_HEAD'],
+    roles: ['ADMIN', 'HOF', 'COF', 'HOD', 'EMPLOYEE', 'COMPANY', 'CFT', 'CFT_LEADER', 'PLANT_HEAD'],
     group: 'Engineering & Forms',
-  },
-  {
-    key: 'users',
-    label: 'Users & Roles',
-    icon: Users,
-    roles: ['ADMIN'],
-    group: 'Administration',
   },
   {
     key: 'companies',
@@ -141,17 +131,24 @@ const NAV_ITEMS: NavItemConfig[] = [
     group: 'Administration',
   },
   {
+    key: 'add-company',
+    label: 'Add Company',
+    icon: PlusCircle,
+    roles: ['ADMIN'],
+    group: 'Administration',
+  },
+  {
+    key: 'users',
+    label: 'Users & Roles',
+    icon: Users,
+    roles: ['ADMIN'],
+    group: 'Administration',
+  },
+  {
     key: 'departments',
     label: 'Departments & CFT',
     icon: Building2,
     roles: ['ADMIN', 'COF', 'PLANT_HEAD'],
-    group: 'Administration',
-  },
-  {
-    key: 'customers-parts',
-    label: 'Customers & Parts',
-    icon: Package,
-    roles: ['ADMIN', 'CFT_LEADER', 'COF'],
     group: 'Administration',
   },
   {
@@ -204,7 +201,6 @@ export function AppShell({
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [helpOpen, setHelpOpen] = useState(false);
   const [logoLoadError, setLogoLoadError] = useState(false);
 
   const visibleItems = NAV_ITEMS.filter((item) => item.roles.includes(user.role));
@@ -215,7 +211,7 @@ export function AppShell({
   ];
 
   const roleNotifs = notifications.filter(
-    (n) => user.role === 'ADMIN' || n.targetRoles.includes(user.role),
+    (n) => user.role === 'ADMIN' || user.role === 'COMPANY' || n.targetRoles.includes(user.role),
   );
   const unreadCount = roleNotifs.filter((n) => !n.read).length;
 
@@ -552,16 +548,6 @@ export function AppShell({
               )}
             </div>
 
-            {/* Help Button (40px × 40px) */}
-            <button
-              type="button"
-              aria-label="Workflow Help"
-              onClick={() => setHelpOpen(true)}
-              className="w-10 h-10 rounded-lg border border-[#E4E7EC] bg-white hover:bg-[#F8F9FB] hover:border-[#D5DAE1] text-[#111318] flex items-center justify-center transition-colors cursor-pointer"
-            >
-              <HelpCircle className="w-4 h-4" />
-            </button>
-
             {/* Role & Company Indicator -> Opens My Profile */}
             <button
               type="button"
@@ -589,58 +575,6 @@ export function AppShell({
           {children}
         </main>
       </div>
-
-      {/* Help Modal */}
-      {helpOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-6 no-print">
-          <div className="bg-white rounded-xl border border-[#E4E7EC] max-w-lg w-full p-6 shadow-2xl space-y-6">
-            <div className="flex items-center justify-between pb-4 border-b border-[#E4E7EC]">
-              <div className="flex items-center gap-2">
-                <FileSpreadsheet className="w-5 h-5 text-[#F28C00]" />
-                <h3 className="text-base font-bold text-[#111318]">
-                  Sakthi Auto 7-Form Interconnected Workflow
-                </h3>
-              </div>
-              <button
-                type="button"
-                aria-label="Close help modal"
-                onClick={() => setHelpOpen(false)}
-                className="w-8 h-8 rounded-lg flex items-center justify-center text-[#8A94A6] hover:text-[#111318] hover:bg-[#F4F5F7] cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="space-y-4 text-sm leading-6 text-[#344054]">
-              <p>
-                Every Change Request links all seven official Sakthi Auto consultancy forms using
-                common part, customer, and revision metadata:
-              </p>
-              <ol className="list-decimal pl-6 space-y-2 text-xs leading-5">
-                <li><strong>QF/07/MRO-15</strong> — Process Change Requisition Form (PCRF)</li>
-                <li><strong>QF/07/MRO-02</strong> — Feasibility Report for Change Request</li>
-                <li><strong>QF/07/MKT-14</strong> — Risk Analysis Check Sheet (Man/Method/Machine/Material/QCD)</li>
-                <li><strong>QF/07/MKT-08</strong> — Timing Plan (APQP Phase I Schedule)</li>
-                <li><strong>QF/07/MRO-03</strong> — Checklist for Managing &amp; Tracking Change (4 Pages)</li>
-                <li><strong>QF/07/MRO-16</strong> — PTR Initiation Form (PTR 1: 5 Nos → PTR 2: 25 Nos → PTR 3: 50 Nos)</li>
-                <li><strong>QF/07/MRO-05</strong> — PPAP Initiation Form cum Production Report</li>
-              </ol>
-              <p className="text-xs leading-5 text-[#5C6470]">
-                Click <strong>Print Official Form</strong> inside any form tab to view and print the
-                exact consultancy PDF format populated with your entered data.
-              </p>
-            </div>
-            <div className="pt-4 border-t border-[#E4E7EC] flex justify-end">
-              <button
-                type="button"
-                onClick={() => setHelpOpen(false)}
-                className="btn-dark"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
