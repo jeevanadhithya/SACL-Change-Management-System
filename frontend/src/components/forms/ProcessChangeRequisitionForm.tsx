@@ -281,23 +281,42 @@ export function ProcessChangeRequisitionForm({
             </div>
 
             <div>
-              <span className="field-label">Applicable Facility (F / M / F&amp;M)</span>
-              <div className="flex gap-2">
+              <span className="field-label">Applicable Facility</span>
+              <div className="flex flex-wrap gap-2">
                 {(['Foundry', 'Machine Shop', 'Foundry & Machine Shop'] as const).map((sc) => (
                   <button
                     key={sc}
                     type="button"
                     disabled={readOnly}
-                    onClick={() => updateField('facilityScope', sc)}
-                    className={`flex-1 h-8 px-2 rounded-lg text-xs font-semibold border truncate transition-colors ${
+                    onClick={() => {
+                      if (readOnly) return;
+                      const targetFac: 'F' | 'M' | 'F&M' =
+                        sc === 'Foundry' ? 'F' : sc === 'Machine Shop' ? 'M' : 'F&M';
+                      const reasonApp: Form1PCRF['reasonFacilityApplicable'] =
+                        sc === 'Foundry'
+                          ? 'Foundry'
+                          : sc === 'Machine Shop'
+                            ? 'Machine Shop'
+                            : 'Both';
+                      setForm((prev) => ({
+                        ...prev,
+                        facilityScope: sc,
+                        reasonFacilityApplicable: reasonApp,
+                        particularsRows: prev.particularsRows.map((r) => ({
+                          ...r,
+                          targetFacility: targetFac,
+                        })),
+                      }));
+                    }}
+                    className={`h-8 px-3 rounded-lg text-xs font-semibold border whitespace-nowrap transition-colors ${
                       readOnly ? 'cursor-default' : 'cursor-pointer'
                     } ${
                       form.facilityScope === sc
-                        ? 'bg-[#111318] text-white border-[#111318]'
-                        : 'bg-white text-[#111318] border-[#E4E7EC] hover:border-[#111318]'
+                        ? 'bg-[#121417] text-white border-[#121417]'
+                        : 'bg-white text-[#111318] border-[#E4E7EC] hover:border-[#121417]'
                     }`}
                   >
-                    {sc === 'Foundry & Machine Shop' ? 'F & M' : sc === 'Foundry' ? 'F' : 'M'}
+                    {sc}
                   </button>
                 ))}
               </div>
@@ -329,7 +348,6 @@ export function ProcessChangeRequisitionForm({
                   <th className="h-10 px-4 w-64">Particulars</th>
                   <th className="h-10 px-4">Current Status</th>
                   <th className="h-10 px-4">Change Required</th>
-                  <th className="h-10 px-4 w-28">Facility</th>
                   {!readOnly && <th className="h-10 px-4 w-12"></th>}
                 </tr>
               </thead>
@@ -375,21 +393,6 @@ export function ProcessChangeRequisitionForm({
                           className="w-full px-3 py-2 text-xs border border-[#E4E7EC] rounded-md focus:outline-none focus:border-[#F28C00]"
                         />
                       </td>
-                      <td className="p-3 align-top">
-                        <select
-                          value={row.targetFacility}
-                          onChange={(e) =>
-                            updateParticularRow(row.id, {
-                              targetFacility: e.target.value as 'F' | 'M' | 'F&M',
-                            })
-                          }
-                          className="w-full h-9 px-2 text-xs font-semibold border border-[#E4E7EC] rounded-md bg-white"
-                        >
-                          <option value="F">F (Foundry)</option>
-                          <option value="M">M (Machine)</option>
-                          <option value="F&M">F &amp; M</option>
-                        </select>
-                      </td>
                       {!readOnly && (
                         <td className="p-3 align-top text-center">
                           <button
@@ -410,122 +413,108 @@ export function ProcessChangeRequisitionForm({
             </table>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="md:col-span-2">
-              <label className="field-label">Reason for Change Required</label>
-              <textarea
-                rows={2}
-                value={form.reasonForChange}
-                onChange={(e) => updateField('reasonForChange', e.target.value)}
-                className="field-textarea"
-              />
-            </div>
-            <div>
-              <label className="field-label">Facility Applicability (F / M / Both)</label>
-              <select
-                value={form.reasonFacilityApplicable}
-                onChange={(e) =>
-                  updateField(
-                    'reasonFacilityApplicable',
-                    e.target.value as Form1PCRF['reasonFacilityApplicable'],
-                  )
-                }
-                className="field-input"
-              >
-                <option value="Foundry">Foundry (F)</option>
-                <option value="Machine Shop">Machine Shop (M)</option>
-                <option value="Both">Both Foundry &amp; Machine Shop</option>
-                <option value="Other">Other</option>
-              </select>
-            </div>
+          <div>
+            <label className="field-label">Reason for Change Required</label>
+            <textarea
+              rows={2}
+              value={form.reasonForChange}
+              onChange={(e) => updateField('reasonForChange', e.target.value)}
+              className="field-textarea"
+            />
           </div>
         </div>
 
-        {/* Section C: CFT Comments (Foundry & Machine Shop) */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="surface-card p-6 space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h4 className="text-sm font-bold text-[#111318]">3A · CFT Comments — Foundry</h4>
-                <p className="text-[11px] text-[#5C6470]">
-                  {foundryRequired
-                    ? `Approval Status: ${form.foundryApprovalStatus || 'Pending'}`
-                    : 'Not Applicable for Machine Shop-only scope'}
-                </p>
+        {/* Section C: CFT Comments — Full End-to-End Width for Single Facility, Split 50/50 for Both */}
+        <div
+          className={`grid grid-cols-1 ${
+            foundryRequired && machineShopRequired ? 'md:grid-cols-2' : ''
+          } gap-6`}
+        >
+          {foundryRequired && (
+            <div className="surface-card p-6 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-sm font-bold text-[#111318]">
+                    {machineShopRequired ? '3A · CFT Comments — Foundry' : '3 · CFT Comments — Foundry'}
+                  </h4>
+                  <p className="text-[11px] text-[#5C6470]">
+                    Approval Status: {form.foundryApprovalStatus || 'Pending'}
+                  </p>
+                </div>
+                <select
+                  value={form.cftFoundryFeasibility}
+                  onChange={(e) =>
+                    updateField(
+                      'cftFoundryFeasibility',
+                      e.target.value as Form1PCRF['cftFoundryFeasibility'],
+                    )
+                  }
+                  className="h-8 px-3 text-xs font-semibold border border-[#E4E7EC] rounded-lg bg-white"
+                >
+                  <option value="Pending">Pending</option>
+                  <option value="Feasible">Feasible</option>
+                  <option value="Not Feasible">Not Feasible</option>
+                </select>
               </div>
-              <select
-                value={form.cftFoundryFeasibility}
-                onChange={(e) =>
-                  updateField(
-                    'cftFoundryFeasibility',
-                    e.target.value as Form1PCRF['cftFoundryFeasibility'],
-                  )
-                }
-                className="h-8 px-3 text-xs font-semibold border border-[#E4E7EC] rounded-lg bg-white"
-              >
-                <option value="Pending">Pending</option>
-                <option value="Feasible">Feasible</option>
-                <option value="Not Feasible">Not Feasible</option>
-              </select>
+              <textarea
+                rows={3}
+                value={form.cftCommentsFoundry}
+                onChange={(e) => updateField('cftCommentsFoundry', e.target.value)}
+                placeholder="Foundry CFT review comments (populated automatically on Foundry CFT approval)..."
+                className="field-textarea"
+              />
+              <ApprovalStampField
+                label="Foundry CFT Approval (Name & Date)"
+                value={form.cftLeaderFoundrySign}
+                date={form.cftLeaderFoundryDate}
+                pendingLabel="Pending Foundry CFT Approval"
+              />
             </div>
-            <textarea
-              rows={3}
-              value={form.cftCommentsFoundry}
-              onChange={(e) => updateField('cftCommentsFoundry', e.target.value)}
-              placeholder="Foundry CFT review comments (populated automatically on Foundry CFT approval)..."
-              className="field-textarea"
-            />
-            <ApprovalStampField
-              label="Foundry CFT Approval (Name & Date)"
-              value={form.cftLeaderFoundrySign}
-              date={form.cftLeaderFoundryDate}
-              pendingLabel={foundryRequired ? 'Pending Foundry CFT Approval' : 'Not Applicable'}
-            />
-          </div>
+          )}
 
-          <div className="surface-card p-6 space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h4 className="text-sm font-bold text-[#111318]">
-                  3B · CFT Comments — Machine Shop
-                </h4>
-                <p className="text-[11px] text-[#5C6470]">
-                  {machineShopRequired
-                    ? `Approval Status: ${form.machineShopApprovalStatus || 'Pending'}`
-                    : 'Not Applicable for Foundry-only scope'}
-                </p>
+          {machineShopRequired && (
+            <div className="surface-card p-6 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-sm font-bold text-[#111318]">
+                    {foundryRequired
+                      ? '3B · CFT Comments — Machine Shop'
+                      : '3 · CFT Comments — Machine Shop'}
+                  </h4>
+                  <p className="text-[11px] text-[#5C6470]">
+                    Approval Status: {form.machineShopApprovalStatus || 'Pending'}
+                  </p>
+                </div>
+                <select
+                  value={form.cftMachineShopFeasibility}
+                  onChange={(e) =>
+                    updateField(
+                      'cftMachineShopFeasibility',
+                      e.target.value as Form1PCRF['cftMachineShopFeasibility'],
+                    )
+                  }
+                  className="h-8 px-3 text-xs font-semibold border border-[#E4E7EC] rounded-lg bg-white"
+                >
+                  <option value="Pending">Pending</option>
+                  <option value="Feasible">Feasible</option>
+                  <option value="Not Feasible">Not Feasible</option>
+                </select>
               </div>
-              <select
-                value={form.cftMachineShopFeasibility}
-                onChange={(e) =>
-                  updateField(
-                    'cftMachineShopFeasibility',
-                    e.target.value as Form1PCRF['cftMachineShopFeasibility'],
-                  )
-                }
-                className="h-8 px-3 text-xs font-semibold border border-[#E4E7EC] rounded-lg bg-white"
-              >
-                <option value="Pending">Pending</option>
-                <option value="Feasible">Feasible</option>
-                <option value="Not Feasible">Not Feasible</option>
-              </select>
+              <textarea
+                rows={3}
+                value={form.cftCommentsMachineShop}
+                onChange={(e) => updateField('cftCommentsMachineShop', e.target.value)}
+                placeholder="Machine Shop CFT review comments (populated automatically on Machine Shop CFT approval)..."
+                className="field-textarea"
+              />
+              <ApprovalStampField
+                label="Machine Shop CFT Approval (Name & Date)"
+                value={form.cftLeaderMachineShopSign}
+                date={form.cftLeaderMachineShopDate}
+                pendingLabel="Pending Machine Shop CFT Approval"
+              />
             </div>
-            <textarea
-              rows={3}
-              value={form.cftCommentsMachineShop}
-              onChange={(e) => updateField('cftCommentsMachineShop', e.target.value)}
-              placeholder="Machine Shop CFT review comments (populated automatically on Machine Shop CFT approval)..."
-              className="field-textarea"
-            />
-            <ApprovalStampField
-              label="Machine Shop CFT Approval (Name & Date)"
-              value={form.cftLeaderMachineShopSign}
-              date={form.cftLeaderMachineShopDate}
-              pendingLabel={
-                machineShopRequired ? 'Pending Machine Shop CFT Approval' : 'Not Applicable'
-              }
-            />
-          </div>
+          )}
         </div>
 
         {/* Section D: Internal Approval & Customer Communication + SOP Reflection */}

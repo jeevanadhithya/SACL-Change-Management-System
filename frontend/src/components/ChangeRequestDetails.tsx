@@ -808,9 +808,12 @@ export function ChangeRequestDetails({
                     : `${requiredTracks[0]} CFT approval required`}
                 </span>
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[#E2E6EE] text-xs">
-                {(['Foundry', 'Machine Shop'] as const).map((track) => {
-                  const isReq = requiredTracks.includes(track);
+              <div
+                className={`grid grid-cols-1 ${
+                  requiredTracks.length > 1 ? 'md:grid-cols-2 md:divide-x' : ''
+                } divide-y md:divide-y-0 divide-[#E2E6EE] text-xs`}
+              >
+                {requiredTracks.map((track) => {
                   const st = getFacilityApprovalStatus(record.form1, track);
                   const signName =
                     track === 'Foundry'
@@ -825,24 +828,16 @@ export function ChangeRequestDetails({
                       ? record.form1.cftCommentsFoundry
                       : record.form1.cftCommentsMachineShop;
                   return (
-                    <div key={track} className={`p-4 space-y-1.5 ${!isReq ? 'opacity-50' : ''}`}>
+                    <div key={track} className="p-4 space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-[#0F172A]">{track} CFT</span>
-                        {isReq ? (
-                          <StatusText status={st} />
-                        ) : (
-                          <span className="text-[#94A3B8] font-medium">Not Applicable</span>
-                        )}
+                        <span className="font-semibold text-[#111318]">{track} CFT</span>
+                        <StatusText status={st} />
                       </div>
-                      {isReq && (
-                        <>
-                          <p className="text-[11px] font-mono text-[#334155]">
-                            {signName ? `${signName}${signDate ? ` · ${signDate}` : ''}` : 'Pending'}
-                          </p>
-                          {commentText && (
-                            <p className="text-[11px] text-[#526075]">{commentText}</p>
-                          )}
-                        </>
+                      <p className="text-[11px] font-mono text-[#334155]">
+                        {signName ? `${signName}${signDate ? ` · ${signDate}` : ''}` : 'Pending'}
+                      </p>
+                      {commentText && (
+                        <p className="text-[11px] text-[#5C6470]">{commentText}</p>
                       )}
                     </div>
                   );

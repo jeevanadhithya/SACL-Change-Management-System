@@ -234,14 +234,6 @@ export function RoleDashboard({
               >
                 All Companies ({companies.length})
               </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('add-company')}
-                className="btn-compact bg-[#F28C00] hover:bg-[#D97700] text-white"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Add Company</span>
-              </button>
             </div>
           </div>
 
@@ -260,7 +252,7 @@ export function RoleDashboard({
                 {companies.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="py-12 px-6 text-center text-xs text-[#526075]">
-                      No customer companies registered. Click &ldquo;Add Company&rdquo; above to register a customer company.
+                      No customer companies registered. Open the Companies section to add a customer company.
                     </td>
                   </tr>
                 ) : (

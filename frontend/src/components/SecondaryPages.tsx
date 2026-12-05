@@ -51,17 +51,82 @@ import {
 const FORM_CARDS: Array<{
   formKey: FormIdentifier;
   tabKey: DetailsTabKey;
+  stageNo: string;
   code: string;
   title: string;
-  desc: string;
+  purpose: string;
+  orientation: 'Portrait' | 'Landscape';
 }> = [
-  { formKey: 'form1', tabKey: 'form1', code: 'QF/07/MRO-15', title: '01. Change Initiation (PCRF)', desc: 'Master change requisition, 4M classification, particulars, foundry and machine shop remarks, and Unit Head approval.' },
-  { formKey: 'form5', tabKey: 'form5', code: 'QF/07/MRO-03', title: '02. Change Tracking (4 Stages)', desc: 'Four-stage selective change tracking checklist covering drawing, tooling, PFMEA, control plan, and SOP updates.' },
-  { formKey: 'form2', tabKey: 'form2', code: 'QF/07/MRO-02', title: '03. Feasibility Report', desc: 'Manufacturing, quality system, inspection, and resource feasibility evaluation with Cross-Functional Team sign-offs.' },
-  { formKey: 'form3', tabKey: 'form3', code: 'QF/07/MKT-14', title: '04. Risk Analysis Check Sheet', desc: 'Eighteen-point Man, Method, Machine, Material, and QCD risk assessment matrix for change evaluation.' },
-  { formKey: 'form4', tabKey: 'form4', code: 'QF/07/MKT-08', title: '05. Timing Plan (APQP Phase I)', desc: 'APQP Phase I milestone schedule aligning customer, internal engineering, and supplier deliverables.' },
-  { formKey: 'form6', tabKey: 'form6', code: 'QF/07/MRO-16', title: '06. PTR Initiation Form', desc: 'Production Trial Run evaluation across PTR 1 (5 Nos), PTR 2 (25 Nos), and PTR 3 (50 Nos) validation stages.' },
-  { formKey: 'form7', tabKey: 'form7', code: 'QF/07/MRO-05', title: '07. PPAP Initiation Report', desc: 'Initial production run verification, Process Flow and Control Plan validation, and Part Submission Warrant approval.' },
+  {
+    formKey: 'form1',
+    tabKey: 'form1',
+    stageNo: '01',
+    code: 'QF/07/MRO-15',
+    title: 'Process Change Requisition Form (PCRF)',
+    purpose:
+      'Initiates a 4M process or product change request with particulars, reason, Foundry/Machine Shop CFT comments, and Plant Head approval.',
+    orientation: 'Portrait',
+  },
+  {
+    formKey: 'form5',
+    tabKey: 'form5',
+    stageNo: '02',
+    code: 'QF/07/MRO-03',
+    title: 'Checklist for Managing & Tracking Change',
+    purpose:
+      'Tracks affected drawings, PFMEA, tooling, gauges, control plans, and SOP revisions across all four change management stages.',
+    orientation: 'Landscape',
+  },
+  {
+    formKey: 'form2',
+    tabKey: 'form2',
+    stageNo: '03',
+    code: 'QF/07/MRO-02',
+    title: 'Feasibility Report for Change Request',
+    purpose:
+      'Evaluates manufacturing, quality system, inspection, and resource feasibility with Cross-Functional Team sign-offs.',
+    orientation: 'Portrait',
+  },
+  {
+    formKey: 'form3',
+    tabKey: 'form3',
+    stageNo: '04',
+    code: 'QF/07/MKT-14',
+    title: 'Risk Analysis Check Sheet',
+    purpose:
+      'Assesses Man, Method, Machine, Material, Cost, Quality, and Delivery risks to determine overall risk level and mitigation actions.',
+    orientation: 'Portrait',
+  },
+  {
+    formKey: 'form4',
+    tabKey: 'form4',
+    stageNo: '05',
+    code: 'QF/07/MKT-08',
+    title: 'Timing Plan (APQP Phase I)',
+    purpose:
+      'Schedules planned and actual weekly milestones across customer, internal engineering, and supplier activities.',
+    orientation: 'Landscape',
+  },
+  {
+    formKey: 'form6',
+    tabKey: 'form6',
+    stageNo: '06',
+    code: 'QF/07/MRO-16',
+    title: 'PTR Initiation Form',
+    purpose:
+      'Documents Production Trial Run quantities (PTR 1, PTR 2, PTR 3), sample validation status, and core team approvals.',
+    orientation: 'Portrait',
+  },
+  {
+    formKey: 'form7',
+    tabKey: 'form7',
+    stageNo: '07',
+    code: 'QF/07/MRO-05',
+    title: 'PPAP Initiation Form Cum Production Report',
+    purpose:
+      'Records initial production run output, Process Flow and Control Plan verification, PSW approval, and dispatch authorization.',
+    orientation: 'Portrait',
+  },
 ];
 
 export function ConsultancyFormsHub({
@@ -71,16 +136,83 @@ export function ConsultancyFormsHub({
   currentUser: UserAccount;
   onPreviewBlankForm: (formKey: PrintFormSelection) => void;
 }) {
-  const [selectedForm, setSelectedForm] = useState<FormIdentifier>('form1');
+  const [openedForm, setOpenedForm] = useState<FormIdentifier | null>(null);
   const blankTemplate = useMemo(() => createEmptyOfficialFormTemplate(), []);
 
   if (currentUser.role !== 'ADMIN') {
     return null;
   }
 
-  const activeCard = FORM_CARDS.find((c) => c.formKey === selectedForm) || FORM_CARDS[0];
-  const isLandscape = selectedForm === 'form4' || selectedForm === 'form5';
+  // Individual Form View when "View Form" is clicked
+  if (openedForm) {
+    const activeCard = FORM_CARDS.find((c) => c.formKey === openedForm) || FORM_CARDS[0];
+    const isLandscape = openedForm === 'form4' || openedForm === 'form5';
 
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <button
+              type="button"
+              onClick={() => setOpenedForm(null)}
+              aria-label="Back to All Quality & Change Forms"
+              className="w-9 h-9 rounded-md border border-[#D4D8E0] bg-white hover:bg-[#F8FAFC] hover:border-[#121417] text-[#111318] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            <div className="space-y-0.5">
+              <p className="text-[11px] font-mono font-bold uppercase tracking-[0.08em] text-[#D97700]">
+                Form {activeCard.stageNo} · {activeCard.code} · Empty Official Template
+              </p>
+              <h2 className="text-2xl leading-8 font-bold text-[#111318] tracking-tight">
+                {activeCard.title}
+              </h2>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setOpenedForm(null)}
+              className="btn-secondary"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>All Forms</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onPreviewBlankForm(openedForm)}
+              className="btn-primary"
+            >
+              <Printer className="w-4 h-4" />
+              <span>Print / Fullscreen Preview</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Full-Size Official Blank Form Preview */}
+        <div className="surface-card overflow-hidden">
+          <div className="bg-[#F4F5F7] p-4 sm:p-6 overflow-x-auto">
+            <div
+              className={`bg-white mx-auto shadow-md border border-[#CBD5E1] p-6 ${
+                isLandscape
+                  ? 'w-fit min-w-[960px] max-w-[1160px]'
+                  : 'w-full min-w-[740px] max-w-[880px]'
+              }`}
+            >
+              <OfficialFormRenderer
+                record={blankTemplate}
+                formKey={openedForm}
+                isBlankTemplate
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Default View: Clean Cards with Form Name, Small Purpose Description & "View Form" Button
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
@@ -93,86 +225,61 @@ export function ConsultancyFormsHub({
           </h2>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => onPreviewBlankForm(selectedForm)}
-            className="btn-secondary"
-          >
-            <Maximize2 className="w-4 h-4" />
-            <span>Fullscreen Preview</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onPreviewBlankForm('complete')}
-            className="btn-primary"
-          >
-            <Printer className="w-4 h-4" />
-            <span>Preview All 7 Blank Forms</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => onPreviewBlankForm('complete')}
+          className="btn-primary shrink-0"
+        >
+          <Printer className="w-4 h-4" />
+          <span>Preview All 7 Blank Forms</span>
+        </button>
       </div>
 
-      {/* Form Selector Tabs */}
-      <div className="surface-card p-2">
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1.5">
-          {FORM_CARDS.map((card) => {
-            const active = selectedForm === card.formKey;
-            return (
-              <button
-                key={card.formKey}
-                type="button"
-                onClick={() => setSelectedForm(card.formKey)}
-                className={`text-left px-3 py-2.5 rounded-md border transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-[#121417] text-white border-[#121417]'
-                    : 'bg-white text-[#111318] border-[#E4E7EC] hover:border-[#121417]/40 hover:bg-[#F8FAFC]'
-                }`}
-              >
-                <p
-                  className={`font-mono text-[10px] font-bold ${
-                    active ? 'text-[#F28C00]' : 'text-[#D97700]'
-                  }`}
-                >
-                  {card.code}
-                </p>
-                <p className="text-xs font-semibold mt-0.5 line-clamp-1">{card.title}</p>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Official Blank Form Paper Preview */}
-      <div className="surface-card overflow-hidden">
-        <div className="surface-header flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-xs font-mono font-bold text-[#D97700]">{activeCard.code}</p>
-            <h3 className="text-sm font-bold text-[#111318]">{activeCard.title} — Empty Form Preview</h3>
-          </div>
-          <button
-            type="button"
-            onClick={() => onPreviewBlankForm(selectedForm)}
-            className="btn-compact bg-[#121417] hover:bg-[#F28C00] text-white"
-          >
-            <Eye className="w-3.5 h-3.5" />
-            <span>Open Print Preview</span>
-          </button>
-        </div>
-
-        <div className="bg-[#E9EDF2] p-4 sm:p-6 overflow-x-auto">
+      {/* 7 Official Blank Form Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+        {FORM_CARDS.map((card) => (
           <div
-            className={`bg-white mx-auto shadow-md border border-[#CBD5E1] p-6 ${
-              isLandscape ? 'w-fit min-w-[960px] max-w-[1160px]' : 'w-full min-w-[740px] max-w-[880px]'
-            }`}
+            key={card.formKey}
+            className="surface-card p-6 flex flex-col justify-between gap-5 hover:border-[#F28C00]/60 transition-colors"
           >
-            <OfficialFormRenderer
-              record={blankTemplate}
-              formKey={selectedForm}
-              isBlankTemplate
-            />
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-[11px] font-bold text-[#D97700]">
+                  {card.code}
+                </span>
+                <span className="font-mono text-[10px] font-semibold text-[#5C6470] uppercase">
+                  Form {card.stageNo}
+                </span>
+              </div>
+              <h3 className="text-base font-bold text-[#111318] leading-6">
+                {card.title}
+              </h3>
+              <p className="text-xs text-[#5C6470] leading-5">
+                {card.purpose}
+              </p>
+            </div>
+
+            <div className="pt-4 border-t border-[#E4E7EC] flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setOpenedForm(card.formKey)}
+                className="flex-1 btn-dark h-9 text-xs"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                <span>View Form</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onPreviewBlankForm(card.formKey)}
+                aria-label={`Print preview ${card.title}`}
+                title="Fullscreen Print Preview"
+                className="btn-secondary h-9 px-3 text-xs shrink-0"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
-        </div>
+        ))}
       </div>
     </div>
   );
@@ -1464,16 +1571,11 @@ export function AddCompanyPage({
 
           {/* Step 2: Mandatory Company Login Credentials */}
           <section className="surface-card p-6 space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E6EE] pb-4">
-              <div className="flex items-center gap-2">
-                <KeyRound className="w-4 h-4 text-[#F28C00]" />
-                <h3 className="text-sm font-bold text-[#111318]">
-                  2. Primary Company Login Account
-                </h3>
-              </div>
-              <span className="text-xs font-medium text-[#526075]">
-                Customer workspace access credentials
-              </span>
+            <div className="flex items-center gap-2 border-b border-[#E2E6EE] pb-4">
+              <KeyRound className="w-4 h-4 text-[#F28C00]" />
+              <h3 className="text-sm font-bold text-[#111318]">
+                2. Primary Company Login Account
+              </h3>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

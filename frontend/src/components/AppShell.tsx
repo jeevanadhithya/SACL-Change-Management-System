@@ -129,13 +129,6 @@ const NAV_ITEMS: NavItemConfig[] = [
     group: 'Administration',
   },
   {
-    key: 'add-company',
-    label: 'Add Company',
-    icon: PlusCircle,
-    roles: ['ADMIN'],
-    group: 'Administration',
-  },
-  {
     key: 'users',
     label: 'Users & Roles',
     icon: Users,
@@ -300,7 +293,9 @@ export function AppShell({
                 <div className="space-y-1">
                   {groupItems.map((item) => {
                     const Icon = item.icon;
-                    const isActive = activeNav === item.key;
+                    const isActive =
+                      activeNav === item.key ||
+                      (item.key === 'companies' && activeNav === 'add-company');
                     return (
                       <button
                         key={item.key}
