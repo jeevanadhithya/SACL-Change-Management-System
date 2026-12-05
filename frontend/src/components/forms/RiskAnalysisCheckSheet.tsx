@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCheck, Link2, PenLine, Plus, Printer, Save } from 'lucide-react';
+import { AlertTriangle, CheckCheck, CheckCircle2, Clock, Plus, Save } from 'lucide-react';
 import type {
   Form3RiskAnalysis,
   RiskCategoryName,
@@ -12,8 +12,9 @@ interface RiskAnalysisCheckSheetProps {
   data: Form3RiskAnalysis;
   currentUser?: UserAccount;
   saving: boolean;
+  readOnly?: boolean;
   onSave: (updated: Form3RiskAnalysis) => Promise<void>;
-  onPrintOfficial: () => void;
+  onPrintOfficial?: () => void;
 }
 
 const CATEGORIES: Array<'ALL' | RiskCategoryName> = [
@@ -29,10 +30,9 @@ const CATEGORIES: Array<'ALL' | RiskCategoryName> = [
 
 export function RiskAnalysisCheckSheet({
   data,
-  currentUser,
   saving,
+  readOnly = false,
   onSave,
-  onPrintOfficial,
 }: RiskAnalysisCheckSheetProps) {
   const [form, setForm] = useState<Form3RiskAnalysis>(data);
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | RiskCategoryName>('ALL');
@@ -89,38 +89,31 @@ export function RiskAnalysisCheckSheet({
 
   return (
     <div className="space-y-6">
-      <div className="surface-card p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[#5C6470]">
-            <span className="font-mono font-bold text-[#111318]">QF/07/MKT-14</span>
-            <span>·</span>
-            <span>Rev.No.02 dt 13.02.2019</span>
-            <span>·</span>
-            <span className="inline-flex items-center gap-1 text-[#D97700] font-semibold">
-              <Link2 className="w-3.5 h-3.5" /> Linked to {form.partNo} ({form.customer})
-            </span>
-          </div>
-          <h3 className="text-base font-bold text-[#111318]">
-            Form 3 — Risk Analysis Check Sheet
+      <div className="surface-card px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-0.5">
+          <p className="text-[11px] font-mono font-semibold text-[#526075]">
+            QF/07/MKT-14 · {form.partNo} · {form.customer}
+          </p>
+          <h3 className="text-base font-bold text-[#0F172A]">
+            Risk Analysis Check Sheet
           </h3>
         </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button type="button" onClick={onPrintOfficial} className="btn-secondary">
-            <Printer className="w-4 h-4" />
-            <span>Print Official Format</span>
-          </button>
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => onSave(form)}
-            className="btn-primary"
-          >
-            <Save className="w-4 h-4" />
-            <span>{saving ? 'Saving...' : 'Save Risk Analysis'}</span>
-          </button>
-        </div>
+        {!readOnly && (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => onSave(form)}
+              className="btn-primary"
+            >
+              <Save className="w-4 h-4" />
+              <span>{saving ? 'Saving...' : 'Save Risk Analysis'}</span>
+            </button>
+          </div>
+        )}
       </div>
 
+      <fieldset disabled={readOnly} className="space-y-6 min-w-0">
       {/* Live Risk Summary Bar */}
       <div className="surface-card p-6 grid grid-cols-2 sm:grid-cols-5 gap-6">
         <div className="space-y-1">
@@ -356,47 +349,60 @@ export function RiskAnalysisCheckSheet({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {form.cftSignatures.map((sig) => (
-            <div key={sig.slot} className="p-4 bg-[#F8F9FB] rounded-lg flex items-center gap-2">
-              <span className="text-xs font-bold text-[#5C6470] tabular-nums">{sig.slot})</span>
-              <input
-                type="text"
-                value={sig.name}
-                onChange={(e) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    cftSignatures: prev.cftSignatures.map((s) =>
-                      s.slot === sig.slot ? { ...s, name: e.target.value, signed: Boolean(e.target.value) } : s,
-                    ),
-                  }))
-                }
-                placeholder={`${sig.department} Member Sign`}
-                className="field-input flex-1 !h-8 !text-xs"
-              />
-              {currentUser && (
-                <button
-                  type="button"
-                  title="Sign as Me"
-                  onClick={() =>
-                    setForm((prev) => ({
-                      ...prev,
-                      cftSignatures: prev.cftSignatures.map((s) =>
-                        s.slot === sig.slot
-                          ? { ...s, name: currentUser.name, signed: true, date: new Date().toISOString().slice(0, 10) }
-                          : s,
-                      ),
-                    }))
-                  }
-                  className="w-8 h-8 inline-flex items-center justify-center text-[#D97700] hover:bg-[#FFF5E8] rounded-md cursor-pointer shrink-0"
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="text-xs font-bold text-[#5C6470] uppercase tracking-wider">
+              6 CFT Members Approval Record (Name &amp; Date)
+            </h4>
+            <span className="text-xs text-[#5C6470]">
+              Automatically populated with approver Name &amp; Date on approval.
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {form.cftSignatures.map((sig) => {
+              const isApproved = Boolean(sig.signed && sig.name);
+              return (
+                <div
+                  key={sig.slot}
+                  className={`p-4 rounded-lg border space-y-1.5 ${
+                    isApproved
+                      ? 'bg-emerald-50/70 border-emerald-200'
+                      : 'bg-[#F8F9FB] border-[#E4E7EC]'
+                  }`}
                 >
-                  <PenLine className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-          ))}
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-bold text-[#111318]">
+                      {sig.slot}. {sig.department}
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 text-[11px] font-bold ${
+                        isApproved ? 'text-emerald-700' : 'text-[#5C6470]'
+                      }`}
+                    >
+                      {isApproved ? (
+                        <>
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Approved
+                        </>
+                      ) : (
+                        <>
+                          <Clock className="w-3.5 h-3.5" /> Pending
+                        </>
+                      )}
+                    </span>
+                  </div>
+                  <p className="text-xs font-semibold text-[#111318]">
+                    {isApproved ? sig.name : 'Pending Approval'}
+                  </p>
+                  <p className="text-[11px] font-mono text-[#5C6470]">
+                    {isApproved && sig.date ? `Approved on ${sig.date}` : 'Date recorded on approval'}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
+      </fieldset>
     </div>
   );
 }

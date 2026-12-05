@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Bell,
@@ -9,16 +9,19 @@ import {
   FileText,
   KeyRound,
   Landmark,
+  Maximize2,
   Package,
   Plus,
   Printer,
   Search,
+  ShieldCheck,
   UserPlus,
   Users,
 } from 'lucide-react';
 import type { CreateCompanyPayload } from '../api/client';
 import type {
   AuditLogItem,
+  ChangeAccessPermission,
   ChangeRequestRecord,
   CompanyRecord,
   CustomerRecord,
@@ -30,9 +33,20 @@ import type {
   UserRole,
 } from '../types/pcms';
 import type { DetailsTabKey } from './ChangeRequestDetails';
+import {
+  OfficialFormRenderer,
+  type PrintFormSelection,
+} from './print/OfficialFormsPrintTemplates';
 import { RoleDisplayLabel, StatusText } from './ui/StatusBadge';
 import { notifyError, notifySuccess } from '../utils/notify';
-import { partBelongsToCompany, WORKFLOW_STAGE_ORDER } from '../utils/workflow';
+import {
+  createEmptyOfficialFormTemplate,
+  getChangeAccessLabel,
+  getEffectiveStagePhase,
+  normalizeChangeAccess,
+  partBelongsToCompany,
+  WORKFLOW_STAGE_ORDER,
+} from '../utils/workflow';
 
 const FORM_CARDS: Array<{
   formKey: FormIdentifier;
@@ -41,113 +55,132 @@ const FORM_CARDS: Array<{
   title: string;
   desc: string;
 }> = [
-  { formKey: 'form1', tabKey: 'form1', code: 'QF/07/MRO-15', title: '01. Change Initiation (PCRF)', desc: 'Master change requisition, 4M classification, Particulars dropdown, Foundry/Machine Shop comments & Unit Head internal approval.' },
-  { formKey: 'form5', tabKey: 'form5', code: 'QF/07/MRO-03', title: '02. Change Tracking (4-Page Checklist)', desc: 'Complete 4-page 33-item impact tracking sheet used at Stage 02 and during Close-Out to track SOP & control updates.' },
-  { formKey: 'form2', tabKey: 'form2', code: 'QF/07/MRO-02', title: '03. Feasibility Report (CFT Gate 1: Feasible?)', desc: 'Manufacturing, system, inspection & resource feasibility assessment with 6 CFT member sign-offs and Feasible? decision gate.' },
-  { formKey: 'form3', tabKey: 'form3', code: 'QF/07/MKT-14', title: '04. Risk Analysis Check Sheet', desc: '18-point Man/Method/Machine/Material/QCD risk matrix (Ok routes to Internal approval from Unit head on 01 Change Initiation).' },
-  { formKey: 'form4', tabKey: 'form4', code: 'QF/07/MKT-08', title: '05. Timing Plan (APQP Phase I)', desc: 'APQP Phase I milestone schedule for Customer, Internal, and Tier-2 alignment; target for PTR revise & re-trial loopback.' },
-  { formKey: 'form6', tabKey: 'form6', code: 'QF/07/MRO-16', title: '06. PTR Initiation Form (CFT Gate 2: PTR OK?)', desc: 'Production Trial Run progression across PTR 1 (5 Nos), PTR 2 (25 Nos), and PTR 3 (50 Nos); No loops back to 05 Timing Plan.' },
-  { formKey: 'form7', tabKey: 'form7', code: 'QF/07/MRO-05', title: '07. PPAP Initiation Report (CFT Gate 3: PPAP OK?)', desc: 'First production run, PFD/Control Plan validation, PSW approval & dispatch authorization; Yes advances to Close-Out SOPs & Impact.' },
+  { formKey: 'form1', tabKey: 'form1', code: 'QF/07/MRO-15', title: '01. Change Initiation (PCRF)', desc: 'Master change requisition, 4M classification, particulars, foundry and machine shop remarks, and Unit Head approval.' },
+  { formKey: 'form5', tabKey: 'form5', code: 'QF/07/MRO-03', title: '02. Change Tracking (4 Stages)', desc: 'Four-stage selective change tracking checklist covering drawing, tooling, PFMEA, control plan, and SOP updates.' },
+  { formKey: 'form2', tabKey: 'form2', code: 'QF/07/MRO-02', title: '03. Feasibility Report', desc: 'Manufacturing, quality system, inspection, and resource feasibility evaluation with Cross-Functional Team sign-offs.' },
+  { formKey: 'form3', tabKey: 'form3', code: 'QF/07/MKT-14', title: '04. Risk Analysis Check Sheet', desc: 'Eighteen-point Man, Method, Machine, Material, and QCD risk assessment matrix for change evaluation.' },
+  { formKey: 'form4', tabKey: 'form4', code: 'QF/07/MKT-08', title: '05. Timing Plan (APQP Phase I)', desc: 'APQP Phase I milestone schedule aligning customer, internal engineering, and supplier deliverables.' },
+  { formKey: 'form6', tabKey: 'form6', code: 'QF/07/MRO-16', title: '06. PTR Initiation Form', desc: 'Production Trial Run evaluation across PTR 1 (5 Nos), PTR 2 (25 Nos), and PTR 3 (50 Nos) validation stages.' },
+  { formKey: 'form7', tabKey: 'form7', code: 'QF/07/MRO-05', title: '07. PPAP Initiation Report', desc: 'Initial production run verification, Process Flow and Control Plan validation, and Part Submission Warrant approval.' },
 ];
 
 export function ConsultancyFormsHub({
-  pcrfs,
-  canCreatePCRF = true,
-  onCreateNew,
-  onOpenPCRFTab,
-  onPrintForm,
+  currentUser,
+  onPreviewBlankForm,
 }: {
-  pcrfs: ChangeRequestRecord[];
-  canCreatePCRF?: boolean;
-  onCreateNew?: () => void;
-  onOpenPCRFTab: (pcrfId: string, tab: DetailsTabKey) => void;
-  onPrintForm: (pcrfId: string, formKey: FormIdentifier) => void;
+  currentUser: UserAccount;
+  onPreviewBlankForm: (formKey: PrintFormSelection) => void;
 }) {
-  const [selectedId, setSelectedId] = useState(pcrfs[0]?.id || '');
-  const activeRecord = pcrfs.find((p) => p.id === selectedId) || pcrfs[0];
+  const [selectedForm, setSelectedForm] = useState<FormIdentifier>('form1');
+  const blankTemplate = useMemo(() => createEmptyOfficialFormTemplate(), []);
+
+  if (currentUser.role !== 'ADMIN') {
+    return null;
+  }
+
+  const activeCard = FORM_CARDS.find((c) => c.formKey === selectedForm) || FORM_CARDS[0];
+  const isLandscape = selectedForm === 'form4' || selectedForm === 'form5';
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <h2 className="text-2xl leading-8 font-extrabold text-[#111318] tracking-tight">
-          Consultancy Forms Hub
-        </h2>
-        {pcrfs.length > 0 && (
-          <select
-            aria-label="Select active Change Request"
-            value={activeRecord?.id || ''}
-            onChange={(e) => setSelectedId(e.target.value)}
-            className="h-10 px-4 text-sm font-semibold text-[#111318] border border-[#D5DAE1] rounded-lg bg-white focus:outline-none focus:border-[#F28C00]"
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="space-y-1">
+          <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#D97700]">
+            Official Blank Templates · Admin Preview
+          </p>
+          <h2 className="text-2xl leading-8 font-bold text-[#111318] tracking-tight">
+            Quality &amp; Change Forms
+          </h2>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => onPreviewBlankForm(selectedForm)}
+            className="btn-secondary"
           >
-            {pcrfs.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.pcrfNo} — {p.form1.partName} ({p.form1.customer})
-              </option>
-            ))}
-          </select>
-        )}
+            <Maximize2 className="w-4 h-4" />
+            <span>Fullscreen Preview</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onPreviewBlankForm('complete')}
+            className="btn-primary"
+          >
+            <Printer className="w-4 h-4" />
+            <span>Preview All 7 Blank Forms</span>
+          </button>
+        </div>
       </div>
 
-      {!activeRecord ? (
-        <div className="surface-card p-12 text-center space-y-4">
-          <FileText className="w-8 h-8 text-[#F28C00] mx-auto" />
-          <div className="space-y-1">
-            <h3 className="text-base font-bold text-[#111318]">No Change Requests in Database</h3>
-            <p className="text-sm text-[#5C6470] max-w-md mx-auto">
-              Create a Change Request (PCRF) to open and print all 7 official Sakthi Auto consultancy forms.
-            </p>
+      {/* Form Selector Tabs */}
+      <div className="surface-card p-2">
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1.5">
+          {FORM_CARDS.map((card) => {
+            const active = selectedForm === card.formKey;
+            return (
+              <button
+                key={card.formKey}
+                type="button"
+                onClick={() => setSelectedForm(card.formKey)}
+                className={`text-left px-3 py-2.5 rounded-md border transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[#121417] text-white border-[#121417]'
+                    : 'bg-white text-[#111318] border-[#E4E7EC] hover:border-[#121417]/40 hover:bg-[#F8FAFC]'
+                }`}
+              >
+                <p
+                  className={`font-mono text-[10px] font-bold ${
+                    active ? 'text-[#F28C00]' : 'text-[#D97700]'
+                  }`}
+                >
+                  {card.code}
+                </p>
+                <p className="text-xs font-semibold mt-0.5 line-clamp-1">{card.title}</p>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Official Blank Form Paper Preview */}
+      <div className="surface-card overflow-hidden">
+        <div className="surface-header flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-mono font-bold text-[#D97700]">{activeCard.code}</p>
+            <h3 className="text-sm font-bold text-[#111318]">{activeCard.title} — Empty Form Preview</h3>
           </div>
-          {canCreatePCRF && onCreateNew && (
-            <button
-              type="button"
-              onClick={onCreateNew}
-              className="btn-primary"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Create First PCRF</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => onPreviewBlankForm(selectedForm)}
+            className="btn-compact bg-[#121417] hover:bg-[#F28C00] text-white"
+          >
+            <Eye className="w-3.5 h-3.5" />
+            <span>Open Print Preview</span>
+          </button>
         </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {FORM_CARDS.map((card) => (
-            <div
-              key={card.formKey}
-              className="surface-card p-6 flex flex-col justify-between gap-6"
-            >
-              <div className="space-y-2">
-                <p className="font-mono text-xs font-bold text-[#D97700]">{card.code}</p>
-                <h3 className="text-base font-bold text-[#111318]">{card.title}</h3>
-                <p className="text-xs text-[#5C6470] leading-5">{card.desc}</p>
-              </div>
-              <div className="flex items-center gap-2 pt-4 border-t border-[#E4E7EC]">
-                <button
-                  type="button"
-                  onClick={() => onOpenPCRFTab(activeRecord.id, card.tabKey)}
-                  className="flex-1 btn-dark hover:bg-[#F28C00]"
-                >
-                  Open &amp; Fill Form
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onPrintForm(activeRecord.id, card.formKey)}
-                  className="btn-secondary"
-                >
-                  <Printer className="w-4 h-4" />
-                  <span>Print</span>
-                </button>
-              </div>
-            </div>
-          ))}
+
+        <div className="bg-[#E9EDF2] p-4 sm:p-6 overflow-x-auto">
+          <div
+            className={`bg-white mx-auto shadow-md border border-[#CBD5E1] p-6 ${
+              isLandscape ? 'w-fit min-w-[960px] max-w-[1160px]' : 'w-full min-w-[740px] max-w-[880px]'
+            }`}
+          >
+            <OfficialFormRenderer
+              record={blankTemplate}
+              formKey={selectedForm}
+              isBlankTemplate
+            />
+          </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }
 
 export function MyTasksPage({
   pcrfs,
-  user,
+  user: _user,
   onOpenPCRF,
 }: {
   pcrfs: ChangeRequestRecord[];
@@ -161,8 +194,8 @@ export function MyTasksPage({
         filter === 'ALL'
           ? w.status !== 'PENDING'
           : filter === 'PENDING'
-          ? w.status === 'IN_PROGRESS' || w.status === 'RETURNED'
-          : w.status === 'COMPLETED',
+            ? w.status === 'IN_PROGRESS' || w.status === 'RETURNED'
+            : w.status === 'COMPLETED',
       )
       .map((w) => ({
         pcrf: p,
@@ -173,7 +206,7 @@ export function MyTasksPage({
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <h2 className="text-2xl leading-8 font-extrabold text-[#111318] tracking-tight">
+        <h2 className="text-2xl leading-8 font-bold text-[#0F172A] tracking-tight">
           My Tasks &amp; Milestones
         </h2>
         <div className="surface-card flex items-center gap-1 p-1 w-fit">
@@ -182,7 +215,7 @@ export function MyTasksPage({
               key={f}
               type="button"
               onClick={() => setFilter(f)}
-              className={`h-8 px-4 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+              className={`h-8 px-4 rounded text-xs font-semibold cursor-pointer transition-colors ${
                 filter === f ? 'bg-[#121417] text-white' : 'text-[#5C6470] hover:text-[#111318]'
               }`}
             >
@@ -196,7 +229,7 @@ export function MyTasksPage({
         <div className="overflow-x-auto no-scrollbar">
           <table className="w-full text-left border-collapse text-sm">
             <thead>
-              <tr className="bg-[#F8F9FB] border-b border-[#E4E7EC] text-[11px] font-semibold text-[#5C6470] uppercase tracking-wider">
+              <tr className="bg-[#F8FAFC] border-b border-[#E2E6EE] text-[11px] font-semibold text-[#526075] uppercase tracking-wider">
                 <th className="h-10 px-6">PCRF No.</th>
                 <th className="h-10 px-4">Task / Stage</th>
                 <th className="h-10 px-4">Part</th>
@@ -204,33 +237,51 @@ export function MyTasksPage({
                 <th className="h-10 px-6">Status</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E4E7EC]">
+            <tbody className="divide-y divide-[#E2E6EE]">
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-12 px-6 text-center text-xs text-[#5C6470]">
-                    No workflow tasks recorded in the database yet.
+                  <td colSpan={5} className="py-12 px-6 text-center text-xs text-[#526075]">
+                    No workflow tasks found.
                   </td>
                 </tr>
               ) : (
-                rows.map(({ pcrf, stage }, idx) => (
-                  <tr
-                    key={`${pcrf.id}-${stage.key}-${idx}`}
-                    onClick={() => onOpenPCRF(pcrf.id)}
-                    className="hover:bg-[#FFF6EB]/50 transition-colors cursor-pointer"
-                  >
-                    <td className="py-4 px-6 font-mono text-xs font-bold text-[#D97700] whitespace-nowrap">
-                      {pcrf.pcrfNo}
-                    </td>
-                    <td className="py-4 px-4 font-semibold text-[#111318]">{stage.label}</td>
-                    <td className="py-4 px-4 text-xs text-[#5C6470]">{pcrf.form1.partName}</td>
-                    <td className="py-4 px-4 font-mono text-xs tabular-nums text-[#5C6470]">
-                      {pcrf.dueDate}
-                    </td>
-                    <td className="py-4 px-6">
-                      <StatusText status={stage.status} />
-                    </td>
-                  </tr>
-                ))
+                rows.map(({ pcrf, stage }, idx) => {
+                  const isActiveStage =
+                    stage.key === pcrf.currentStage &&
+                    pcrf.overallStatus !== 'Closed' &&
+                    pcrf.overallStatus !== 'Rejected';
+                  const phase = isActiveStage ? getEffectiveStagePhase(pcrf) : null;
+                  return (
+                    <tr
+                      key={`${pcrf.id}-${stage.key}-${idx}`}
+                      onClick={() => onOpenPCRF(pcrf.id)}
+                      className="hover:bg-[#F8FAFC] transition-colors cursor-pointer"
+                    >
+                      <td className="py-4 px-6 font-mono text-xs font-bold text-[#D97700] whitespace-nowrap">
+                        {pcrf.pcrfNo}
+                      </td>
+                      <td className="py-4 px-4">
+                        <p className="font-semibold text-[#111318]">{stage.label}</p>
+                        {phase && (
+                          <p
+                            className={`text-[11px] font-medium mt-0.5 ${
+                              phase === 'FILLING' ? 'text-[#D97700]' : 'text-[#5C6470]'
+                            }`}
+                          >
+                            {phase === 'FILLING' ? 'Action: Fill & Submit' : 'Awaiting Approval'}
+                          </p>
+                        )}
+                      </td>
+                      <td className="py-4 px-4 text-xs text-[#526075]">{pcrf.form1.partName}</td>
+                      <td className="py-4 px-4 font-mono text-xs tabular-nums text-[#526075]">
+                        {pcrf.dueDate}
+                      </td>
+                      <td className="py-4 px-6">
+                        <StatusText status={stage.status} />
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -271,9 +322,9 @@ export function NotificationsPage({
         {notifications.length === 0 ? (
           <div className="p-12 text-center space-y-2">
             <Bell className="w-8 h-8 text-[#D5DAE1] mx-auto" />
-            <p className="text-sm font-bold text-[#111318]">No Notifications Yet</p>
+            <p className="text-sm font-bold text-[#111318]">No Notifications</p>
             <p className="text-xs text-[#5C6470]">
-              Workflow notifications will appear here automatically as Change Requests are submitted and approved.
+              Updates on change requests and approvals will appear here.
             </p>
           </div>
         ) : (
@@ -328,7 +379,7 @@ export function DocumentCenterPage({
   onPrintForm,
 }: {
   pcrfs: ChangeRequestRecord[];
-  onPrintForm: (pcrfId: string, formKey: FormIdentifier) => void;
+  onPrintForm: (pcrfId: string, formKey: PrintFormSelection) => void;
 }) {
   return (
     <div className="space-y-6">
@@ -340,9 +391,9 @@ export function DocumentCenterPage({
         {pcrfs.length === 0 ? (
           <div className="surface-card p-12 text-center space-y-2">
             <FileText className="w-8 h-8 text-[#D5DAE1] mx-auto" />
-            <p className="text-sm font-bold text-[#111318]">No Saved PCRF Documents</p>
+            <p className="text-sm font-bold text-[#111318]">No Documents Available</p>
             <p className="text-xs text-[#5C6470]">
-              Printable Sakthi Auto forms (QF/07/MRO-15 through QF/07/MRO-05) will appear here once Change Requests are stored in the database.
+              Change request forms and supporting documents will appear here once a change request is raised.
             </p>
           </div>
         ) : (
@@ -355,19 +406,38 @@ export function DocumentCenterPage({
                     {p.form1.partName} ({p.form1.partNo}) — {p.form1.customer}
                   </h3>
                 </div>
-                <StatusText status={p.overallStatus} />
+                <div className="flex flex-wrap items-center gap-3">
+                  <StatusText status={p.overallStatus} />
+                  {p.overallStatus === 'Closed' ? (
+                    <button
+                      type="button"
+                      onClick={() => onPrintForm(p.id, 'complete')}
+                      className="btn-primary"
+                    >
+                      <Printer className="w-4 h-4" />
+                      <span>Print Complete Report</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onPrintForm(p.id, 'complete')}
+                      className="btn-secondary"
+                    >
+                      <Eye className="w-4 h-4" />
+                      <span>Preview Print Format</span>
+                    </button>
+                  )}
+                </div>
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2 text-xs text-[#5C6470]">
                 {FORM_CARDS.map((fc) => (
-                  <button
+                  <span
                     key={fc.formKey}
-                    type="button"
-                    onClick={() => onPrintForm(p.id, fc.formKey)}
-                    className="btn-compact border border-[#D5DAE1] bg-white hover:border-[#F28C00] hover:bg-[#FFF6EB]/60 text-[#111318]"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#F8F9FB] border border-[#E4E7EC] font-mono text-[11px] text-[#344054]"
                   >
-                    <FileText className="w-4 h-4 text-[#F28C00]" />
+                    <FileText className="w-3.5 h-3.5 text-[#F28C00]" />
                     <span>{fc.code}</span>
-                  </button>
+                  </span>
                 ))}
               </div>
             </div>
@@ -466,12 +536,14 @@ export function UsersRolesPage({
   users,
   companies,
   onCreateUser,
+  onUpdateUser,
   onChangeUserPassword,
 }: {
   currentUser?: UserAccount;
   users: UserAccount[];
   companies: CompanyRecord[];
   onCreateUser: (payload: Partial<UserAccount> & { password?: string }) => Promise<void>;
+  onUpdateUser?: (id: string, payload: Partial<UserAccount>) => Promise<void>;
   onChangeUserPassword?: (id: string, password: string) => Promise<void>;
 }) {
   const isAdmin = !currentUser || currentUser.role === 'ADMIN';
@@ -482,8 +554,10 @@ export function UsersRolesPage({
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [role, setRole] = useState<UserRole>('EMPLOYEE');
+  const [changeAccess, setChangeAccess] = useState<ChangeAccessPermission>('Both');
   const [dept, setDept] = useState('Machine Shop');
   const [submitting, setSubmitting] = useState(false);
+  const [updatingAccessUserId, setUpdatingAccessUserId] = useState<string | null>(null);
 
   // Admin inline password management for all accounts
   const [passwordUserId, setPasswordUserId] = useState<string | null>(null);
@@ -549,16 +623,18 @@ export function UsersRolesPage({
         email: email.trim() || undefined,
         password: password.trim(),
         role: effectiveRole,
+        changeAccess: companyId ? 'Both' : changeAccess,
         department: dept.trim() || (companyId ? 'Customer Portal' : 'Machine Shop'),
         companyId: companyId || null,
       });
       notifySuccess(
-        `Created account "${username.trim()}" (${RoleDisplayLabel(effectiveRole)}) with JWT access.`,
+        `Created account "${username.trim()}" (${RoleDisplayLabel(effectiveRole)} · ${getChangeAccessLabel(companyId ? 'Both' : changeAccess)}).`,
       );
       setUsername('');
       setName('');
       setEmail('');
       setPassword('');
+      setChangeAccess('Both');
     } catch (err) {
       notifyError(err instanceof Error ? err.message : 'Unable to create account');
     } finally {
@@ -566,10 +642,25 @@ export function UsersRolesPage({
     }
   }
 
+  async function handleUpdateChangeAccess(u: UserAccount, nextAccess: ChangeAccessPermission) {
+    if (!onUpdateUser) return;
+    setUpdatingAccessUserId(u.id);
+    try {
+      await onUpdateUser(u.id, { changeAccess: nextAccess });
+      notifySuccess(
+        `Updated change request access for "${u.name}" to ${getChangeAccessLabel(nextAccess)}.`,
+      );
+    } catch (err) {
+      notifyError(err instanceof Error ? err.message : 'Unable to update change access.');
+    } finally {
+      setUpdatingAccessUserId(null);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <h2 className="text-2xl leading-8 font-extrabold text-[#111318] tracking-tight">
-        Users &amp; JWT Role Permissions
+        Users &amp; Roles
       </h2>
 
       <form onSubmit={handleAdd} className="surface-card p-6 space-y-6">
@@ -656,15 +747,15 @@ export function UsersRolesPage({
           </div>
           <div>
             <label htmlFor="user-role" className="field-label">
-              JWT Access Role
+              Role
             </label>
             {companyId ? (
               <input
                 id="user-role"
                 type="text"
                 readOnly
-                value="COMPANY (Customer Portal JWT Role)"
-                className="field-input bg-[#F4F5F7] font-mono text-xs font-bold text-[#D97700] cursor-not-allowed"
+                value="Company"
+                className="field-input bg-[#F4F5F7] text-xs font-bold text-[#D97700] cursor-not-allowed"
               />
             ) : (
               <select
@@ -691,6 +782,22 @@ export function UsersRolesPage({
                 ))}
               </select>
             )}
+          </div>
+          <div>
+            <label htmlFor="user-change-access" className="field-label">
+              Change Request Access
+            </label>
+            <select
+              id="user-change-access"
+              disabled={Boolean(companyId)}
+              value={companyId ? 'Both' : changeAccess}
+              onChange={(e) => setChangeAccess(e.target.value as ChangeAccessPermission)}
+              className="field-input disabled:bg-[#F4F5F7]"
+            >
+              <option value="Process">Process Change Only</option>
+              <option value="Product">Product Change Only</option>
+              <option value="Both">Process, Product &amp; Both</option>
+            </select>
           </div>
           <div>
             <label htmlFor="user-dept" className="field-label">
@@ -735,7 +842,7 @@ export function UsersRolesPage({
           <div className="flex items-center gap-2">
             <KeyRound className="w-4 h-4 text-[#F28C00] shrink-0" />
             <h3 className="text-sm font-bold text-[#111318]">
-              All User Accounts &amp; Password Control ({users.length})
+              User Accounts ({users.length})
             </h3>
           </div>
         </div>
@@ -748,6 +855,7 @@ export function UsersRolesPage({
                 <th className="h-10 px-4">Name</th>
                 <th className="h-10 px-4">Company / Unit</th>
                 <th className="h-10 px-4">Role</th>
+                <th className="h-10 px-4">Change Access</th>
                 <th className="h-10 px-4">Department</th>
                 <th className="h-10 px-4">Facility</th>
                 {onChangeUserPassword && <th className="h-10 px-6 text-right">Password Access</th>}
@@ -760,6 +868,7 @@ export function UsersRolesPage({
                   : undefined;
                 const loginLabel = u.username || u.employeeId;
                 const isResettingThis = passwordUserId === u.id;
+                const currentAccess = normalizeChangeAccess(u.changeAccess);
                 return (
                   <React.Fragment key={u.id}>
                     <tr className="hover:bg-[#F8F9FB] transition-colors">
@@ -779,11 +888,35 @@ export function UsersRolesPage({
                         ) : u.companyCode ? (
                           <span className="font-mono font-bold text-[#D97700]">{u.companyCode}</span>
                         ) : (
-                          <span className="text-[#5C6470]">Corporate / All Units</span>
+                          <span className="text-[#5C6470]">Sakthi Auto Component Limited</span>
                         )}
                       </td>
                       <td className="py-4 px-4 text-xs font-bold text-[#D97700] whitespace-nowrap">
                         {RoleDisplayLabel(u.role)}
+                      </td>
+                      <td className="py-4 px-4 text-xs whitespace-nowrap">
+                        {onUpdateUser && u.role !== 'ADMIN' && u.role !== 'COMPANY' ? (
+                          <select
+                            aria-label={`Change request access for ${loginLabel}`}
+                            disabled={updatingAccessUserId === u.id}
+                            value={currentAccess}
+                            onChange={(e) =>
+                              void handleUpdateChangeAccess(
+                                u,
+                                e.target.value as ChangeAccessPermission,
+                              )
+                            }
+                            className="h-8 px-2 text-xs font-semibold border border-[#D5DAE1] rounded-md bg-white text-[#111318] focus:outline-none focus:border-[#F28C00]"
+                          >
+                            <option value="Process">Process Only</option>
+                            <option value="Product">Product Only</option>
+                            <option value="Both">Process &amp; Product</option>
+                          </select>
+                        ) : (
+                          <span className="font-semibold text-[#111318]">
+                            {getChangeAccessLabel(currentAccess)}
+                          </span>
+                        )}
                       </td>
                       <td className="py-4 px-4 text-xs text-[#5C6470]">{u.department}</td>
                       <td className="py-4 px-4 text-xs text-[#5C6470]">{u.facility}</td>
@@ -806,7 +939,7 @@ export function UsersRolesPage({
 
                     {onChangeUserPassword && isResettingThis && (
                       <tr className="bg-[#FFF6EB]/60">
-                        <td colSpan={7} className="p-6">
+                        <td colSpan={8} className="p-6">
                           <div className="flex flex-wrap items-end gap-4">
                             <div className="flex-1 min-w-[200px]">
                               <label htmlFor={`users-reset-pw-${u.id}`} className="field-label">
@@ -1093,12 +1226,16 @@ export function CompaniesPage({
 
 export function AddCompanyPage({
   currentUser,
+  companies = [],
   onCreateCompany,
+  onViewCompany,
   onCancel,
   onCompanyCreated,
 }: {
   currentUser: UserAccount;
+  companies?: CompanyRecord[];
   onCreateCompany: (payload: CreateCompanyPayload) => Promise<CompanyRecord | void>;
+  onViewCompany?: (companyId: string) => void;
   onCancel: () => void;
   onCompanyCreated: (companyId?: string) => void;
 }) {
@@ -1123,7 +1260,7 @@ export function AddCompanyPage({
       <div className="surface-card p-8 text-center space-y-2">
         <Building2 className="w-8 h-8 text-[#F28C00] mx-auto" />
         <h2 className="text-lg font-bold text-[#111318]">Administrator Access Required</h2>
-        <p className="text-sm text-[#5C6470]">
+        <p className="text-sm text-[#526075]">
           Only the System Administrator can register new customer companies and provision company logins.
         </p>
       </div>
@@ -1167,7 +1304,7 @@ export function AddCompanyPage({
         },
       });
       notifySuccess(
-        `Registered customer company ${name.trim()} (${code.trim().toUpperCase()}) with COMPANY login "${initUsername.trim()}".`,
+        `Registered customer company ${name.trim()} (${code.trim().toUpperCase()}) with login "${initUsername.trim()}".`,
       );
       onCompanyCreated(created ? created.id : undefined);
     } catch (err) {
@@ -1178,24 +1315,24 @@ export function AddCompanyPage({
   }
 
   return (
-    <div className="space-y-6 max-w-5xl">
+    <div className="w-full space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div className="flex items-start gap-4">
+        <div className="flex items-start gap-3">
           <button
             type="button"
             onClick={onCancel}
             aria-label="Back to Companies Directory"
-            className="w-10 h-10 rounded-lg border border-[#D5DAE1] bg-white hover:bg-[#F8F9FB] hover:border-[#121417] text-[#111318] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            className="w-9 h-9 rounded-md border border-[#D4D8E0] bg-white hover:bg-[#F8FAFC] hover:border-[#121417] text-[#111318] flex items-center justify-center transition-colors cursor-pointer shrink-0"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
-          <div className="space-y-1">
+          <div className="space-y-0.5">
             <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#D97700]">
-              Company Onboarding &amp; Portal Provisioning
+              Customer Company Onboarding
             </p>
-            <h2 className="text-2xl leading-8 font-extrabold text-[#111318] tracking-tight">
-              Add New Company &amp; Company Login
+            <h2 className="text-2xl leading-8 font-bold text-[#111318] tracking-tight">
+              Add Customer Company
             </h2>
           </div>
         </div>
@@ -1209,208 +1346,298 @@ export function AddCompanyPage({
         </button>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-6">
-        {/* Step 1: Company & Plant Profile */}
-        <section className="surface-card p-6 space-y-6">
-          <div className="flex items-center gap-2 border-b border-[#E4E7EC] pb-4">
-            <Building2 className="w-4 h-4 text-[#F28C00]" />
-            <h3 className="text-sm font-bold text-[#111318]">
-              1. Company Profile &amp; Manufacturing Facility Details
-            </h3>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div>
-              <label htmlFor="comp-code" className="field-label">
-                Company Code *
-              </label>
-              <input
-                id="comp-code"
-                type="text"
-                value={code}
-                onChange={(e) => {
-                  const next = e.target.value;
-                  setCode(next);
-                  if (!initUsername && next.trim()) {
-                    setInitUsername(next.trim().toUpperCase().replace(/[^A-Z0-9_]/g, '_'));
-                  }
-                }}
-                placeholder="e.g., SACL-U3"
-                className="field-input font-mono"
-              />
-            </div>
-            <div className="lg:col-span-2">
-              <label htmlFor="comp-name" className="field-label">
-                Company Name *
-              </label>
-              <input
-                id="comp-name"
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="e.g., Sakthi Auto Precision Components Ltd."
-                className="field-input"
-              />
-            </div>
-            <div>
-              <label htmlFor="comp-facility" className="field-label">
-                Facility Scope
-              </label>
-              <select
-                id="comp-facility"
-                value={facilityType}
-                onChange={(e) => setFacilityType(e.target.value as CompanyRecord['facilityType'])}
-                className="field-input"
-              >
-                <option value="Machine Shop">Machine Shop</option>
-                <option value="Foundry">Foundry</option>
-                <option value="Foundry & Machine Shop">Foundry &amp; Machine Shop</option>
-                <option value="Corporate">Corporate</option>
-              </select>
-            </div>
-            <div>
-              <label htmlFor="comp-unit" className="field-label">
-                Unit / Division Name
-              </label>
-              <input
-                id="comp-unit"
-                type="text"
-                value={unitName}
-                onChange={(e) => setUnitName(e.target.value)}
-                placeholder="e.g., CNC Machine Shop Unit III"
-                className="field-input"
-              />
-            </div>
-            <div>
-              <label htmlFor="comp-location" className="field-label">
-                Plant Location *
-              </label>
-              <input
-                id="comp-location"
-                type="text"
-                value={location}
-                onChange={(e) => setLocation(e.target.value)}
-                placeholder="e.g., Pollachi / Coimbatore, TN"
-                className="field-input"
-              />
-            </div>
-            <div>
-              <label htmlFor="comp-gst" className="field-label">
-                GST / Plant Reg. No.
-              </label>
-              <input
-                id="comp-gst"
-                type="text"
-                value={gstOrRegNo}
-                onChange={(e) => setGstOrRegNo(e.target.value)}
-                placeholder="33AAACS8812N1Z4"
-                className="field-input font-mono"
-              />
-            </div>
-            <div>
-              <label htmlFor="comp-email" className="field-label">
-                Company Contact Email
-              </label>
-              <input
-                id="comp-email"
-                type="email"
-                value={contactEmail}
-                onChange={(e) => setContactEmail(e.target.value)}
-                placeholder="plant@sakthiauto.com"
-                className="field-input"
-              />
-            </div>
-          </div>
-        </section>
-
-        {/* Step 2: Mandatory Company Login Credentials */}
-        <section className="surface-card p-6 space-y-6">
-          <div className="flex items-center justify-between gap-4 border-b border-[#E4E7EC] pb-4">
-            <div className="flex items-center gap-2">
-              <KeyRound className="w-4 h-4 text-[#F28C00]" />
+      <form onSubmit={handleSubmit} className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+        {/* Left 8 Columns: Company Registration & Primary Login */}
+        <div className="xl:col-span-8 space-y-6">
+          {/* Step 1: Customer Company Details */}
+          <section className="surface-card p-6 space-y-6">
+            <div className="flex items-center gap-2 border-b border-[#E4E7EC] pb-4">
+              <Building2 className="w-4 h-4 text-[#F28C00]" />
               <h3 className="text-sm font-bold text-[#111318]">
-                2. Primary Company Login Account (Required)
+                1. Customer Company Details
               </h3>
             </div>
-            <span className="text-xs font-semibold text-[#D97700]">
-              Grants access to Dedicated Company Dashboard &amp; Team Management
-            </span>
-          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div>
-              <label htmlFor="comp-acc-username" className="field-label">
-                Company Login Username *
-              </label>
-              <input
-                id="comp-acc-username"
-                type="text"
-                value={initUsername}
-                onChange={(e) => setInitUsername(e.target.value)}
-                placeholder="e.g., SACL_U3"
-                className="field-input font-mono"
-              />
-            </div>
-            <div>
-              <label htmlFor="comp-acc-name" className="field-label">
-                Account Holder / Login Name *
-              </label>
-              <input
-                id="comp-acc-name"
-                type="text"
-                value={initFullName}
-                onChange={(e) => setInitFullName(e.target.value)}
-                placeholder="e.g., R. Sundaram"
-                className="field-input"
-              />
-            </div>
-            <div>
-              <label htmlFor="comp-acc-password" className="field-label">
-                Login Password (min 4 chars) *
-              </label>
-              <div className="relative flex items-center">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div>
+                <label htmlFor="comp-code" className="field-label">
+                  Company Code *
+                </label>
                 <input
-                  id="comp-acc-password"
-                  type={showInitPassword ? 'text' : 'password'}
-                  value={initPassword}
-                  onChange={(e) => setInitPassword(e.target.value)}
-                  placeholder="Set company password"
-                  className="field-input !pr-10"
+                  id="comp-code"
+                  type="text"
+                  value={code}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setCode(next);
+                    if (!initUsername && next.trim()) {
+                      setInitUsername(next.trim().toUpperCase().replace(/[^A-Z0-9_]/g, '_'));
+                    }
+                  }}
+                  placeholder="e.g., TML-CV"
+                  className="field-input font-mono"
                 />
-                <button
-                  type="button"
-                  aria-label={showInitPassword ? 'Hide initial password' : 'Show initial password'}
-                  onClick={() => setShowInitPassword((prev) => !prev)}
-                  className="absolute right-2 w-8 h-8 flex items-center justify-center text-[#5C6470] hover:text-[#111318] cursor-pointer"
+              </div>
+              <div className="sm:col-span-2">
+                <label htmlFor="comp-name" className="field-label">
+                  Company Name *
+                </label>
+                <input
+                  id="comp-name"
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="e.g., Ashok Leyland Ltd."
+                  className="field-input"
+                />
+              </div>
+              <div>
+                <label htmlFor="comp-facility" className="field-label">
+                  Supplied Facility Scope
+                </label>
+                <select
+                  id="comp-facility"
+                  value={facilityType}
+                  onChange={(e) => setFacilityType(e.target.value as CompanyRecord['facilityType'])}
+                  className="field-input"
                 >
-                  {showInitPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
+                  <option value="Machine Shop">Machine Shop</option>
+                  <option value="Foundry">Foundry</option>
+                  <option value="Foundry & Machine Shop">Foundry &amp; Machine Shop</option>
+                  <option value="Corporate">Corporate</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="comp-unit" className="field-label">
+                  Division / Business Unit
+                </label>
+                <input
+                  id="comp-unit"
+                  type="text"
+                  value={unitName}
+                  onChange={(e) => setUnitName(e.target.value)}
+                  placeholder="e.g., Commercial Vehicles Division"
+                  className="field-input"
+                />
+              </div>
+              <div>
+                <label htmlFor="comp-location" className="field-label">
+                  Location *
+                </label>
+                <input
+                  id="comp-location"
+                  type="text"
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  placeholder="e.g., Hosur, Tamil Nadu"
+                  className="field-input"
+                />
+              </div>
+              <div>
+                <label htmlFor="comp-gst" className="field-label">
+                  GST / Reg. No.
+                </label>
+                <input
+                  id="comp-gst"
+                  type="text"
+                  value={gstOrRegNo}
+                  onChange={(e) => setGstOrRegNo(e.target.value)}
+                  placeholder="33AAACS8812N1Z4"
+                  className="field-input font-mono"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label htmlFor="comp-email" className="field-label">
+                  Contact Email
+                </label>
+                <input
+                  id="comp-email"
+                  type="email"
+                  value={contactEmail}
+                  onChange={(e) => setContactEmail(e.target.value)}
+                  placeholder="sqa@company.com"
+                  className="field-input"
+                />
               </div>
             </div>
-            <div>
-              <label htmlFor="comp-acc-role" className="field-label">
-                JWT Role (Fixed)
-              </label>
-              <input
-                id="comp-acc-role"
-                type="text"
-                readOnly
-                value="COMPANY (Customer Portal)"
-                className="field-input bg-[#F4F5F7] font-mono text-xs font-bold text-[#D97700] cursor-not-allowed"
-              />
+          </section>
+
+          {/* Step 2: Mandatory Company Login Credentials */}
+          <section className="surface-card p-6 space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E6EE] pb-4">
+              <div className="flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-[#F28C00]" />
+                <h3 className="text-sm font-bold text-[#111318]">
+                  2. Primary Company Login Account
+                </h3>
+              </div>
+              <span className="text-xs font-medium text-[#526075]">
+                Customer workspace access credentials
+              </span>
             </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="comp-acc-username" className="field-label">
+                  Company Login Username *
+                </label>
+                <input
+                  id="comp-acc-username"
+                  type="text"
+                  value={initUsername}
+                  onChange={(e) => setInitUsername(e.target.value)}
+                  placeholder="e.g., OEM_PORTAL"
+                  className="field-input font-mono"
+                />
+              </div>
+              <div>
+                <label htmlFor="comp-acc-name" className="field-label">
+                  Account Holder Name *
+                </label>
+                <input
+                  id="comp-acc-name"
+                  type="text"
+                  value={initFullName}
+                  onChange={(e) => setInitFullName(e.target.value)}
+                  placeholder="e.g., S. Ramesh"
+                  className="field-input"
+                />
+              </div>
+              <div>
+                <label htmlFor="comp-acc-password" className="field-label">
+                  Login Password (min 4 chars) *
+                </label>
+                <div className="relative flex items-center">
+                  <input
+                    id="comp-acc-password"
+                    type={showInitPassword ? 'text' : 'password'}
+                    value={initPassword}
+                    onChange={(e) => setInitPassword(e.target.value)}
+                    placeholder="Set company password"
+                    className="field-input !pr-10"
+                  />
+                  <button
+                    type="button"
+                    aria-label={showInitPassword ? 'Hide initial password' : 'Show initial password'}
+                    onClick={() => setShowInitPassword((prev) => !prev)}
+                    className="absolute right-2 w-8 h-8 flex items-center justify-center text-[#526075] hover:text-[#0F172A] cursor-pointer"
+                  >
+                    {showInitPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+              <div>
+                <label htmlFor="comp-acc-role" className="field-label">
+                  Assigned Role
+                </label>
+                <input
+                  id="comp-acc-role"
+                  type="text"
+                  readOnly
+                  value="Company"
+                  className="field-input bg-[#F8FAFC] text-xs font-bold text-[#D97700] cursor-not-allowed"
+                />
+              </div>
+            </div>
+
+            <div className="pt-4 border-t border-[#E2E6EE] flex flex-wrap items-center justify-end gap-3">
+              <button type="button" onClick={onCancel} className="btn-secondary">
+                Cancel
+              </button>
+              <button type="submit" disabled={submitting} className="btn-primary px-6">
+                <Plus className="w-4 h-4" />
+                <span>{submitting ? 'Registering Company...' : 'Register Company & Create Login'}</span>
+              </button>
+            </div>
+          </section>
+        </div>
+
+        {/* Right 4 Columns: Live Onboarding Summary & Registered Directory */}
+        <aside className="xl:col-span-4 space-y-6 xl:sticky xl:top-24">
+          <div className="surface-card p-6 space-y-4">
+            <div className="flex items-center gap-2 pb-4 border-b border-[#E2E6EE]">
+              <ShieldCheck className="w-4 h-4 text-[#F28C00]" />
+              <h3 className="text-sm font-bold text-[#111318]">Onboarding Summary</h3>
+            </div>
+            <dl className="space-y-3.5 text-xs">
+              <div className="flex justify-between gap-4">
+                <dt className="text-[#5C6470]">Company Code</dt>
+                <dd className="font-mono font-bold text-[#D97700] text-right">
+                  {code.trim() ? code.trim().toUpperCase() : '—'}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-[#526075]">Company Name</dt>
+                <dd className="font-semibold text-[#0F172A] text-right">
+                  {name.trim() || 'Not entered'}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-[#526075]">Division / Unit</dt>
+                <dd className="font-semibold text-[#0F172A] text-right">
+                  {unitName.trim() || 'OEM Customer Division'}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-[#526075]">Supplied Facility</dt>
+                <dd className="font-semibold text-[#0F172A] text-right">{facilityType}</dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-[#526075]">Location</dt>
+                <dd className="font-semibold text-[#0F172A] text-right">
+                  {location.trim() || 'Not entered'}
+                </dd>
+              </div>
+              <div className="pt-3 border-t border-[#E2E6EE] flex justify-between gap-4">
+                <dt className="text-[#526075]">Portal Username</dt>
+                <dd className="font-mono font-bold text-[#0F172A] text-right">
+                  {initUsername.trim() || '—'}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-[#526075]">Access Scope</dt>
+                <dd className="font-semibold text-[#156F5C] text-right">
+                  Isolated Customer Portal
+                </dd>
+              </div>
+            </dl>
           </div>
 
-          <div className="pt-4 border-t border-[#E4E7EC] flex flex-wrap items-center justify-end gap-4">
-            <button type="button" onClick={onCancel} className="btn-secondary">
-              Cancel
-            </button>
-            <button type="submit" disabled={submitting} className="btn-primary px-6">
-              <Plus className="w-4 h-4" />
-              <span>{submitting ? 'Registering Company...' : 'Register Company & Create Login'}</span>
-            </button>
+          <div className="surface-card p-6 space-y-4">
+            <div className="flex items-center justify-between gap-2 pb-4 border-b border-[#E2E6EE]">
+              <div className="flex items-center gap-2">
+                <Landmark className="w-4 h-4 text-[#F28C00]" />
+                <h3 className="text-sm font-bold text-[#111318]">Registered Companies</h3>
+              </div>
+              <span className="font-mono text-xs font-bold text-[#5C6470]">{companies.length}</span>
+            </div>
+
+            {companies.length === 0 ? (
+              <p className="text-xs text-[#5C6470]">No customer companies registered yet.</p>
+            ) : (
+              <ul className="space-y-2 max-h-64 overflow-y-auto no-scrollbar">
+                {companies.map((c) => (
+                  <li key={c.id}>
+                    <button
+                      type="button"
+                      onClick={() => onViewCompany?.(c.id)}
+                      className="w-full text-left p-2.5 rounded-md bg-[#F8FAFC] border border-[#E4E7EC] hover:border-[#121417]/40 transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-xs font-bold text-[#D97700]">{c.code}</span>
+                        <span className="text-[11px] text-[#5C6470]">{c.facilityType}</span>
+                      </div>
+                      <p className="text-xs font-semibold text-[#111318] mt-0.5 truncate">
+                        {c.name}
+                      </p>
+                      <p className="text-[11px] text-[#526075] truncate">{c.location}</p>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
-        </section>
+        </aside>
       </form>
     </div>
   );
@@ -1458,7 +1685,7 @@ export function DepartmentsPage({
         hodName: hodName.trim(),
         memberCount: Math.max(0, Number(memberCount) || 0),
       });
-      notifySuccess(`Added department "${name.trim()}" (${code.trim().toUpperCase()}) to database.`);
+      notifySuccess(`Added department "${name.trim()}" (${code.trim().toUpperCase()}).`);
       setCode('');
       setName('');
       setHodName('');
@@ -1561,9 +1788,9 @@ export function DepartmentsPage({
 
       {departments.length === 0 ? (
         <div className="surface-card p-12 text-center space-y-2">
-          <p className="text-sm font-bold text-[#111318]">No Departments Recorded</p>
+          <p className="text-sm font-bold text-[#111318]">No Departments Found</p>
           <p className="text-xs text-[#5C6470]">
-            Add departments above so engineers can select them when raising Change Requests.
+            Add a department above to assign it to change requests.
           </p>
         </div>
       ) : (
@@ -1641,7 +1868,7 @@ export function CustomersPartsPage({
         location: custLocation.trim(),
         contactPerson: custContact.trim(),
       });
-      notifySuccess(`Added customer "${custName.trim()}" to database.`);
+      notifySuccess(`Added customer "${custName.trim()}".`);
       setCustCode('');
       setCustName('');
       setCustLocation('');
@@ -1669,7 +1896,7 @@ export function CustomersPartsPage({
         facility: partFacility,
         currentRevision: partRev.trim() || 'Rev 01',
       });
-      notifySuccess(`Added part "${partNo.trim()}" to database.`);
+      notifySuccess(`Added part "${partNo.trim()}".`);
       setPartNo('');
       setPartName('');
       setPartCustomer('');
@@ -1865,7 +2092,7 @@ export function CustomersPartsPage({
                 {customers.length === 0 ? (
                   <tr>
                     <td colSpan={4} className="py-10 px-6 text-center text-[#5C6470]">
-                      No OEM customers in the database yet.
+                      No customers found.
                     </td>
                   </tr>
                 ) : (
@@ -1893,7 +2120,7 @@ export function CustomersPartsPage({
                 {parts.length === 0 ? (
                   <tr>
                     <td colSpan={4} className="py-10 px-6 text-center text-[#5C6470]">
-                      No parts in the database yet.
+                      No parts found.
                     </td>
                   </tr>
                 ) : (
@@ -1949,7 +2176,7 @@ export function AuditLogsPage({ auditLogs }: { auditLogs: AuditLogItem[] }) {
               {auditLogs.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-12 px-6 text-center text-[#5C6470]">
-                    No audit events recorded in the database yet.
+                    No audit events recorded.
                   </td>
                 </tr>
               ) : (
@@ -1977,48 +2204,3 @@ export function AuditLogsPage({ auditLogs }: { auditLogs: AuditLogItem[] }) {
   );
 }
 
-export function SettingsPage() {
-  const [autoSync, setAutoSync] = useState(true);
-  const [enforcePtrGate, setEnforcePtrGate] = useState(true);
-
-  return (
-    <div className="space-y-6 max-w-2xl">
-      <h2 className="text-2xl font-bold text-[#111318] tracking-tight">System Settings</h2>
-      <div className="surface-card p-6 space-y-6">
-        <label className="flex items-center justify-between gap-4 cursor-pointer">
-          <div className="space-y-1">
-            <p className="text-sm font-bold text-[#111318]">Auto-Sync PCRF Metadata Across Forms 2–7</p>
-            <p className="text-xs text-[#5C6470]">Propagates Part Name, Part No, Customer &amp; Department automatically.</p>
-          </div>
-          <input
-            type="checkbox"
-            checked={autoSync}
-            onChange={(e) => setAutoSync(e.target.checked)}
-            className="w-4 h-4 accent-[#F28C00]"
-          />
-        </label>
-        <label className="flex items-center justify-between gap-4 pt-6 border-t border-[#E4E7EC] cursor-pointer">
-          <div className="space-y-1">
-            <p className="text-sm font-bold text-[#111318]">Enforce Sequential PTR 1 → PTR 2 → PTR 3 Gate</p>
-            <p className="text-xs text-[#5C6470]">Requires OK sign-off on PTR 1 before unlocking PTR 2 (25 Nos) and PTR 3 (50 Nos).</p>
-          </div>
-          <input
-            type="checkbox"
-            checked={enforcePtrGate}
-            onChange={(e) => setEnforcePtrGate(e.target.checked)}
-            className="w-4 h-4 accent-[#F28C00]"
-          />
-        </label>
-        <div className="pt-4 border-t border-[#E4E7EC] flex items-center gap-4">
-          <button
-            type="button"
-            onClick={() => notifySuccess('System preferences saved.')}
-            className="btn-primary"
-          >
-            Save Preferences
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Calendar, Link2, PenLine, Printer, RotateCcw, Save, Star } from 'lucide-react';
+import { Calendar, CheckCircle2, Clock, RotateCcw, Save, Star } from 'lucide-react';
 import type { Form4TimingPlan, UserAccount } from '../../types/pcms';
 import { createEmptyWeeks } from '../../utils/workflow';
 
@@ -7,8 +7,9 @@ interface TimingPlanProps {
   data: Form4TimingPlan;
   currentUser?: UserAccount;
   saving: boolean;
+  readOnly?: boolean;
   onSave: (updated: Form4TimingPlan) => Promise<void>;
-  onPrintOfficial: () => void;
+  onPrintOfficial?: () => void;
 }
 
 function buildWeeksArray(count: number): boolean[] {
@@ -18,18 +19,15 @@ function buildWeeksArray(count: number): boolean[] {
 
 export function TimingPlan({
   data,
-  currentUser,
   saving,
+  readOnly = false,
   onSave,
-  onPrintOfficial,
 }: TimingPlanProps) {
   const [form, setForm] = useState<Form4TimingPlan>(data);
 
   useEffect(() => {
     setForm(data);
   }, [data]);
-
-  const today = new Date().toISOString().slice(0, 10);
 
   function updateActivityWeekCount(
     actId: string,
@@ -85,38 +83,31 @@ export function TimingPlan({
 
   return (
     <div className="space-y-6">
-      <div className="surface-card p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[#5C6470]">
-            <span className="font-mono font-bold text-[#111318]">QF/07/MKT-08</span>
-            <span>·</span>
-            <span>Rev.No: 05 dt. 01.12.2024</span>
-            <span>·</span>
-            <span className="inline-flex items-center gap-1 text-[#D97700] font-semibold">
-              <Link2 className="w-3.5 h-3.5" /> Linked to {form.drawingPartNo}
-            </span>
-          </div>
-          <h3 className="text-base font-bold text-[#111318]">
-            Form 4 — Timing Plan (APQP Phase I Milestone Schedule)
+      <div className="surface-card px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-0.5">
+          <p className="text-[11px] font-mono font-semibold text-[#526075]">
+            QF/07/MKT-08 · {form.drawingPartNo}
+          </p>
+          <h3 className="text-base font-bold text-[#0F172A]">
+            Timing Plan (APQP Phase I)
           </h3>
         </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button type="button" onClick={onPrintOfficial} className="btn-secondary">
-            <Printer className="w-4 h-4" />
-            <span>Print Official Format</span>
-          </button>
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => onSave(form)}
-            className="btn-primary"
-          >
-            <Save className="w-4 h-4" />
-            <span>{saving ? 'Saving...' : 'Save Timing Plan'}</span>
-          </button>
-        </div>
+        {!readOnly && (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => onSave(form)}
+              className="btn-primary"
+            >
+              <Save className="w-4 h-4" />
+              <span>{saving ? 'Saving...' : 'Save Timing Plan'}</span>
+            </button>
+          </div>
+        )}
       </div>
 
+      <fieldset disabled={readOnly} className="space-y-6 min-w-0">
       {/* Header Metadata & AA/A/B/C Checkboxes */}
       <div className="surface-card p-6 space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -445,47 +436,42 @@ export function TimingPlan({
             />
           </div>
           <div>
-            <div className="flex items-center justify-between mb-2">
-              <label className="text-xs font-semibold text-[#5C6470]">CFT Leader Signature</label>
-              {currentUser && (
-                <button
-                  type="button"
-                  onClick={() => setForm({ ...form, cftLeaderSign: `${currentUser.name} (${today})` })}
-                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[#D97700] hover:underline cursor-pointer"
-                >
-                  <PenLine className="w-3 h-3" /> Sign as Me
-                </button>
+            <span className="field-label">CFT Leader Approval (Name &amp; Date)</span>
+            <div
+              className={`min-h-10 px-3 py-2 rounded-lg border text-xs flex items-center gap-2 ${
+                form.cftLeaderSign
+                  ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900 font-semibold'
+                  : 'bg-[#F8F9FB] border-[#E4E7EC] text-[#5C6470]'
+              }`}
+            >
+              {form.cftLeaderSign ? (
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              ) : (
+                <Clock className="w-3.5 h-3.5 text-[#8C95A4] shrink-0" />
               )}
+              <span className="truncate">{form.cftLeaderSign || 'Pending CFT Leader Approval'}</span>
             </div>
-            <input
-              type="text"
-              value={form.cftLeaderSign}
-              onChange={(e) => setForm({ ...form, cftLeaderSign: e.target.value })}
-              className="field-input"
-            />
           </div>
           <div>
-            <div className="flex items-center justify-between mb-2">
-              <label className="text-xs font-semibold text-[#5C6470]">Plant Head Signature</label>
-              {currentUser && (
-                <button
-                  type="button"
-                  onClick={() => setForm({ ...form, plantHeadSign: `${currentUser.name} (${today})` })}
-                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[#D97700] hover:underline cursor-pointer"
-                >
-                  <PenLine className="w-3 h-3" /> Sign as Me
-                </button>
+            <span className="field-label">Plant Head Approval (Name &amp; Date)</span>
+            <div
+              className={`min-h-10 px-3 py-2 rounded-lg border text-xs flex items-center gap-2 ${
+                form.plantHeadSign
+                  ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900 font-semibold'
+                  : 'bg-[#F8F9FB] border-[#E4E7EC] text-[#5C6470]'
+              }`}
+            >
+              {form.plantHeadSign ? (
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              ) : (
+                <Clock className="w-3.5 h-3.5 text-[#8C95A4] shrink-0" />
               )}
+              <span className="truncate">{form.plantHeadSign || 'Pending Plant Head Approval'}</span>
             </div>
-            <input
-              type="text"
-              value={form.plantHeadSign}
-              onChange={(e) => setForm({ ...form, plantHeadSign: e.target.value })}
-              className="field-input"
-            />
           </div>
         </div>
       </div>
+      </fieldset>
     </div>
   );
 }

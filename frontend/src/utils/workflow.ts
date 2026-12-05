@@ -1,10 +1,16 @@
 import type {
+  ChangeAccessPermission,
+  ChangeCategoryType,
   ChangeChecklistItem,
   ChangeRequestRecord,
   CFTMemberSignature,
+  FacilityScope,
   FeasibilityRequirementItem,
+  Form1PCRF,
   Form6PTR,
+  FormIdentifier,
   RiskPointRow,
+  StagePhase,
   TimingPlanActivityRow,
   UserRole,
   WorkflowStageKey,
@@ -13,6 +19,109 @@ import type {
 
 export function isCompanyRole(role?: string | null): boolean {
   return role === 'COMPANY' || role === 'COMPANY_USER';
+}
+
+export function normalizeChangeAccess(value?: string | null): ChangeAccessPermission {
+  if (value === 'Process' || value === 'Product' || value === 'Both') {
+    return value;
+  }
+  return 'Both';
+}
+
+export function getAllowedChangeTypes(
+  changeAccess?: ChangeAccessPermission | null,
+  role?: UserRole | null,
+): ChangeCategoryType[] {
+  if (role === 'ADMIN') {
+    return ['Process', 'Product', 'Process & Product'];
+  }
+  const access = normalizeChangeAccess(changeAccess);
+  if (access === 'Process') return ['Process'];
+  if (access === 'Product') return ['Product'];
+  return ['Process', 'Product', 'Process & Product'];
+}
+
+export function canUserRaiseChangeType(
+  user: { role?: UserRole | null; changeAccess?: ChangeAccessPermission | null } | null | undefined,
+  changeType: ChangeCategoryType,
+): boolean {
+  if (!user) return false;
+  return getAllowedChangeTypes(user.changeAccess, user.role).includes(changeType);
+}
+
+export function getChangeAccessLabel(access?: ChangeAccessPermission | null): string {
+  const normalized = normalizeChangeAccess(access);
+  if (normalized === 'Process') return 'Process Change Only';
+  if (normalized === 'Product') return 'Product Change Only';
+  return 'Process & Product Changes (Both)';
+}
+
+export function getRequiredFacilityTracks(
+  facilityScope?: FacilityScope | string | null,
+): Array<'Foundry' | 'Machine Shop'> {
+  if (facilityScope === 'Foundry') return ['Foundry'];
+  if (facilityScope === 'Machine Shop') return ['Machine Shop'];
+  return ['Foundry', 'Machine Shop'];
+}
+
+export function getFacilityApprovalStatus(
+  form1: Partial<Form1PCRF> | undefined,
+  track: 'Foundry' | 'Machine Shop',
+): 'Pending' | 'Approved' | 'Rejected' {
+  if (!form1) return 'Pending';
+  if (track === 'Foundry') {
+    if (form1.foundryApprovalStatus) return form1.foundryApprovalStatus;
+    if (form1.cftFoundryFeasibility === 'Feasible' && form1.cftLeaderFoundrySign) return 'Approved';
+    if (form1.cftFoundryFeasibility === 'Not Feasible') return 'Rejected';
+    return 'Pending';
+  }
+  if (form1.machineShopApprovalStatus) return form1.machineShopApprovalStatus;
+  if (form1.cftMachineShopFeasibility === 'Feasible' && form1.cftLeaderMachineShopSign) return 'Approved';
+  if (form1.cftMachineShopFeasibility === 'Not Feasible') return 'Rejected';
+  return 'Pending';
+}
+
+export function getPendingFacilityTracks(
+  form1: Partial<Form1PCRF> | undefined,
+): Array<'Foundry' | 'Machine Shop'> {
+  const required = getRequiredFacilityTracks(form1?.facilityScope);
+  return required.filter((track) => getFacilityApprovalStatus(form1, track) !== 'Approved');
+}
+
+export function canUserApproveFacilityTrack(
+  user: { role: UserRole; facility?: string | null },
+  track: 'Foundry' | 'Machine Shop',
+): boolean {
+  if (user.role === 'ADMIN' || user.role === 'CFT_LEADER' || user.role === 'COF') {
+    return true;
+  }
+  if (user.role === 'HOF') {
+    return track === 'Foundry' || user.facility === 'Foundry';
+  }
+  if (user.role === 'HOD' || user.role === 'CFT') {
+    if (user.facility === 'Foundry') return track === 'Foundry';
+    if (user.facility === 'Machine Shop') return track === 'Machine Shop';
+    return true;
+  }
+  return false;
+}
+
+export function resolveDefaultFacilityTrack(
+  user: { role: UserRole; facility?: string | null },
+  form1: Partial<Form1PCRF> | undefined,
+): 'Foundry' | 'Machine Shop' | null {
+  const pending = getPendingFacilityTracks(form1);
+  if (pending.length === 0) return null;
+  if (pending.length === 1) {
+    return canUserApproveFacilityTrack(user, pending[0]) ? pending[0] : null;
+  }
+  if (user.facility === 'Foundry' || user.role === 'HOF') {
+    return pending.includes('Foundry') ? 'Foundry' : null;
+  }
+  if (user.facility === 'Machine Shop') {
+    return pending.includes('Machine Shop') ? 'Machine Shop' : null;
+  }
+  return pending.find((track) => canUserApproveFacilityTrack(user, track)) || null;
 }
 
 export function getPartCompanyIds(part: {
@@ -45,6 +154,7 @@ export const WORKFLOW_STAGE_ORDER: Array<{
   key: WorkflowStageKey;
   stageNumber: string;
   label: string;
+  shortLabel: string;
   formCode?: string;
   gateQuestion?: string;
   gateNote?: string;
@@ -52,73 +162,83 @@ export const WORKFLOW_STAGE_ORDER: Array<{
   {
     key: 'PCRF',
     stageNumber: '01',
-    label: '01 Change Initiation',
+    label: 'Change Initiation',
+    shortLabel: 'Initiation',
     formCode: 'QF/07/MRO-15',
   },
   {
     key: 'CHANGE_CHECKLIST',
     stageNumber: '02',
-    label: '02 Change Tracking',
+    label: 'Change Tracking',
+    shortLabel: 'Tracking',
     formCode: 'QF/07/MRO-03',
   },
   {
     key: 'FEASIBILITY',
     stageNumber: '03',
-    label: '03 Feasibility Report',
+    label: 'Feasibility Report',
+    shortLabel: 'Feasibility',
     formCode: 'QF/07/MRO-02',
-    gateQuestion: 'CFT Gate 1 — Feasible?',
-    gateNote: 'Yes → advance to 04 Risk Analysis · No → close the request as Rejected with documented reasons.',
+    gateQuestion: 'Feasible?',
+    gateNote: 'Yes advances to Risk Analysis. No closes the request as Rejected with documented reasons.',
   },
   {
     key: 'RISK_ANALYSIS',
     stageNumber: '04',
-    label: '04 Risk Analysis',
+    label: 'Risk Analysis',
+    shortLabel: 'Risk Analysis',
     formCode: 'QF/07/MKT-14',
-    gateQuestion: 'Risk Assessment Ok?',
-    gateNote: 'Ok → routes to Internal approval from Unit head (Form 1 sign-off) before 05 Timing Plan.',
+    gateQuestion: 'Risk Assessment Acceptable?',
+    gateNote: 'Approval routes to Unit Head for internal authorization on Form 1.',
   },
   {
     key: 'INTERNAL_APPROVAL',
-    stageNumber: '04B',
-    label: 'Unit Head Internal Approval',
+    stageNumber: '05',
+    label: 'Unit Head Approval',
+    shortLabel: 'Unit Head',
     formCode: 'QF/07/MRO-15',
-    gateQuestion: 'Internal approval from Unit head',
-    gateNote: 'Records Unit Head internal approval on 01 Change Initiation (Form 1) and advances to 05 Timing Plan.',
+    gateQuestion: 'Internal Approval from Unit Head',
+    gateNote: 'Records Unit Head authorization on Form 1 and releases the request to Timing Plan.',
   },
   {
     key: 'TIMING_PLAN',
-    stageNumber: '05',
-    label: '05 Timing Plan',
+    stageNumber: '06',
+    label: 'Timing Plan',
+    shortLabel: 'Timing Plan',
     formCode: 'QF/07/MKT-08',
   },
   {
     key: 'PTR',
-    stageNumber: '06',
-    label: '06 PTR Initiation',
+    stageNumber: '07',
+    label: 'PTR Initiation',
+    shortLabel: 'PTR',
     formCode: 'QF/07/MRO-16',
-    gateQuestion: 'CFT Gate 2 — PTR OK?',
-    gateNote: 'Yes → advance to 07 PPAP Initiation · No: revise & re-trial → loops back to 05 Timing Plan.',
+    gateQuestion: 'PTR OK?',
+    gateNote: 'Yes advances to PPAP Initiation. No returns to Timing Plan for revision and re-trial.',
   },
   {
     key: 'PPAP',
-    stageNumber: '07',
-    label: '07 PPAP Initiation',
+    stageNumber: '08',
+    label: 'PPAP Initiation',
+    shortLabel: 'PPAP',
     formCode: 'QF/07/MRO-05',
-    gateQuestion: 'CFT Gate 3 — PPAP OK?',
-    gateNote: 'Yes → advance to Close-Out (Update SOPs & controls) · No → Revise and resubmit PPAP (loops back to 07 PPAP Initiation).',
+    gateQuestion: 'PPAP OK?',
+    gateNote: 'Yes advances to SOP & Control Update. No returns to PPAP Initiation for revision.',
   },
   {
     key: 'CLOSEOUT_SOPS',
-    stageNumber: 'CO-1',
-    label: 'Close-Out: Update SOPs & Controls',
+    stageNumber: '09',
+    label: 'SOP & Control Update',
+    shortLabel: 'SOP Update',
     formCode: 'QF/07/MRO-03',
-    gateQuestion: 'SOPs & Controls Updated in Change Tracking?',
-    gateNote: 'Document updates should be tracked through the Change Tracking sheet before final closure.',
+    gateQuestion: 'SOPs & Controls Updated?',
+    gateNote: 'Confirm all document, PFD, Control Plan, and SOP revisions in Change Tracking.',
   },
   {
     key: 'CLOSURE',
-    stageNumber: 'CO-2',
-    label: 'Close-Out: Close & Record Impact',
+    stageNumber: '10',
+    label: 'Final Closure',
+    shortLabel: 'Closure',
   },
 ];
 
@@ -136,93 +256,104 @@ export function getStageDecisionCopy(stageKey: WorkflowStageKey): StageDecisionC
   switch (stageKey) {
     case 'PCRF':
       return {
-        gateTitle: '01 Change Initiation — HOD / Unit Review',
-        gateDescription: 'Verify 4M change initiation details and forward to 02 Change Tracking.',
-        approveLabel: 'Approve & Move to 02 Change Tracking',
-        returnLabel: 'Return for Correction',
+        gateTitle: 'Change Initiation — Technical Review',
+        gateDescription:
+          'Review the requisition for the designated facility. Approval records your Name, Date, and comments on Form 1, then returns control to the initiator for Change Tracking.',
+        approveLabel: 'Approve Initiation',
+        returnLabel: 'Return for Revision',
+        rejectLabel: 'Reject (Not Feasible)',
         allowReturn: true,
-        allowReject: false,
+        allowReject: true,
       };
     case 'CHANGE_CHECKLIST':
       return {
-        gateTitle: '02 Change Tracking — Impact Tracking Sheet Verification',
-        gateDescription: 'Confirm initial 33-point Change Tracking impact sheet before 03 Feasibility Report.',
-        approveLabel: 'Approve & Move to 03 Feasibility Report',
-        returnLabel: 'Return to Revise Tracking Sheet',
+        gateTitle: 'Change Tracking — Verification',
+        gateDescription:
+          'Verify the affected impact items and responsibilities recorded in Change Tracking before releasing to Feasibility Report.',
+        approveLabel: 'Approve Change Tracking',
+        returnLabel: 'Return for Revision',
         allowReturn: true,
         allowReject: false,
       };
     case 'FEASIBILITY':
       return {
-        gateTitle: 'CFT Decision Gate 1 — Feasible?',
-        gateDescription: 'Solid path (Yes): advance to 04 Risk Analysis. Dashed "No": close the request with documented reasons.',
-        approveLabel: 'Feasible (Yes) → 04 Risk Analysis',
-        returnLabel: 'Return for Feasibility Rework',
-        rejectLabel: 'No — Reject & Close with Reasons',
+        gateTitle: 'Feasibility Gate — Feasible?',
+        gateDescription:
+          'Approving releases the request to the initiator for Risk Analysis. Rejecting closes the request with documented reasons.',
+        approveLabel: 'Approve — Feasible',
+        returnLabel: 'Return for Revision',
+        rejectLabel: 'Reject — Not Feasible',
         allowReturn: true,
         allowReject: true,
       };
     case 'RISK_ANALYSIS':
       return {
-        gateTitle: '04 Risk Analysis — CFT Evaluation (Ok → Unit Head Approval)',
-        gateDescription: 'When Risk Analysis is Ok, routes to Internal approval from Unit head on 01 Change Initiation.',
-        approveLabel: 'Risk Analysis Ok → Unit Head Internal Approval',
-        returnLabel: 'Return for Risk Mitigation',
+        gateTitle: 'Risk Analysis — Technical Review',
+        gateDescription:
+          'Confirm risk mitigation controls are satisfactory. Approval routes the request to the Unit Head for internal authorization.',
+        approveLabel: 'Approve Risk Analysis',
+        returnLabel: 'Return for Mitigation',
         allowReturn: true,
         allowReject: false,
       };
     case 'INTERNAL_APPROVAL':
       return {
-        gateTitle: 'Internal Approval from Unit Head (Form 1 Sign-off)',
-        gateDescription: 'Unit Head records internal approval on 01 Change Initiation and releases the request to 05 Timing Plan.',
-        approveLabel: 'Grant Unit Head Approval → 05 Timing Plan',
-        returnLabel: 'Return to 01 Change Initiation',
-        rejectLabel: 'Reject Change Request',
+        gateTitle: 'Internal Approval — Unit Head',
+        gateDescription:
+          'Unit Head authorization is stamped on Form 1 and returns control to the initiator to prepare the APQP Timing Plan.',
+        approveLabel: 'Grant Unit Head Approval',
+        returnLabel: 'Return to Initiation',
+        rejectLabel: 'Reject Request',
         allowReturn: true,
         allowReject: true,
       };
     case 'TIMING_PLAN':
       return {
-        gateTitle: '05 Timing Plan — APQP Schedule Sign-off',
-        gateDescription: 'Approve the APQP Timing Plan schedule to initiate 06 PTR Initiation.',
-        approveLabel: 'Approve Timing Plan → 06 PTR Initiation',
-        returnLabel: 'Return to Revise Timing Plan',
+        gateTitle: 'Timing Plan — Schedule Approval',
+        gateDescription:
+          'Approve the APQP milestone schedule and release control to the initiator for PTR Initiation.',
+        approveLabel: 'Approve Timing Plan',
+        returnLabel: 'Return for Revision',
         allowReturn: true,
         allowReject: false,
       };
     case 'PTR':
       return {
-        gateTitle: 'CFT Decision Gate 2 — PTR OK?',
-        gateDescription: 'Solid path (Yes): advance to 07 PPAP Initiation. Dashed "No: revise & re-trial": loops back to 05 Timing Plan.',
-        approveLabel: 'PTR OK (Yes) → 07 PPAP Initiation',
-        returnLabel: 'No: Revise & Re-Trial (Back to 05 Timing Plan)',
+        gateTitle: 'PTR Gate — PTR OK?',
+        gateDescription:
+          'Approving releases the request for PPAP Initiation. Returning sends it back to Timing Plan for revision and re-trial.',
+        approveLabel: 'Approve — PTR OK',
+        returnLabel: 'Revise & Re-Trial (Timing Plan)',
         allowReturn: true,
         allowReject: false,
       };
     case 'PPAP':
       return {
-        gateTitle: 'CFT Decision Gate 3 — PPAP OK?',
-        gateDescription: 'Solid path (Yes): advance to Close-Out (Update SOPs & controls). Dashed "No": Revise and resubmit PPAP (loops back to 07 PPAP Initiation).',
-        approveLabel: 'PPAP OK (Yes) → Close-Out: Update SOPs & Controls',
-        returnLabel: 'No: Revise and Resubmit PPAP',
+        gateTitle: 'PPAP Gate — PPAP OK?',
+        gateDescription:
+          'Approving releases the request for SOP & Control Update. Returning sends it back to revise and resubmit PPAP.',
+        approveLabel: 'Approve — PPAP OK',
+        returnLabel: 'Revise & Resubmit PPAP',
         allowReturn: true,
         allowReject: false,
       };
     case 'CLOSEOUT_SOPS':
       return {
-        gateTitle: 'CLOSE-OUT 1 — Update SOPs & Controls (Tracked in Change Tracking)',
-        gateDescription: 'Verify all document, SOP, PFD, and Control Plan updates are tracked in the Change Tracking sheet (QF/07/MRO-03).',
-        approveLabel: 'SOPs & Change Tracking Verified → Close & Record Impact',
-        returnLabel: 'Return to Update Change Tracking Sheet',
+        gateTitle: 'SOP & Control Update — Verification',
+        gateDescription:
+          'Confirm all SOP, PFD, Control Plan, and master list updates are recorded in Change Tracking before Final Closure.',
+        approveLabel: 'Verify SOP Updates',
+        returnLabel: 'Return for Update',
         allowReturn: true,
         allowReject: false,
       };
     case 'CLOSURE':
     default:
       return {
-        gateTitle: 'CLOSE-OUT 2 — Close & Record Impact',
-        gateDescription: 'Record final QCD impact and formally close the change request.',
-        approveLabel: 'Close & Record Impact (Final Closure)',
+        gateTitle: 'Final Closure — Impact Sign-Off',
+        gateDescription:
+          'Confirm all stages are complete and close the change request to generate the complete Change Process Report.',
+        approveLabel: 'Close Change Request',
         allowReturn: false,
         allowReject: false,
       };
@@ -493,7 +624,9 @@ export function syncInterconnectedFields(record: ChangeRequestRecord): ChangeReq
       changeCategoryType:
         f1.changeType === 'Product'
           ? 'Prod. Change'
-          : record.form5.changeCategoryType || 'Proc. Change',
+          : f1.changeType === 'Process & Product'
+            ? 'Proc. & Prod. Change'
+            : record.form5.changeCategoryType || 'Proc. Change',
     },
     form6: {
       ...record.form6,
@@ -568,6 +701,8 @@ export function computeChecklistProgress(items: ChangeChecklistItem[]): {
   affectedNo: number;
   pending: number;
   completedActions: number;
+  completedAffected: number;
+  affectedPercentComplete: number;
   percentComplete: number;
   shouldTerminateChecklist: boolean;
 } {
@@ -576,10 +711,15 @@ export function computeChecklistProgress(items: ChangeChecklistItem[]): {
   const affectedNo = items.filter((i) => i.isAffected === 'No').length;
   const pending = items.filter((i) => i.isAffected === 'Pending').length;
 
+  const completedAffected = items.filter(
+    (i) => i.isAffected === 'Yes' && i.actualDate.trim() !== '',
+  ).length;
   const completedActions = items.filter(
     (i) => i.isAffected === 'No' || (i.isAffected === 'Yes' && i.actualDate.trim() !== ''),
   ).length;
 
+  const affectedPercentComplete =
+    affectedYes === 0 ? 0 : Math.round((completedAffected / affectedYes) * 100);
   const percentComplete = total === 0 ? 0 : Math.round((completedActions / total) * 100);
   // Per handwritten pen note: Yes -> Next, No -> Terminate
   const shouldTerminateChecklist = total > 0 && pending === 0 && affectedYes === 0;
@@ -590,6 +730,8 @@ export function computeChecklistProgress(items: ChangeChecklistItem[]): {
     affectedNo,
     pending,
     completedActions,
+    completedAffected,
+    affectedPercentComplete,
     percentComplete,
     shouldTerminateChecklist,
   };
@@ -629,7 +771,7 @@ export function canUserApproveStage(role: UserRole, stageKey: WorkflowStageKey):
   if (role === 'ADMIN') return true;
   switch (stageKey) {
     case 'PCRF':
-      return role === 'HOD' || role === 'HOF' || role === 'COF';
+      return role === 'HOD' || role === 'HOF' || role === 'COF' || role === 'CFT' || role === 'CFT_LEADER';
     case 'CHANGE_CHECKLIST':
       return role === 'CFT' || role === 'CFT_LEADER' || role === 'HOD' || role === 'COF';
     case 'FEASIBILITY':
@@ -653,14 +795,244 @@ export function canUserApproveStage(role: UserRole, stageKey: WorkflowStageKey):
   }
 }
 
+/**
+ * Stages where control returns to the Initiator / Employee to complete and submit the stage form
+ * before the approving authority is prompted.
+ * Pure authorization gates (INTERNAL_APPROVAL, CLOSURE) and already-submitted PCRF go straight to approval.
+ */
+export function doesStageRequireInitiatorInput(stageKey: WorkflowStageKey): boolean {
+  switch (stageKey) {
+    case 'CHANGE_CHECKLIST':
+    case 'FEASIBILITY':
+    case 'RISK_ANALYSIS':
+    case 'TIMING_PLAN':
+    case 'PTR':
+    case 'PPAP':
+    case 'CLOSEOUT_SOPS':
+      return true;
+    case 'PCRF':
+    case 'INTERNAL_APPROVAL':
+    case 'CLOSURE':
+    default:
+      return false;
+  }
+}
+
+export function getEffectiveStagePhase(record: Pick<ChangeRequestRecord, 'stagePhase' | 'overallStatus'>): StagePhase {
+  if (record.stagePhase === 'FILLING' || record.stagePhase === 'AWAITING_APPROVAL') {
+    return record.stagePhase;
+  }
+  if (record.overallStatus === 'Returned' || record.overallStatus === 'Draft') {
+    return 'FILLING';
+  }
+  return 'AWAITING_APPROVAL';
+}
+
+export function getStageFormKey(stageKey: WorkflowStageKey): FormIdentifier | null {
+  switch (stageKey) {
+    case 'PCRF':
+    case 'INTERNAL_APPROVAL':
+      return 'form1';
+    case 'CHANGE_CHECKLIST':
+    case 'CLOSEOUT_SOPS':
+      return 'form5';
+    case 'FEASIBILITY':
+      return 'form2';
+    case 'RISK_ANALYSIS':
+      return 'form3';
+    case 'TIMING_PLAN':
+      return 'form4';
+    case 'PTR':
+      return 'form6';
+    case 'PPAP':
+      return 'form7';
+    case 'CLOSURE':
+    default:
+      return null;
+  }
+}
+
+export function getStageApproverLabel(
+  stageKey: WorkflowStageKey,
+  facilityScope?: FacilityScope | string | null,
+): string {
+  switch (stageKey) {
+    case 'PCRF':
+      if (facilityScope === 'Foundry') return 'Foundry CFT';
+      if (facilityScope === 'Machine Shop') return 'Machine Shop CFT';
+      return 'Foundry & Machine Shop CFT';
+    case 'CHANGE_CHECKLIST':
+      return 'CFT / HOD';
+    case 'FEASIBILITY':
+      return 'CFT Feasibility Gate';
+    case 'RISK_ANALYSIS':
+      return 'CFT Risk Review';
+    case 'INTERNAL_APPROVAL':
+      return 'Unit Head / Plant Head';
+    case 'TIMING_PLAN':
+      return 'CFT Leader / Plant Head';
+    case 'PTR':
+      return 'CFT PTR Gate';
+    case 'PPAP':
+      return 'CFT / Plant Head PPAP Gate';
+    case 'CLOSEOUT_SOPS':
+      return 'CFT / HOD Verification';
+    case 'CLOSURE':
+      return 'Plant Head / CFT Leader';
+    default:
+      return 'Approving Authority';
+  }
+}
+
+export function canUserSubmitStageForApproval(
+  user: { role: UserRole; employeeId?: string; companyId?: string | null },
+  record: ChangeRequestRecord,
+): boolean {
+  if (record.overallStatus === 'Closed' || record.overallStatus === 'Rejected') {
+    return false;
+  }
+  if (getEffectiveStagePhase(record) !== 'FILLING') {
+    return false;
+  }
+  if (user.role === 'ADMIN') return true;
+  if (user.role === 'COMPANY') {
+    return Boolean(user.companyId && record.companyId === user.companyId);
+  }
+  if (user.role === 'EMPLOYEE') {
+    return true;
+  }
+  // Engineering / CFT roles may also submit when collaborating on a stage form
+  return user.role === 'CFT' || user.role === 'CFT_LEADER' || user.role === 'HOD' || user.role === 'COF' || user.role === 'HOF';
+}
+
+export function canUserEditStageForm(
+  user: { role: UserRole; employeeId?: string; companyId?: string | null },
+  record: ChangeRequestRecord,
+  formKey: FormIdentifier,
+): boolean {
+  if (record.overallStatus === 'Closed' || record.overallStatus === 'Rejected') {
+    return user.role === 'ADMIN';
+  }
+  if (user.role === 'ADMIN') return true;
+  const phase = getEffectiveStagePhase(record);
+  const activeFormKey = getStageFormKey(record.currentStage);
+
+  if (user.role === 'EMPLOYEE') {
+    // Control returns to Employee when stagePhase === 'FILLING' for the active stage's form
+    return phase === 'FILLING' && activeFormKey === formKey;
+  }
+  if (user.role === 'COMPANY') {
+    if (!user.companyId || record.companyId !== user.companyId) return false;
+    return phase === 'FILLING' && activeFormKey === formKey;
+  }
+  // Technical reviewers/approvers (CFT, CFT_LEADER, HOD, HOF, COF, PLANT_HEAD)
+  return true;
+}
+
+export function isRecordPendingApprovalForUser(
+  user: { role: UserRole; facility?: string | null },
+  record: ChangeRequestRecord,
+): boolean {
+  if (record.overallStatus === 'Closed' || record.overallStatus === 'Rejected') {
+    return false;
+  }
+  // Do NOT prompt approvers while control is with the Employee / Initiator filling the form
+  if (getEffectiveStagePhase(record) !== 'AWAITING_APPROVAL') {
+    return false;
+  }
+  if (!canUserApproveStage(user.role, record.currentStage)) {
+    return false;
+  }
+  if (record.currentStage === 'PCRF') {
+    const pendingTracks = getPendingFacilityTracks(record.form1);
+    return pendingTracks.some((track) => canUserApproveFacilityTrack(user, track));
+  }
+  return true;
+}
+
+export function submitStageForApproval(
+  record: ChangeRequestRecord,
+  actorName: string,
+  actorRole: UserRole,
+  comments?: string,
+): ChangeRequestRecord {
+  const now = new Date().toISOString().slice(0, 10);
+  const stageMeta = WORKFLOW_STAGE_ORDER.find((s) => s.key === record.currentStage);
+  const stageLabel = stageMeta ? stageMeta.label : record.currentStage;
+  const approverLabel = getStageApproverLabel(record.currentStage, record.form1.facilityScope);
+  const trimmedComments = (comments || '').trim();
+
+  const updatedWorkflow = (record.workflow || createInitialWorkflow()).map((st) =>
+    st.key === record.currentStage
+      ? {
+          ...st,
+          status: 'IN_PROGRESS' as const,
+          updatedAt: now,
+          updatedBy: actorName,
+          comments: trimmedComments || `Submitted to ${approverLabel} for approval`,
+        }
+      : st,
+  );
+
+  const stageIdx = WORKFLOW_STAGE_ORDER.findIndex((s) => s.key === record.currentStage);
+  const nextOverallStatus =
+    record.overallStatus === 'Returned' || record.overallStatus === 'Draft'
+      ? stageIdx >= 5
+        ? 'In Implementation'
+        : 'In Review'
+      : record.overallStatus;
+
+  return {
+    ...record,
+    stagePhase: 'AWAITING_APPROVAL',
+    overallStatus: nextOverallStatus,
+    updatedAt: now,
+    workflow: updatedWorkflow,
+    activityHistory: [
+      {
+        id: `act-${Date.now()}`,
+        timestamp: new Date().toISOString(),
+        actorName,
+        actorRole,
+        action: `Submitted ${stageLabel} for ${approverLabel} approval`,
+        stage: stageLabel,
+        comments: trimmedComments || `${stageLabel} completed and submitted for review.`,
+      },
+      ...record.activityHistory,
+    ],
+  };
+}
+
+function stampCftSignatureSlot(
+  signatures: CFTMemberSignature[],
+  actorName: string,
+  date: string,
+): CFTMemberSignature[] {
+  const existingIdx = signatures.findIndex(
+    (sig) => sig.name.trim().toLowerCase() === actorName.trim().toLowerCase(),
+  );
+  if (existingIdx !== -1) {
+    return signatures.map((sig, idx) =>
+      idx === existingIdx ? { ...sig, name: actorName, signed: true, date } : sig,
+    );
+  }
+  const openIdx = signatures.findIndex((sig) => !sig.signed || !sig.name.trim());
+  if (openIdx === -1) return signatures;
+  return signatures.map((sig, idx) =>
+    idx === openIdx ? { ...sig, name: actorName, signed: true, date } : sig,
+  );
+}
+
 export function applyWorkflowDecision(
   record: ChangeRequestRecord,
   decision: 'APPROVE' | 'REJECT' | 'RETURN',
   actorName: string,
   actorRole: UserRole,
   comments: string,
+  facilityTrack?: 'Foundry' | 'Machine Shop',
 ): ChangeRequestRecord {
   const now = new Date().toISOString().slice(0, 10);
+  const trimmedComments = (comments || '').trim();
   const baseWorkflow =
     record.workflow && record.workflow.length === WORKFLOW_STAGE_ORDER.length
       ? record.workflow
@@ -678,6 +1050,131 @@ export function applyWorkflowDecision(
 
   const currentIdx = WORKFLOW_STAGE_ORDER.findIndex((s) => s.key === record.currentStage);
   if (currentIdx === -1) return record;
+
+  let updatedForm1 = { ...record.form1 };
+  let updatedForm2 = { ...record.form2 };
+  let updatedForm3 = { ...record.form3 };
+  let updatedForm4 = { ...record.form4 };
+  let updatedForm5 = { ...record.form5 };
+  let updatedForm6 = { ...record.form6 };
+  let updatedForm7 = { ...record.form7 };
+
+  // Special Facility-Based Routing & Mandatory Approval Gate at Stage 1 (PCRF)
+  if (record.currentStage === 'PCRF') {
+    const requiredTracks = getRequiredFacilityTracks(record.form1.facilityScope);
+    const pendingTracks = getPendingFacilityTracks(record.form1);
+    const targetTrack: 'Foundry' | 'Machine Shop' =
+      facilityTrack && requiredTracks.includes(facilityTrack)
+        ? facilityTrack
+        : pendingTracks[0] || requiredTracks[0];
+
+    if (decision === 'APPROVE') {
+      if (targetTrack === 'Foundry') {
+        updatedForm1 = {
+          ...updatedForm1,
+          cftCommentsFoundry:
+            trimmedComments || updatedForm1.cftCommentsFoundry || 'Approved by Foundry CFT.',
+          cftFoundryFeasibility: 'Feasible',
+          cftLeaderFoundrySign: actorName,
+          cftLeaderFoundryDate: now,
+          foundryApprovalStatus: 'Approved',
+          requisitionerHodSign: updatedForm1.requisitionerHodSign || `${actorName} (${now})`,
+        };
+      } else {
+        updatedForm1 = {
+          ...updatedForm1,
+          cftCommentsMachineShop:
+            trimmedComments || updatedForm1.cftCommentsMachineShop || 'Approved by Machine Shop CFT.',
+          cftMachineShopFeasibility: 'Feasible',
+          cftLeaderMachineShopSign: actorName,
+          cftLeaderMachineShopDate: now,
+          machineShopApprovalStatus: 'Approved',
+          requisitionerHodSign: updatedForm1.requisitionerHodSign || `${actorName} (${now})`,
+        };
+      }
+
+      const remainingTracks = getPendingFacilityTracks(updatedForm1);
+      if (remainingTracks.length > 0) {
+        // Dual-facility gate: stay on PCRF until BOTH Foundry and Machine Shop approve
+        const waitingLabel = remainingTracks.join(' & ');
+        const partialWorkflow = baseWorkflow.map((st, idx) => {
+          const canonicalMeta = WORKFLOW_STAGE_ORDER[idx];
+          const syncedSt = { ...st, label: canonicalMeta.label, formCode: canonicalMeta.formCode };
+          if (idx !== currentIdx) return syncedSt;
+          return {
+            ...syncedSt,
+            status: 'IN_PROGRESS' as const,
+            updatedAt: now,
+            updatedBy: actorName,
+            comments: `${targetTrack} CFT Approved (${actorName}, ${now}). Awaiting ${waitingLabel} CFT approval.`,
+          };
+        });
+
+        return {
+          ...record,
+          form1: updatedForm1,
+          currentStage: 'PCRF',
+          stagePhase: 'AWAITING_APPROVAL',
+          overallStatus: 'In Review',
+          updatedAt: now,
+          workflow: partialWorkflow,
+          activityHistory: [
+            {
+              id: `act-${Date.now()}`,
+              timestamp: new Date().toISOString(),
+              actorName,
+              actorRole,
+              action: `${targetTrack} CFT Approved Form 1 — Awaiting ${waitingLabel} CFT approval before advancing`,
+              stage: WORKFLOW_STAGE_ORDER[currentIdx].label,
+              comments: trimmedComments || `${targetTrack} CFT feasibility confirmed.`,
+            },
+            ...record.activityHistory,
+          ],
+        };
+      }
+    } else if (decision === 'REJECT') {
+      if (targetTrack === 'Foundry') {
+        updatedForm1 = {
+          ...updatedForm1,
+          cftCommentsFoundry:
+            trimmedComments || updatedForm1.cftCommentsFoundry || 'Marked Not Feasible by Foundry CFT.',
+          cftFoundryFeasibility: 'Not Feasible',
+          cftLeaderFoundrySign: actorName,
+          cftLeaderFoundryDate: now,
+          foundryApprovalStatus: 'Rejected',
+        };
+      } else {
+        updatedForm1 = {
+          ...updatedForm1,
+          cftCommentsMachineShop:
+            trimmedComments || updatedForm1.cftCommentsMachineShop || 'Marked Not Feasible by Machine Shop CFT.',
+          cftMachineShopFeasibility: 'Not Feasible',
+          cftLeaderMachineShopSign: actorName,
+          cftLeaderMachineShopDate: now,
+          machineShopApprovalStatus: 'Rejected',
+        };
+      }
+    } else {
+      // RETURN
+      if (targetTrack === 'Foundry') {
+        updatedForm1 = {
+          ...updatedForm1,
+          cftCommentsFoundry:
+            trimmedComments || updatedForm1.cftCommentsFoundry || 'Returned by Foundry CFT for correction.',
+          cftFoundryFeasibility: 'Pending',
+          foundryApprovalStatus: 'Pending',
+        };
+      } else {
+        updatedForm1 = {
+          ...updatedForm1,
+          cftCommentsMachineShop:
+            trimmedComments || updatedForm1.cftCommentsMachineShop || 'Returned by Machine Shop CFT for correction.',
+          cftMachineShopFeasibility: 'Pending',
+          machineShopApprovalStatus: 'Pending',
+        };
+      }
+    }
+  }
 
   const updatedWorkflow = baseWorkflow.map((st, idx) => {
     const canonicalMeta = WORKFLOW_STAGE_ORDER[idx];
@@ -708,7 +1205,13 @@ export function applyWorkflowDecision(
       nextOverallStatus = 'Closed';
     }
 
-    if (record.currentStage === 'FEASIBILITY') {
+    if (record.currentStage === 'PCRF') {
+      const requiredLabel =
+        record.form1.facilityScope === 'Foundry & Machine Shop'
+          ? 'Foundry & Machine Shop CFT'
+          : `${record.form1.facilityScope} CFT`;
+      actionLabel = `${requiredLabel} Approved 01 Change Initiation — Advanced to 02 Change Tracking`;
+    } else if (record.currentStage === 'FEASIBILITY') {
       actionLabel = 'CFT Gate 1 (Feasible? = Yes) — Approved 03 Feasibility Report';
     } else if (record.currentStage === 'RISK_ANALYSIS') {
       actionLabel = '04 Risk Analysis Ok — Routed for Internal Approval from Unit Head';
@@ -732,10 +1235,6 @@ export function applyWorkflowDecision(
         ? 'CFT Gate 1 (Feasible? = No) — Rejected & closed request with documented reasons'
         : `Rejected ${WORKFLOW_STAGE_ORDER[currentIdx].label}`;
   } else {
-    // Conditional CFT Gate loopbacks matching the MCMS workflow diagram:
-    // - PTR OK? = No ("No: revise & re-trial") -> loops back to 05 TIMING_PLAN
-    // - PPAP OK? = No ("Revise and resubmit PPAP") -> loops back to 07 PPAP
-    // - INTERNAL_APPROVAL Return -> loops back to 01 PCRF (Change Initiation)
     nextOverallStatus = 'Returned';
     if (record.currentStage === 'PTR') {
       nextStage = 'TIMING_PLAN';
@@ -778,22 +1277,148 @@ export function applyWorkflowDecision(
     }
   }
 
-  let updatedForm1 = record.form1;
-  if (record.currentStage === 'INTERNAL_APPROVAL') {
+  // Automatic Approver Name & Date Stamping on Official Forms (replaces manual "Sign as Me")
+  if (record.currentStage === 'CHANGE_CHECKLIST' && decision === 'APPROVE') {
+    const signOffs = Array.isArray(updatedForm5.signOffs) ? [...updatedForm5.signOffs] : [];
+    const slotIdx = signOffs.findIndex((s) => !s.name?.trim());
+    if (slotIdx !== -1) {
+      signOffs[slotIdx] = {
+        name: actorName,
+        title: actorRole,
+        sign: now,
+      };
+    }
+    updatedForm5 = {
+      ...updatedForm5,
+      preparedOnDate: updatedForm5.preparedOnDate || now,
+      signOffs,
+    };
+  } else if (record.currentStage === 'FEASIBILITY') {
+    if (decision === 'APPROVE') {
+      updatedForm2 = {
+        ...updatedForm2,
+        conclusion: 'FEASIBLE',
+        acknowledgementStatus: 'Acknowledged',
+        acknowledgementDate: now,
+        comments: trimmedComments || updatedForm2.comments,
+        cftSignatures: stampCftSignatureSlot(updatedForm2.cftSignatures || [], actorName, now),
+      };
+    } else if (decision === 'REJECT') {
+      updatedForm2 = {
+        ...updatedForm2,
+        conclusion: 'NOT FEASIBLE',
+        comments: trimmedComments || updatedForm2.comments,
+        cftSignatures: stampCftSignatureSlot(updatedForm2.cftSignatures || [], actorName, now),
+      };
+    }
+  } else if (record.currentStage === 'RISK_ANALYSIS' && decision === 'APPROVE') {
+    updatedForm3 = {
+      ...updatedForm3,
+      conclusion: updatedForm3.conclusion === 'Pending' ? 'Acceptable' : updatedForm3.conclusion,
+      cftSignatures: stampCftSignatureSlot(updatedForm3.cftSignatures || [], actorName, now),
+    };
+  } else if (record.currentStage === 'INTERNAL_APPROVAL') {
+    const stamp = `${actorName} (${now})`;
     updatedForm1 = {
-      ...record.form1,
+      ...updatedForm1,
       internalApprovalStatus:
         decision === 'APPROVE' ? 'Approved' : decision === 'REJECT' ? 'Rejected' : 'Pending',
+      approvingAuthority: actorRole,
+      approvingAuthoritySign: decision === 'APPROVE' ? stamp : updatedForm1.approvingAuthoritySign,
       plantHeadApproval:
         decision === 'APPROVE' ? 'Approved' : decision === 'REJECT' ? 'Rejected' : 'Pending',
-      plantHeadSign: `${actorName} (${now})`,
+      plantHeadSign: decision === 'APPROVE' ? stamp : updatedForm1.plantHeadSign,
+    };
+    if (decision === 'APPROVE') {
+      updatedForm4 = {
+        ...updatedForm4,
+        plantHeadSign: stamp,
+      };
+    }
+  } else if (record.currentStage === 'TIMING_PLAN' && decision === 'APPROVE') {
+    const stamp = `${actorName} (${now})`;
+    updatedForm4 = {
+      ...updatedForm4,
+      goForNextPhase: 'Yes',
+      cftLeaderSign: actorRole === 'PLANT_HEAD' ? updatedForm4.cftLeaderSign || stamp : stamp,
+      plantHeadSign: actorRole === 'PLANT_HEAD' ? stamp : updatedForm4.plantHeadSign,
+    };
+  } else if (record.currentStage === 'PTR' && decision === 'APPROVE') {
+    const stamp = `${actorName} (${now})`;
+    updatedForm6 = {
+      ...updatedForm6,
+      cftComments: trimmedComments || updatedForm6.cftComments,
+      coreTeamApprovals: (updatedForm6.coreTeamApprovals || []).map((row) => ({
+        ...row,
+        ptr1Status: row.ptr1Status === 'Pending' ? 'OK' : row.ptr1Status,
+        ptr1Sign: row.ptr1Sign || stamp,
+        ptr2Sign:
+          updatedForm6.ptr2?.required === 'Yes' && row.ptr2Status === 'OK'
+            ? row.ptr2Sign || stamp
+            : row.ptr2Sign,
+        ptr3Sign:
+          updatedForm6.ptr3?.required === 'Yes' && row.ptr3Status === 'OK'
+            ? row.ptr3Sign || stamp
+            : row.ptr3Sign,
+      })),
+    };
+  } else if (record.currentStage === 'PPAP' && decision === 'APPROVE') {
+    const signOffs = Array.isArray(updatedForm7.coreTeamSignOffs) ? [...updatedForm7.coreTeamSignOffs] : [];
+    const slotIdx = signOffs.findIndex((s) => !s.name?.trim());
+    if (slotIdx !== -1) {
+      signOffs[slotIdx] = {
+        name: actorName,
+        sign: actorName,
+        date: now,
+      };
+    }
+    updatedForm7 = {
+      ...updatedForm7,
+      pswInternalApprovalDate: updatedForm7.pswInternalApprovalDate || now,
+      submissionStatus: 'Yes',
+      productDispatchAuthBy: updatedForm7.productDispatchAuthBy || `${actorName} (${now})`,
+      coreTeamSignOffs: signOffs,
+    };
+  } else if (record.currentStage === 'CLOSEOUT_SOPS' && decision === 'APPROVE') {
+    const signOffs = Array.isArray(updatedForm5.signOffs) ? [...updatedForm5.signOffs] : [];
+    const slotIdx = signOffs.findIndex((s) => !s.name?.trim());
+    if (slotIdx !== -1) {
+      signOffs[slotIdx] = {
+        name: actorName,
+        title: actorRole,
+        sign: now,
+      };
+    }
+    updatedForm5 = {
+      ...updatedForm5,
+      signOffs,
+    };
+    updatedForm1 = {
+      ...updatedForm1,
+      changeReflectionInSOP: true,
     };
   }
+
+  const nextStagePhase: StagePhase =
+    decision === 'RETURN'
+      ? 'FILLING'
+      : decision === 'APPROVE' && nextOverallStatus !== 'Closed'
+        ? doesStageRequireInitiatorInput(nextStage)
+          ? 'FILLING'
+          : 'AWAITING_APPROVAL'
+        : 'AWAITING_APPROVAL';
 
   return {
     ...record,
     form1: updatedForm1,
+    form2: updatedForm2,
+    form3: updatedForm3,
+    form4: updatedForm4,
+    form5: updatedForm5,
+    form6: updatedForm6,
+    form7: updatedForm7,
     currentStage: nextStage,
+    stagePhase: nextStagePhase,
     overallStatus: nextOverallStatus,
     updatedAt: now,
     workflow: updatedWorkflow,
@@ -811,3 +1436,273 @@ export function applyWorkflowDecision(
     ],
   };
 }
+
+/**
+ * Generates a change initiation number using the format:
+ *   PRODUCT_CODE/SEQUENCE_NUMBER/ITERATION
+ * Example: SA-SK-4410/001/01, SA-SK-4410/002/01
+ */
+export function generateChangeRequestNumber(
+  productCode: string,
+  existingPcrfNos: string[],
+  iteration = 1,
+): string {
+  const sanitizedCode =
+    productCode
+      .trim()
+      .toUpperCase()
+      .replace(/\s+/g, '-')
+      .replace(/[^A-Z0-9._-]/g, '') || 'SACL';
+
+  const prefix = `${sanitizedCode}/`;
+  let maxSeq = 0;
+
+  for (const existing of existingPcrfNos) {
+    if (!existing) continue;
+    const upper = existing.trim().toUpperCase();
+    if (!upper.startsWith(prefix)) continue;
+    const rest = upper.slice(prefix.length);
+    const seqSegment = rest.split('/')[0];
+    const parsed = Number.parseInt(seqSegment, 10);
+    if (!Number.isNaN(parsed) && parsed > maxSeq) {
+      maxSeq = parsed;
+    }
+  }
+
+  const nextSeq = String(maxSeq + 1).padStart(3, '0');
+  const iterStr = String(Math.max(1, Math.floor(iteration))).padStart(2, '0');
+  return `${sanitizedCode}/${nextSeq}/${iterStr}`;
+}
+
+/**
+ * Builds a completely empty ChangeRequestRecord used exclusively to render
+ * blank official Sakthi Auto forms in preview format for Administrators.
+ */
+export function createEmptyOfficialFormTemplate(): ChangeRequestRecord {
+  return {
+    id: 'blank-official-template',
+    pcrfNo: '',
+    title: 'Blank Official Form Template',
+    priority: 'Normal',
+    createdBy: '',
+    createdByEmployeeId: '',
+    createdAt: '',
+    updatedAt: '',
+    dueDate: '',
+    currentStage: 'PCRF',
+    stagePhase: 'FILLING',
+    overallStatus: 'Draft',
+    workflow: createInitialWorkflow(),
+    form1: {
+      pcrfNo: '',
+      requisitionBy: '',
+      requisitionerSign: '',
+      department: '',
+      requisitionerHodSign: '',
+      date: '',
+      customer: '',
+      partName: '',
+      partNo: '',
+      classifications: [],
+      changeType: '' as ChangeRequestRecord['form1']['changeType'],
+      facilityScope: '' as ChangeRequestRecord['form1']['facilityScope'],
+      particularsRows: [
+        {
+          id: 'blank-part-1',
+          particulars: '',
+          currentStatus: '',
+          changeRequired: '',
+          targetFacility: '' as ChangeRequestRecord['form1']['particularsRows'][number]['targetFacility'],
+        },
+      ],
+      reasonForChange: '',
+      reasonFacilityApplicable: '' as ChangeRequestRecord['form1']['reasonFacilityApplicable'],
+      cftCommentsFoundry: '',
+      cftFoundryFeasibility: '' as ChangeRequestRecord['form1']['cftFoundryFeasibility'],
+      cftLeaderFoundrySign: '',
+      cftLeaderFoundryDate: '',
+      cftCommentsMachineShop: '',
+      cftMachineShopFeasibility: '' as ChangeRequestRecord['form1']['cftMachineShopFeasibility'],
+      cftLeaderMachineShopSign: '',
+      cftLeaderMachineShopDate: '',
+      internalApprovalStatus: '' as ChangeRequestRecord['form1']['internalApprovalStatus'],
+      internalApprovalOtherText: '',
+      approvingAuthority: '',
+      approvingAuthoritySign: '',
+      plantHeadApproval: '' as ChangeRequestRecord['form1']['plantHeadApproval'],
+      plantHeadSign: '',
+      customerCommunicationDetail: '',
+      changeReflectionInSOP: false,
+      sopDocumentRef: '',
+      forwardedTo: '',
+    },
+    form2: {
+      slNo: '',
+      date: '',
+      from: '',
+      to: '',
+      partName: '',
+      partNo: '',
+      customer: '',
+      categoryOfChange: '',
+      requirements: createDefaultFeasibilityRequirements().map((r) => ({
+        ...r,
+        category: '',
+        description: '',
+        responsibility: '',
+        targetDate: '',
+      })),
+      additionalResourceRequirement: '',
+      conclusion: 'PENDING',
+      cftSignatures: [],
+      comments: '',
+      forwardedTo: '',
+      acknowledgementStatus: 'Pending',
+      acknowledgementDate: '',
+    },
+    form3: {
+      partName: '',
+      partNo: '',
+      customer: '',
+      date: '',
+      riskRows: createDefaultRiskPoints(),
+      conclusion: 'Pending',
+      overallRiskLevel: '' as ChangeRequestRecord['form3']['overallRiskLevel'],
+      cftSignatures: [],
+    },
+    form4: {
+      projectName: '',
+      drawingPartNo: '',
+      productName: '',
+      customer: '',
+      preparedDate: '',
+      lastRevDate: '',
+      revision: '',
+      productTypeFlags: [],
+      monthLabels: ['', '', '', '', '', ''],
+      customerTimelineWeeks: createEmptyWeeks(),
+      customerTimelineRemarks: '',
+      internalTimelineWeeks: createEmptyWeeks(),
+      internalTimelineRemarks: '',
+      tier2TimelineWeeks: createEmptyWeeks(),
+      tier2TimelineRemarks: '',
+      activities: createDefaultTimingActivities().map((a) => ({
+        ...a,
+        responsibility: '',
+      })),
+      reviewMode: [],
+      cftMembers: ['', '', '', '', '', ''],
+      remarks: '',
+      goForNextPhase: 'Pending',
+      cftLeaderSign: '',
+      plantHeadSign: '',
+    },
+    form5: {
+      productCode: '',
+      productDescription: '',
+      customerName: '',
+      customerPartNo: '',
+      changeCategoryType: '' as ChangeRequestRecord['form5']['changeCategoryType'],
+      items: createDefaultChecklistItems(),
+      actualImplementationDate: '',
+      actionsOnStockProduced: '',
+      actionsOnToolings: '',
+      otherRemarks: '',
+      informedTo: {
+        customer: false,
+        marketing: false,
+        planning: false,
+        production: false,
+        qa: false,
+        qc: false,
+      },
+      cftCoreTeamNote: '',
+      preparedOnDate: '',
+      signOffs: [
+        { sign: '', name: '', title: '' },
+        { sign: '', name: '', title: '' },
+        { sign: '', name: '', title: '' },
+      ],
+    },
+    form6: {
+      date: '',
+      from: '',
+      department: '',
+      to: '',
+      customer: '',
+      partNameNumber: '',
+      revNumber: '',
+      reason: '',
+      requestDate: '',
+      requestSignature: '',
+      ptr1: {
+        required: '' as ChangeRequestRecord['form6']['ptr1']['required'],
+        productionRunDate: '',
+        quantityProduced: '',
+        meetsDrawingReq: 'Pending',
+        sampleSubmissionReq: '' as ChangeRequestRecord['form6']['ptr1']['sampleSubmissionReq'],
+        sampleSubmittedDate: '',
+        sampleStatus: 'Pending',
+        actionPlanComments: '',
+      },
+      ptr2: {
+        required: '' as ChangeRequestRecord['form6']['ptr2']['required'],
+        productionRunDate: '',
+        quantityProduced: '',
+        meetsDrawingReq: 'Pending',
+        sampleSubmissionReq: '' as ChangeRequestRecord['form6']['ptr2']['sampleSubmissionReq'],
+        sampleSubmittedDate: '',
+        sampleStatus: 'Pending',
+        actionPlanComments: '',
+      },
+      ptr3: {
+        required: '' as ChangeRequestRecord['form6']['ptr3']['required'],
+        productionRunDate: '',
+        quantityProduced: '',
+        meetsDrawingReq: 'Pending',
+        sampleSubmissionReq: '' as ChangeRequestRecord['form6']['ptr3']['sampleSubmissionReq'],
+        sampleSubmittedDate: '',
+        sampleStatus: 'Pending',
+        actionPlanComments: '',
+      },
+      coreTeamApprovals: [],
+      cftComments: '',
+      breakPointDate: '',
+      invoiceDetails: '',
+      identificationOnPartBoxTrolley: '',
+    },
+    form7: {
+      date: '',
+      from: '',
+      department: '',
+      to: '',
+      customer: '',
+      partNameNumber: '',
+      revNumber: '',
+      reason: '',
+      requestDate: '',
+      requestSignature: '',
+      firstProductionRunDate: '',
+      quantityProduced: '',
+      cycleTimeProductionRate: '',
+      pfdNumber: '',
+      pfdRevNo: '',
+      pfdDate: '',
+      controlPlanNumber: '',
+      controlPlanRevNo: '',
+      controlPlanDate: '',
+      deviationsToProcessFlow: '' as ChangeRequestRecord['form7']['deviationsToProcessFlow'],
+      processFlowDeviationNature: '',
+      deviationsToControlPlan: '' as ChangeRequestRecord['form7']['deviationsToControlPlan'],
+      controlPlanDeviationNature: '',
+      pswInternalApprovalDate: '',
+      submissionRequired: '' as ChangeRequestRecord['form7']['submissionRequired'],
+      submissionStatus: 'Pending',
+      productDispatchAuthBy: '',
+      coreTeamSignOffs: [],
+    },
+    documents: [],
+    activityHistory: [],
+  };
+}
+

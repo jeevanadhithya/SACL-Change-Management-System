@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -10,10 +10,15 @@ import {
   Layers,
   Plus,
 } from 'lucide-react';
-import type { ChangeRequestRecord, CompanyRecord, UserAccount, UserRole } from '../types/pcms';
+import type { ChangeRequestRecord, CompanyRecord, UserAccount } from '../types/pcms';
 import type { CreateCompanyPayload } from '../api/client';
-import { canUserApproveStage, WORKFLOW_STAGE_ORDER } from '../utils/workflow';
-import { notifyError, notifySuccess } from '../utils/notify';
+import {
+  canUserSubmitStageForApproval,
+  getChangeAccessLabel,
+  getEffectiveStagePhase,
+  isRecordPendingApprovalForUser,
+  WORKFLOW_STAGE_ORDER,
+} from '../utils/workflow';
 import { RoleDisplayLabel, StatusText } from './ui/StatusBadge';
 import type { NavSectionKey } from './AppShell';
 
@@ -34,46 +39,41 @@ export function RoleDashboard({
   pcrfs,
   companies = [],
   canCreatePCRF = true,
-  onCreateCompany,
   onViewCompany,
   onOpenPCRF,
   onCreateNew,
   onNavigate,
 }: RoleDashboardProps) {
-  const [showAddCompany, setShowAddCompany] = useState(false);
-  const [code, setCode] = useState('');
-  const [name, setName] = useState('');
-  const [unitName, setUnitName] = useState('');
-  const [facilityType, setFacilityType] = useState<CompanyRecord['facilityType']>('Machine Shop');
-  const [location, setLocation] = useState('');
-  const [gstOrRegNo, setGstOrRegNo] = useState('');
-  const [contactEmail, setContactEmail] = useState('');
-  const [createInitialAccount, setCreateInitialAccount] = useState(true);
-  const [accUsername, setAccUsername] = useState('');
-  const [accFullName, setAccFullName] = useState('');
-  const [accPassword, setAccPassword] = useState('');
-  const [accRole] = useState<UserRole>('COMPANY');
-  const [companySubmitting, setCompanySubmitting] = useState(false);
-
   const total = pcrfs.length;
-  const openCount = pcrfs.filter((p) => p.overallStatus !== 'Closed' && p.overallStatus !== 'Rejected').length;
-  const pendingApproval = pcrfs.filter((p) => canUserApproveStage(user.role, p.currentStage) && p.overallStatus !== 'Closed').length;
+  const openCount = pcrfs.filter(
+    (p) => p.overallStatus !== 'Closed' && p.overallStatus !== 'Rejected',
+  ).length;
+  const pendingApproval = pcrfs.filter((p) => isRecordPendingApprovalForUser(user, p)).length;
   const closedCount = pcrfs.filter((p) => p.overallStatus === 'Closed').length;
-  const criticalCount = pcrfs.filter((p) => p.priority === 'Critical' && p.overallStatus !== 'Closed').length;
+  const criticalCount = pcrfs.filter(
+    (p) => p.priority === 'Critical' && p.overallStatus !== 'Closed',
+  ).length;
   const processCount = pcrfs.filter((p) => p.form1.changeType === 'Process').length;
   const productCount = pcrfs.filter((p) => p.form1.changeType === 'Product').length;
+  const bothCount = pcrfs.filter((p) => p.form1.changeType === 'Process & Product').length;
 
   const myRequests = pcrfs.filter(
     (p) => p.createdByEmployeeId === user.employeeId || p.createdBy === user.name,
   );
-  const actionQueue = pcrfs.filter(
+  const myPendingForms = myRequests.filter(
     (p) =>
       p.overallStatus !== 'Closed' &&
       p.overallStatus !== 'Rejected' &&
-      (canUserApproveStage(user.role, p.currentStage) || user.role === 'ADMIN'),
+      getEffectiveStagePhase(p) === 'FILLING' &&
+      canUserSubmitStageForApproval(user, p),
   );
+  const actionQueue = pcrfs.filter((p) => {
+    if (p.overallStatus === 'Closed' || p.overallStatus === 'Rejected') return false;
+    if (user.role === 'ADMIN') return true;
+    return isRecordPendingApprovalForUser(user, p);
+  });
 
-  // Department breakdown from real PCRFs
+  // Department breakdown from live PCRFs
   const deptCounts: Record<string, number> = {};
   for (const p of pcrfs) {
     const d = p.form1.department || 'Other';
@@ -95,71 +95,14 @@ export function RoleDashboard({
     EMPLOYEE: 'My Change Requests',
     COMPANY: user.companyName ? `${user.companyName} — Portal` : 'Customer Company Portal',
     CFT: 'CFT Engineering Workspace',
-    CFT_LEADER: 'CFT Leader — APQP & Change Control',
+    CFT_LEADER: 'CFT Leader — Change Control',
     PLANT_HEAD: 'Plant Head Executive Dashboard',
   };
 
   const isRequisitionerOnly = user.role === 'EMPLOYEE' || user.role === 'COMPANY';
   const headTitle = roleHeadline[user.role] || roleHeadline.EMPLOYEE;
-
-  async function handleAdminAddCompany(e: React.FormEvent) {
-    e.preventDefault();
-    if (!onCreateCompany) return;
-    if (!code.trim() || !name.trim() || !location.trim()) {
-      notifyError('Company Code, Company Name, and Plant Location are required.');
-      return;
-    }
-    if (createInitialAccount) {
-      if (!accUsername.trim() || !accFullName.trim() || accPassword.trim().length < 4) {
-        notifyError(
-          'Individual company account requires Username, Full Name, and Password (min 4 characters).',
-        );
-        return;
-      }
-    }
-    setCompanySubmitting(true);
-    try {
-      await onCreateCompany({
-        code,
-        name,
-        unitName: unitName || 'Machine Shop Unit',
-        facilityType,
-        location,
-        gstOrRegNo,
-        contactEmail,
-        ...(createInitialAccount
-          ? {
-              initialAccount: {
-                username: accUsername.trim(),
-                name: accFullName.trim(),
-                password: accPassword,
-                role: accRole,
-                email: contactEmail.trim() || undefined,
-              },
-            }
-          : {}),
-      });
-      notifySuccess(
-        createInitialAccount
-          ? `Added ${name.trim()} (${code.trim().toUpperCase()}) with login account "${accUsername.trim()}" (${accRole})`
-          : `Added ${name.trim()} (${code.trim().toUpperCase()})`,
-      );
-      setCode('');
-      setName('');
-      setUnitName('');
-      setLocation('');
-      setGstOrRegNo('');
-      setContactEmail('');
-      setAccUsername('');
-      setAccFullName('');
-      setAccPassword('');
-      setShowAddCompany(false);
-    } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Unable to add company');
-    } finally {
-      setCompanySubmitting(false);
-    }
-  }
+  const tableRows =
+    user.role === 'COMPANY' ? pcrfs : user.role === 'EMPLOYEE' ? myRequests : actionQueue;
 
   return (
     <div className="space-y-8">
@@ -168,13 +111,14 @@ export function RoleDashboard({
         <div className="space-y-1">
           <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#D97700]">
             {RoleDisplayLabel(user.role)} · {user.department}
+            {user.role === 'EMPLOYEE' ? ` · Access: ${getChangeAccessLabel(user.changeAccess)}` : ''}
           </p>
-          <h2 className="text-2xl leading-8 font-extrabold text-[#111318] tracking-tight">
+          <h2 className="text-2xl leading-8 font-bold text-[#111318] tracking-tight">
             {headTitle}
           </h2>
         </div>
 
-        <div className="flex flex-wrap items-center gap-4 shrink-0">
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
           {!isRequisitionerOnly && (
             <button
               type="button"
@@ -191,26 +135,26 @@ export function RoleDashboard({
               className="btn-primary"
             >
               <Plus className="w-4 h-4" />
-              <span>Create New Change Request</span>
+              <span>Initiate Process Change Requisition</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* Role-Tailored KPI Strip (8pt Grid: gap-4, p-6 cards) */}
+      {/* Role-Tailored KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="surface-card p-6">
-          <div className="flex items-center justify-between text-xs font-medium text-[#5C6470]">
+          <div className="flex items-center justify-between text-xs font-medium text-[#526075]">
             <span>
               {user.role === 'COMPANY'
                 ? 'Company Requests'
                 : user.role === 'EMPLOYEE'
-                ? 'My Total Requests'
-                : 'Total Change Requests'}
+                  ? 'My Total Requests'
+                  : 'Total Change Requests'}
             </span>
             <FileText className="w-4 h-4 text-[#111318] shrink-0" />
           </div>
-          <p className="text-[32px] leading-10 font-extrabold text-[#111318] mt-4 tabular-nums tracking-tight">
+          <p className="text-[32px] leading-10 font-bold text-[#111318] mt-4 tabular-nums tracking-tight">
             {user.role === 'EMPLOYEE' ? myRequests.length : total}
           </p>
           <p className="text-xs text-[#5C6470] mt-2 tabular-nums">
@@ -220,53 +164,61 @@ export function RoleDashboard({
 
         <div className="surface-card p-6">
           <div className="flex items-center justify-between text-xs font-medium text-[#5C6470]">
-            <span>{isRequisitionerOnly ? 'In Review / Trial' : 'Pending My Action'}</span>
+            <span>
+              {user.role === 'EMPLOYEE'
+                ? 'Ready for My Form Entry'
+                : user.role === 'COMPANY'
+                  ? 'In Review / Trial'
+                  : 'Pending My Approval'}
+            </span>
             <Clock className="w-4 h-4 text-[#F28C00] shrink-0" />
           </div>
-          <p className="text-[32px] leading-10 font-extrabold text-[#D97700] mt-4 tabular-nums tracking-tight">
+          <p className="text-[32px] leading-10 font-bold text-[#D97700] mt-4 tabular-nums tracking-tight">
             {user.role === 'COMPANY'
               ? pcrfs.filter((r) => r.overallStatus !== 'Closed').length
               : user.role === 'EMPLOYEE'
-              ? myRequests.filter((r) => r.overallStatus !== 'Closed').length
-              : pendingApproval}
+                ? myPendingForms.length
+                : pendingApproval}
           </p>
-          <p className="text-xs text-[#5C6470] mt-2">
-            Role-authorized queue
+          <p className="text-xs text-[#526075] mt-2">
+            {user.role === 'EMPLOYEE'
+              ? `${myRequests.filter((r) => r.overallStatus !== 'Closed').length} active in workflow`
+              : 'Submitted & awaiting decision'}
           </p>
         </div>
 
         <div className="surface-card p-6">
-          <div className="flex items-center justify-between text-xs font-medium text-[#5C6470]">
+          <div className="flex items-center justify-between text-xs font-medium text-[#526075]">
             <span>Critical / High Risk</span>
-            <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
+            <AlertTriangle className="w-4 h-4 text-[#B91C1C] shrink-0" />
           </div>
-          <p className="text-[32px] leading-10 font-extrabold text-[#111318] mt-4 tabular-nums tracking-tight">
+          <p className="text-[32px] leading-10 font-bold text-[#0F172A] mt-4 tabular-nums tracking-tight">
             {criticalCount}
           </p>
-          <p className="text-xs text-[#5C6470] mt-2 tabular-nums">
-            {processCount} Process · {productCount} Product
+          <p className="text-xs text-[#526075] mt-2 tabular-nums">
+            {processCount} Process · {productCount} Product · {bothCount} Both
           </p>
         </div>
 
         <div className="surface-card p-6">
-          <div className="flex items-center justify-between text-xs font-medium text-[#5C6470]">
+          <div className="flex items-center justify-between text-xs font-medium text-[#526075]">
             <span>Completed &amp; Closed</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-[#156F5C] shrink-0" />
           </div>
-          <p className="text-[32px] leading-10 font-extrabold text-emerald-700 mt-4 tabular-nums tracking-tight">
+          <p className="text-[32px] leading-10 font-bold text-[#156F5C] mt-4 tabular-nums tracking-tight">
             {closedCount}
           </p>
-          <p className="text-xs text-[#5C6470] mt-2">PPAP &amp; PSW dispatched</p>
+          <p className="text-xs text-[#526075] mt-2">PPAP &amp; PSW dispatched</p>
         </div>
       </div>
 
-      {/* Admin-Only Company Management Section directly in Admin Dashboard */}
+      {/* Admin-Only Company Management Section */}
       {user.role === 'ADMIN' && (
         <section className="surface-card overflow-hidden">
           <div className="surface-header flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-4 min-w-0">
-              <div className="w-10 h-10 rounded-lg bg-[#FFF6EB] text-[#D97700] flex items-center justify-center shrink-0">
-                <Building2 className="w-5 h-5" />
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-md bg-[#FFF6EB] text-[#F28C00] flex items-center justify-center shrink-0 border border-[#FDE0B6]">
+                <Building2 className="w-4 h-4" />
               </div>
               <div className="min-w-0">
                 <h3 className="text-sm font-bold text-[#111318]">
@@ -278,7 +230,7 @@ export function RoleDashboard({
               <button
                 type="button"
                 onClick={() => onNavigate('companies')}
-                className="btn-compact border border-[#D5DAE1] bg-white hover:border-[#121417] text-[#111318]"
+                className="btn-compact border border-[#D4D8E0] bg-white hover:border-[#121417] text-[#111318]"
               >
                 All Companies ({companies.length})
               </button>
@@ -296,7 +248,7 @@ export function RoleDashboard({
           <div className="overflow-x-auto no-scrollbar">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="bg-[#F8F9FB] border-b border-[#E4E7EC] text-[11px] font-semibold text-[#5C6470] uppercase tracking-wider">
+                <tr className="bg-[#F8FAFC] border-b border-[#E2E6EE] text-[11px] font-semibold text-[#526075] uppercase tracking-wider">
                   <th className="h-10 px-6">Code</th>
                   <th className="h-10 px-4">Company &amp; Unit</th>
                   <th className="h-10 px-4">Facility Scope</th>
@@ -304,11 +256,11 @@ export function RoleDashboard({
                   <th className="h-10 px-6 text-right">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E4E7EC]">
+              <tbody className="divide-y divide-[#E2E6EE]">
                 {companies.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-12 px-6 text-center text-xs text-[#5C6470]">
-                      No companies registered in the database yet. Click &ldquo;Add Company&rdquo; above to add your first plant unit.
+                    <td colSpan={5} className="py-12 px-6 text-center text-xs text-[#526075]">
+                      No customer companies registered. Click &ldquo;Add Company&rdquo; above to register a customer company.
                     </td>
                   </tr>
                 ) : (
@@ -316,7 +268,7 @@ export function RoleDashboard({
                     <tr
                       key={c.id}
                       onClick={() => onViewCompany?.(c.id)}
-                      className="hover:bg-[#FFF6EB]/50 transition-colors cursor-pointer"
+                      className="hover:bg-[#F8FAFC] transition-colors cursor-pointer"
                     >
                       <td className="py-4 px-6 font-mono text-xs font-bold text-[#D97700] whitespace-nowrap">
                         {c.code}
@@ -334,7 +286,7 @@ export function RoleDashboard({
                             e.stopPropagation();
                             onViewCompany?.(c.id);
                           }}
-                          className="btn-compact border border-[#D5DAE1] bg-white hover:border-[#121417] text-[#111318]"
+                          className="btn-compact border border-[#D4D8E0] bg-white hover:border-[#121417] text-[#111318]"
                         >
                           Manage Company
                         </button>
@@ -348,12 +300,12 @@ export function RoleDashboard({
         </section>
       )}
 
-      {/* Visualizations Row (Real Derived Data, 8pt Spacing) */}
+      {/* Visualizations Row */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Workflow Stage Distribution */}
-        <div className="lg:col-span-2 surface-card p-6 space-y-6">
+        <div className="lg:col-span-2 surface-card p-6 space-y-5">
           <div className="flex items-center justify-between gap-4">
-            <h3 className="text-sm font-bold text-[#111318]">Active Requests by Workflow Stage</h3>
+            <h3 className="text-sm font-bold text-[#0F172A]">Active Requests by Workflow Stage</h3>
             <button
               type="button"
               onClick={() => onNavigate('pcrfs')}
@@ -362,7 +314,7 @@ export function RoleDashboard({
               View All Change Requests →
             </button>
           </div>
-          <div className="space-y-4">
+          <div className="space-y-3.5">
             {stageCounts.slice(0, 8).map((item) => {
               const pct = total === 0 ? 0 : Math.round((item.count / total) * 100);
               return (
@@ -370,13 +322,13 @@ export function RoleDashboard({
                   <span className="col-span-5 font-medium text-[#111318] truncate">
                     {item.label}
                   </span>
-                  <div className="col-span-5 h-2 bg-[#F4F5F7] rounded-full overflow-hidden">
+                  <div className="col-span-5 h-2 bg-[#EEF0F4] rounded-full overflow-hidden">
                     <div
                       className="h-full bg-[#F28C00] rounded-full"
                       style={{ width: `${Math.max(pct, item.count > 0 ? 12 : 0)}%` }}
                     />
                   </div>
-                  <span className="col-span-2 text-right font-mono font-bold text-[#111318] tabular-nums">
+                  <span className="col-span-2 text-right font-mono font-bold text-[#0F172A] tabular-nums">
                     {item.count}
                   </span>
                 </div>
@@ -388,24 +340,24 @@ export function RoleDashboard({
         {/* Department & Change Split */}
         <div className="surface-card p-6 flex flex-col justify-between gap-6">
           <div className="space-y-4">
-            <h3 className="text-sm font-bold text-[#111318]">Requests by Department</h3>
+            <h3 className="text-sm font-bold text-[#0F172A]">Requests by Department</h3>
             <div className="space-y-4">
               {deptEntries.length === 0 ? (
-                <p className="text-xs text-[#5C6470] py-8 text-center">
-                  No department change requests recorded yet.
+                <p className="text-xs text-[#526075] py-8 text-center">
+                  No department change requests recorded.
                 </p>
               ) : (
                 deptEntries.map(([dept, cnt]) => {
                   const pct = total === 0 ? 0 : Math.round((cnt / total) * 100);
                   return (
-                    <div key={dept} className="space-y-2 text-xs">
+                    <div key={dept} className="space-y-1.5 text-xs">
                       <div className="flex justify-between font-semibold">
-                        <span className="text-[#111318]">{dept}</span>
-                        <span className="font-mono tabular-nums text-[#5C6470]">
+                        <span className="text-[#0F172A]">{dept}</span>
+                        <span className="font-mono tabular-nums text-[#526075]">
                           {cnt} ({pct}%)
                         </span>
                       </div>
-                      <div className="h-2 bg-[#F4F5F7] rounded-full overflow-hidden">
+                      <div className="h-2 bg-[#EEF2F6] rounded-full overflow-hidden">
                         <div className="h-full bg-[#121417] rounded-full" style={{ width: `${pct}%` }} />
                       </div>
                     </div>
@@ -417,10 +369,10 @@ export function RoleDashboard({
 
           <div className="pt-4 border-t border-[#E4E7EC] flex items-center justify-between text-xs">
             <span className="text-[#5C6470] flex items-center gap-2">
-              <Layers className="w-4 h-4 text-[#F28C00]" /> Product vs Process
+              <Layers className="w-4 h-4 text-[#F28C00]" /> Change Category Split
             </span>
             <span className="font-mono font-bold text-[#111318] tabular-nums">
-              {productCount} Prod / {processCount} Proc
+              {processCount} Proc / {productCount} Prod / {bothCount} Both
             </span>
           </div>
         </div>
@@ -435,8 +387,8 @@ export function RoleDashboard({
               {user.role === 'COMPANY'
                 ? 'Company Change Requests'
                 : user.role === 'EMPLOYEE'
-                ? 'My Submitted Change Requests'
-                : 'Priority Action & Approval Queue'}
+                  ? 'My Change Requests & Active Form Tasks'
+                  : 'Pending Approval Queue'}
             </h3>
           </div>
           <button
@@ -451,7 +403,7 @@ export function RoleDashboard({
         <div className="overflow-x-auto no-scrollbar">
           <table className="w-full text-left border-collapse text-sm">
             <thead>
-              <tr className="bg-[#F8F9FB] border-b border-[#E4E7EC] text-[11px] font-semibold text-[#5C6470] uppercase tracking-wider">
+              <tr className="bg-[#F8FAFC] border-b border-[#E2E6EE] text-[11px] font-semibold text-[#526075] uppercase tracking-wider">
                 <th className="h-10 px-6">PCRF No.</th>
                 <th className="h-10 px-4">Part &amp; Customer</th>
                 <th className="h-10 px-4">Current Stage</th>
@@ -460,41 +412,49 @@ export function RoleDashboard({
                 <th className="h-10 px-6 text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E4E7EC]">
-              {(user.role === 'COMPANY'
-                ? pcrfs
-                : user.role === 'EMPLOYEE'
-                ? myRequests
-                : actionQueue
-              ).length === 0 ? (
+            <tbody className="divide-y divide-[#E2E6EE]">
+              {tableRows.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 px-6 text-center text-xs text-[#5C6470]">
-                    No active Change Requests in this queue yet.
+                  <td colSpan={6} className="py-12 px-6 text-center text-xs text-[#526075]">
+                    {isRequisitionerOnly
+                      ? 'No active change requests yet.'
+                      : 'No submitted change requests are pending your approval.'}
                   </td>
                 </tr>
               ) : (
-                (user.role === 'COMPANY'
-                  ? pcrfs
-                  : user.role === 'EMPLOYEE'
-                  ? myRequests
-                  : actionQueue
-                ).map((p) => {
+                tableRows.map((p) => {
                   const stObj = WORKFLOW_STAGE_ORDER.find((s) => s.key === p.currentStage);
+                  const phase = getEffectiveStagePhase(p);
+                  const isOpen = p.overallStatus !== 'Closed' && p.overallStatus !== 'Rejected';
+                  const needsMyFormFill =
+                    isOpen && phase === 'FILLING' && canUserSubmitStageForApproval(user, p);
+
                   return (
                     <tr
                       key={p.id}
                       onClick={() => onOpenPCRF(p.id)}
-                      className="hover:bg-[#FFF6EB]/50 transition-colors cursor-pointer"
+                      className="hover:bg-[#F8FAFC] transition-colors cursor-pointer"
                     >
-                      <td className="py-4 px-6 font-mono text-xs font-bold text-[#111318] whitespace-nowrap">
+                      <td className="py-4 px-6 font-mono text-xs font-bold text-[#0F172A] whitespace-nowrap">
                         {p.pcrfNo}
                       </td>
                       <td className="py-4 px-4">
-                        <p className="font-semibold text-[#111318]">{p.form1.partName}</p>
-                        <p className="text-xs text-[#5C6470] mt-1">{p.form1.customer}</p>
+                        <p className="font-semibold text-[#0F172A]">{p.form1.partName}</p>
+                        <p className="text-xs text-[#526075] mt-0.5">{p.form1.customer}</p>
                       </td>
-                      <td className="py-4 px-4 text-xs font-semibold text-[#111318]">
-                        {stObj?.label || p.currentStage}
+                      <td className="py-4 px-4">
+                        <p className="text-xs font-semibold text-[#0F172A]">
+                          {stObj?.label || p.currentStage}
+                        </p>
+                        {isOpen && (
+                          <p
+                            className={`text-[11px] font-medium mt-0.5 ${
+                              phase === 'FILLING' ? 'text-[#D97700]' : 'text-[#5C6470]'
+                            }`}
+                          >
+                            {phase === 'FILLING' ? 'Form Filling' : 'Awaiting Approval'}
+                          </p>
+                        )}
                       </td>
                       <td className="py-4 px-4">
                         <StatusText status={p.priority} />
@@ -509,9 +469,13 @@ export function RoleDashboard({
                             e.stopPropagation();
                             onOpenPCRF(p.id);
                           }}
-                          className="btn-compact bg-[#121417] hover:bg-[#F28C00] text-white"
+                          className={`btn-compact ${
+                            needsMyFormFill
+                              ? 'bg-[#F28C00] hover:bg-[#D97700] text-white'
+                              : 'bg-[#121417] hover:bg-[#F28C00] text-white'
+                          }`}
                         >
-                          <span>Review</span>
+                          <span>{needsMyFormFill ? 'Fill Form' : 'Review'}</span>
                           <ArrowUpRight className="w-4 h-4" />
                         </button>
                       </td>

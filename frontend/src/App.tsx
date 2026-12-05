@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Toaster } from 'sonner';
 import {
   api,
   clearAuthSession,
@@ -17,6 +16,7 @@ import { CreatePCRFPage } from './components/CreatePCRFPage';
 import { LoginPage } from './components/LoginPage';
 import { PCRFListPage } from './components/PCRFListPage';
 import { OfficialFormPrintModal } from './components/print/OfficialFormPrintModal';
+import type { PrintFormSelection } from './components/print/OfficialFormsPrintTemplates';
 import { ProfilePage } from './components/ProfilePage';
 import { RoleDashboard } from './components/RoleDashboard';
 import {
@@ -29,7 +29,6 @@ import {
   MyTasksPage,
   NotificationsPage,
   ReportsAnalyticsPage,
-  SettingsPage,
   UsersRolesPage,
 } from './components/SecondaryPages';
 import type {
@@ -44,7 +43,8 @@ import type {
   UserAccount,
   UserRole,
 } from './types/pcms';
-import { notifyError, notifySuccess } from './utils/notify';
+import { notifyError, notifySuccess, Toaster } from './utils/notify';
+import { createEmptyOfficialFormTemplate } from './utils/workflow';
 
 const STORAGE_KEY = 'sacl_pcms_user';
 
@@ -78,8 +78,9 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [printPreview, setPrintPreview] = useState<{
     pcrfId: string;
-    formKey: FormIdentifier;
+    formKey: PrintFormSelection;
   } | null>(null);
+  const [blankTemplatePreview, setBlankTemplatePreview] = useState<PrintFormSelection | null>(null);
 
   const [pcrfs, setPcrfs] = useState<ChangeRequestRecord[]>([]);
   const [companies, setCompanies] = useState<CompanyRecord[]>([]);
@@ -216,13 +217,14 @@ export default function App() {
     setDetailsInitialTab(tab);
   }
 
-  async function handleCreatePCRF(payload: Record<string, unknown>) {
+  async function handleCreatePCRF(payload: Record<string, unknown>): Promise<ChangeRequestRecord> {
     const { pcrf } = await api.createPCRF(payload);
     setPcrfs((prev) => [pcrf, ...prev]);
     await loadWorkspaceData();
-    notifySuccess(`Change Request ${pcrf.pcrfNo} created and 7 consultancy forms linked.`);
+    notifySuccess(`Requisition ${pcrf.pcrfNo} initiated and routed for review.`);
     setActiveNav('pcrfs');
-    handleOpenPCRF(pcrf.id, 'form1');
+    handleOpenPCRF(pcrf.id, 'overview');
+    return pcrf;
   }
 
   async function handleSaveForm<K extends FormIdentifier>(
@@ -240,13 +242,34 @@ export default function App() {
     }
   }
 
+  async function handleSubmitStage(pcrfId: string, comments?: string) {
+    if (!user) return;
+    try {
+      const { pcrf } = await api.submitStageForApproval(pcrfId, comments);
+      setPcrfs((prev) => prev.map((item) => (item.id === pcrf.id ? pcrf : item)));
+      await loadWorkspaceData();
+      notifySuccess(`Submitted for approval.`);
+    } catch (err) {
+      notifyError(err instanceof Error ? err.message : 'Unable to submit stage for approval');
+      throw err;
+    }
+  }
+
   async function handleDecision(
     pcrfId: string,
     decision: 'APPROVE' | 'REJECT' | 'RETURN',
     comments: string,
+    facilityTrack?: 'Foundry' | 'Machine Shop',
   ) {
     if (!user) return;
-    const { pcrf } = await api.submitDecision(pcrfId, decision, user.name, user.role, comments);
+    const { pcrf } = await api.submitDecision(
+      pcrfId,
+      decision,
+      user.name,
+      user.role,
+      comments,
+      facilityTrack,
+    );
     setPcrfs((prev) => prev.map((item) => (item.id === pcrf.id ? pcrf : item)));
     await loadWorkspaceData();
   }
@@ -358,14 +381,7 @@ export default function App() {
   if (!user) {
     return (
       <>
-        <Toaster
-          position="top-right"
-          richColors
-          closeButton
-          toastOptions={{
-            className: 'font-sans text-xs font-semibold shadow-lg',
-          }}
-        />
+        <Toaster />
         <LoginPage onLoginSuccess={handleLoginSuccess} />
       </>
     );
@@ -388,9 +404,12 @@ export default function App() {
   const navMeta: Record<NavSectionKey, { title: string; crumbs: string[] }> = {
     dashboard: { title: 'Dashboard', crumbs: ['Sakthi Auto Component Limited', 'Dashboard'] },
     pcrfs: { title: 'Change Requests', crumbs: ['Sakthi Auto Component Limited', 'Change Requests'] },
-    'create-pcrf': { title: 'Create PCRF', crumbs: ['Sakthi Auto Component Limited', 'Create PCRF'] },
+    'create-pcrf': {
+      title: 'Initiate Process Change Requisition',
+      crumbs: ['Sakthi Auto Component Limited', 'Initiate Process Change Requisition'],
+    },
     approvals: { title: 'Approval Center', crumbs: ['Sakthi Auto Component Limited', 'Approval Center'] },
-    'forms-hub': { title: 'Consultancy Forms', crumbs: ['Engineering', '7 Official Forms'] },
+    'forms-hub': { title: 'Quality & Change Forms', crumbs: ['Engineering', 'Quality & Change Forms'] },
     tasks: { title: 'My Tasks', crumbs: ['Sakthi Auto Component Limited', 'My Tasks'] },
     notifications: { title: 'Notifications', crumbs: ['Sakthi Auto Component Limited', 'Notifications'] },
     reports: { title: 'Reports & Analytics', crumbs: ['Engineering', 'Reports'] },
@@ -400,7 +419,6 @@ export default function App() {
     'add-company': { title: 'Add Company', crumbs: ['Administration', 'Companies', 'Add Company'] },
     departments: { title: 'Departments & CFT', crumbs: ['Administration', 'Departments'] },
     'audit-logs': { title: 'Audit Logs', crumbs: ['Administration', 'Audit Logs'] },
-    settings: { title: 'Settings', crumbs: ['Administration', 'Settings'] },
     profile: { title: 'My Profile', crumbs: ['Account', 'My Profile'] },
   };
 
@@ -418,15 +436,8 @@ export default function App() {
 
   return (
     <>
-      <Toaster
-        position="top-right"
-        richColors
-        closeButton
-        toastOptions={{
-          className: 'font-sans text-xs font-semibold shadow-lg',
-        }}
-      />
-      <div className={printRecord && printPreview ? 'no-print' : undefined}>
+      <Toaster />
+      <div className={(printRecord && printPreview) || blankTemplatePreview ? 'no-print' : undefined}>
         <AppShell
           user={user}
           activeNav={activeNav}
@@ -459,6 +470,7 @@ export default function App() {
               initialTab={detailsInitialTab}
               onBack={() => setSelectedPcrfId(null)}
               onSaveForm={handleSaveForm}
+              onSubmitStage={handleSubmitStage}
               onDecision={handleDecision}
               onOpenPrintModal={(formKey) =>
                 setPrintPreview({ pcrfId: selectedPcrf.id, formKey })
@@ -528,6 +540,10 @@ export default function App() {
                     initialCompanyId={createPcrfCompanyId}
                     onCancel={() => setActiveNav('pcrfs')}
                     onCreate={handleCreatePCRF}
+                    onViewRecord={(rec) => {
+                      setActiveNav('pcrfs');
+                      handleOpenPCRF(rec.id, 'overview');
+                    }}
                   />
                 ) : (
                   <div className="surface-card p-8 text-center space-y-2">
@@ -547,13 +563,10 @@ export default function App() {
                 />
               )}
 
-              {activeNav === 'forms-hub' && (
+              {activeNav === 'forms-hub' && user.role === 'ADMIN' && (
                 <ConsultancyFormsHub
-                  pcrfs={pcrfs}
-                  canCreatePCRF={canCreatePCRF}
-                  onCreateNew={() => handleOpenCreatePCRF()}
-                  onOpenPCRFTab={(pcrfId, tab) => handleOpenPCRF(pcrfId, tab)}
-                  onPrintForm={(pcrfId, formKey) => setPrintPreview({ pcrfId, formKey })}
+                  currentUser={user}
+                  onPreviewBlankForm={(formKey) => setBlankTemplatePreview(formKey)}
                 />
               )}
 
@@ -589,6 +602,7 @@ export default function App() {
                   users={users}
                   companies={companies}
                   onCreateUser={handleCreateUser}
+                  onUpdateUser={handleUpdateUser}
                   onChangeUserPassword={handleChangeUserPassword}
                 />
               )}
@@ -629,7 +643,9 @@ export default function App() {
               {activeNav === 'add-company' && (
                 <AddCompanyPage
                   currentUser={user}
+                  companies={companies}
                   onCreateCompany={handleCreateCompany}
+                  onViewCompany={handleViewCompany}
                   onCancel={() => handleSelectNav('companies')}
                   onCompanyCreated={(newCompanyId) => {
                     if (newCompanyId) {
@@ -654,8 +670,6 @@ export default function App() {
                   <AuditLogsPage auditLogs={auditLogs} />
                 )}
 
-              {activeNav === 'settings' && user.role === 'ADMIN' && <SettingsPage />}
-
               {activeNav === 'profile' && (
                 <ProfilePage
                   user={user}
@@ -673,6 +687,15 @@ export default function App() {
           record={printRecord}
           initialForm={printPreview.formKey}
           onClose={() => setPrintPreview(null)}
+        />
+      )}
+
+      {blankTemplatePreview && (
+        <OfficialFormPrintModal
+          record={createEmptyOfficialFormTemplate()}
+          initialForm={blankTemplatePreview}
+          isBlankTemplate
+          onClose={() => setBlankTemplatePreview(null)}
         />
       )}
     </>

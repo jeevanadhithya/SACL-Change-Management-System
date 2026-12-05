@@ -1,5 +1,6 @@
 import type {
   AuditLogItem,
+  ChangeCategoryType,
   ChangeRequestRecord,
   CompanyRecord,
   CustomerRecord,
@@ -66,7 +67,7 @@ export function createBlankChangeRequest(params: {
   customer: string;
   partName: string;
   partNo: string;
-  changeType: 'Product' | 'Process';
+  changeType: ChangeCategoryType;
   facilityScope: 'Foundry' | 'Machine Shop' | 'Foundry & Machine Shop';
   classifications: Array<'Man' | 'Machine' | 'Material' | 'Method'>;
   reasonForChange: string;
@@ -113,12 +114,13 @@ export function createBlankChangeRequest(params: {
     updatedAt: today,
     dueDate: params.dueDate,
     currentStage: 'PCRF',
+    stagePhase: 'AWAITING_APPROVAL',
     overallStatus: 'In Review',
     workflow: createInitialWorkflow(),
     form1: {
       pcrfNo: params.pcrfNo,
       requisitionBy: params.createdBy,
-      requisitionerSign: params.createdBy,
+      requisitionerSign: `${params.createdBy} (${today})`,
       department: params.department,
       requisitionerHodSign: '',
       date: today,
@@ -153,10 +155,12 @@ export function createBlankChangeRequest(params: {
       cftFoundryFeasibility: 'Pending',
       cftLeaderFoundrySign: '',
       cftLeaderFoundryDate: '',
+      foundryApprovalStatus: 'Pending',
       cftCommentsMachineShop: '',
       cftMachineShopFeasibility: 'Pending',
       cftLeaderMachineShopSign: '',
       cftLeaderMachineShopDate: '',
+      machineShopApprovalStatus: 'Pending',
       internalApprovalStatus: 'Pending',
       internalApprovalOtherText: '',
       approvingAuthority: '',
@@ -166,7 +170,12 @@ export function createBlankChangeRequest(params: {
       customerCommunicationDetail: '',
       changeReflectionInSOP: false,
       sopDocumentRef: '',
-      forwardedTo: 'Department HOD / CFT',
+      forwardedTo:
+        params.facilityScope === 'Foundry'
+          ? 'Foundry CFT / HOF'
+          : params.facilityScope === 'Machine Shop'
+          ? 'Machine Shop CFT / HOD'
+          : 'Foundry & Machine Shop CFT',
     },
     form2: {
       slNo: params.pcrfNo,
@@ -225,7 +234,12 @@ export function createBlankChangeRequest(params: {
       productDescription: params.partName,
       customerName: params.customer,
       customerPartNo: params.partNo,
-      changeCategoryType: params.changeType === 'Product' ? 'Prod. Change' : 'Proc. Change',
+      changeCategoryType:
+        params.changeType === 'Product'
+          ? 'Prod. Change'
+          : params.changeType === 'Process & Product'
+          ? 'Proc. & Prod. Change'
+          : 'Proc. Change',
       items: createDefaultChecklistItems(),
       actualImplementationDate: '',
       actionsOnStockProduced: '',
@@ -257,7 +271,7 @@ export function createBlankChangeRequest(params: {
       revNumber: resolvedRev,
       reason: params.reasonForChange,
       requestDate: today,
-      requestSignature: params.createdBy,
+      requestSignature: `${params.createdBy} (${today})`,
       ptr1: {
         required: 'Yes',
         productionRunDate: '',
@@ -304,7 +318,7 @@ export function createBlankChangeRequest(params: {
       revNumber: resolvedRev,
       reason: params.reasonForChange,
       requestDate: today,
-      requestSignature: params.createdBy,
+      requestSignature: `${params.createdBy} (${today})`,
       firstProductionRunDate: '',
       quantityProduced: '300 Nos',
       cycleTimeProductionRate: '',
@@ -605,7 +619,7 @@ export function buildSeedDatabase(): DatabaseSchema {
       active: true,
       password: 'password123',
     },
-  ];
+  ].map((u) => ({ ...u, changeAccess: u.changeAccess || ('Both' as const) }));
 
   const companies: CompanyRecord[] = [
     {

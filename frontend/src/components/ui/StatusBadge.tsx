@@ -25,7 +25,7 @@ export function getStatusColor(status: string): string {
     case 'Not Feasible':
     case 'Not OK':
     case 'Not Acceptable':
-      return 'text-red-600';
+      return 'text-red-700';
     case 'RETURNED':
     case 'Returned':
     case 'High':

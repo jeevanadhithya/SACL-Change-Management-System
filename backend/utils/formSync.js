@@ -48,6 +48,9 @@ function syncDownstreamFromPCRF(form1, existingForms) {
       partName: form1.partName,
       partNo: form1.partNo,
       customer: form1.customer,
+      categoryOfChange:
+        existingForms.form2?.categoryOfChange ||
+        `${form1.changeType || 'Process'} — ${form1.facilityScope || 'Machine Shop'}`,
     },
     form3: {
       ...existingForms.form3,
@@ -67,6 +70,12 @@ function syncDownstreamFromPCRF(form1, existingForms) {
       productDescription: form1.partName,
       customerName: form1.customer,
       customerPartNo: form1.partNo,
+      changeCategoryType:
+        form1.changeType === 'Product'
+          ? 'Prod. Change'
+          : form1.changeType === 'Process & Product'
+          ? 'Proc. & Prod. Change'
+          : existingForms.form5?.changeCategoryType || 'Proc. Change',
     },
     form6: {
       ...existingForms.form6,

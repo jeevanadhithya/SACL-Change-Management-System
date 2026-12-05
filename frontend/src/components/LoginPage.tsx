@@ -133,20 +133,20 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
             )}
           </div>
 
-          <h1 className="text-white text-2xl sm:text-[28px] font-extrabold tracking-[0.16em] uppercase leading-8">
+          <h1 className="text-white text-2xl sm:text-[28px] font-bold tracking-[0.14em] uppercase leading-8">
             SAKTHI AUTO
           </h1>
           <p className="text-[#F28C00] text-xs sm:text-[13px] leading-4 font-bold tracking-[0.2em] uppercase mt-2">
             COMPONENT LIMITED
           </p>
           <p className="text-neutral-400 text-xs leading-4 font-medium mt-2">
-            SACL - Internal Portal
+            Manufacturing Change Management System
           </p>
 
           <div
             aria-hidden="true"
             className="w-12 h-1 rounded-full bg-[#F28C00] mt-6"
-            style={{ boxShadow: '0 0 18px rgba(242, 140, 0, 0.85)' }}
+            style={{ boxShadow: '0 0 18px rgba(242, 140, 0, 0.8)' }}
           />
         </div>
       </section>
@@ -158,11 +158,11 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
       >
         <div className="w-full max-w-[416px]">
           <div className="mb-6">
-            <h2 className="text-xl sm:text-2xl font-extrabold tracking-[0.02em] text-[#111318] leading-8">
-              WELCOME BACK
+            <h2 className="text-xl sm:text-2xl font-bold tracking-[0.01em] text-[#0F172A] leading-8">
+              Sign In
             </h2>
-            <p className="text-[11px] leading-4 font-semibold tracking-[0.12em] text-[#5C6470] uppercase mt-1">
-              SIGN IN WITH USERNAME OR EMPLOYEE ID
+            <p className="text-[11px] leading-4 font-semibold tracking-[0.1em] text-[#526075] uppercase mt-1">
+              Enter your Username or Employee ID
             </p>
           </div>
 
@@ -170,14 +170,14 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
             <div>
               <label
                 htmlFor="login-employee-id"
-                className="block text-[11px] leading-4 font-bold tracking-[0.08em] text-[#1D2025] uppercase mb-2"
+                className="block text-[11px] leading-4 font-bold tracking-[0.06em] text-[#334155] uppercase mb-1.5"
               >
                 USERNAME / EMPLOYEE ID
               </label>
               <div className="relative flex items-center">
                 <User
                   aria-hidden="true"
-                  className="w-4 h-4 text-[#8A94A6] absolute left-4 pointer-events-none"
+                  className="w-4 h-4 text-[#94A3B8] absolute left-3.5 pointer-events-none"
                 />
                 <input
                   id="login-employee-id"
@@ -188,7 +188,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                   onChange={(e) => setEmployeeId(e.target.value)}
                   placeholder="Enter Username or Employee ID"
                   autoComplete="username"
-                  className="w-full h-10 pl-10 pr-4 bg-white border border-[#D5DAE1] rounded-lg text-[13px] text-[#111318] placeholder:text-[#8A94A6] hover:border-[#98A2B3] focus:outline-none focus:border-[#F28C00] focus:ring-2 focus:ring-[#F28C00]/15 transition-colors"
+                  className="w-full h-10 pl-10 pr-4 bg-white border border-[#D5DAE1] rounded-md text-[13px] text-[#111318] placeholder:text-[#8A94A6] hover:border-[#98A2B3] focus:outline-none focus:border-[#F28C00] focus:ring-2 focus:ring-[#F28C00]/15 transition-colors"
                 />
               </div>
             </div>
@@ -196,14 +196,14 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
             <div>
               <label
                 htmlFor="login-password"
-                className="block text-[11px] leading-4 font-bold tracking-[0.08em] text-[#1D2025] uppercase mb-2"
+                className="block text-[11px] leading-4 font-bold tracking-[0.06em] text-[#1D2025] uppercase mb-1.5"
               >
                 PASSWORD
               </label>
               <div className="relative flex items-center">
                 <Lock
                   aria-hidden="true"
-                  className="w-4 h-4 text-[#8A94A6] absolute left-4 pointer-events-none"
+                  className="w-4 h-4 text-[#8A94A6] absolute left-3.5 pointer-events-none"
                 />
                 <input
                   id="login-password"
@@ -214,13 +214,13 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
                   autoComplete="current-password"
-                  className="w-full h-10 pl-10 pr-10 bg-white border border-[#D5DAE1] rounded-lg text-[13px] text-[#111318] placeholder:text-[#8A94A6] hover:border-[#98A2B3] focus:outline-none focus:border-[#F28C00] focus:ring-2 focus:ring-[#F28C00]/15 transition-colors"
+                  className="w-full h-10 pl-10 pr-10 bg-white border border-[#D5DAE1] rounded-md text-[13px] text-[#111318] placeholder:text-[#8A94A6] hover:border-[#98A2B3] focus:outline-none focus:border-[#F28C00] focus:ring-2 focus:ring-[#F28C00]/15 transition-colors"
                 />
                 <button
                   type="button"
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                   onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute right-1 w-8 h-8 rounded-lg flex items-center justify-center text-[#8A94A6] hover:text-[#111318] transition-colors cursor-pointer"
+                  className="absolute right-1 w-8 h-8 rounded-md flex items-center justify-center text-[#8A94A6] hover:text-[#111318] transition-colors cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -231,9 +231,9 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full h-10 px-6 rounded-lg bg-[#F28C00] hover:bg-[#D97700] disabled:opacity-55 text-white font-bold text-xs tracking-[0.1em] uppercase flex items-center justify-center gap-2 transition-colors shadow-[0_1px_2px_rgba(16,24,40,0.08)] cursor-pointer"
+                className="w-full h-10 px-6 rounded-md bg-[#F28C00] hover:bg-[#D97700] disabled:opacity-55 text-white font-semibold text-xs tracking-[0.08em] uppercase flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
-                <span>{loading ? 'SIGNING IN...' : 'SECURE LOGIN'}</span>
+                <span>{loading ? 'SIGNING IN...' : 'SIGN IN'}</span>
                 <ArrowRight aria-hidden="true" className="w-4 h-4" />
               </button>
             </div>
@@ -258,7 +258,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
             {rolePanelOpen && (
               <div className="mt-2 space-y-2">
                 <p className="text-[11px] leading-4 text-[#5C6470]">
-                  Select a Sakthi Auto role to sign in (Default password:{' '}
+                  Select an account to sign in (Default password:{' '}
                   <span className="font-mono font-semibold text-[#111318]">password123</span>):
                 </p>
 
@@ -285,7 +285,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                   </div>
                 ) : portalAccounts.length === 0 ? (
                   <p className="text-xs text-[#5C6470] p-4 text-center border border-[#E4E7EC] rounded-lg bg-[#F8F9FB]">
-                    No active database accounts found. Run the SQL database setup script first.
+                    No active portal accounts found.
                   </p>
                 ) : (
                   <div
@@ -304,9 +304,9 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                           key={acc.id}
                           type="button"
                           onClick={() => handleSelectPortalAccount(acc)}
-                          className={`w-full min-h-[48px] text-left px-4 py-2 rounded-lg border flex flex-col justify-center transition-colors cursor-pointer ${
+                          className={`w-full min-h-[48px] text-left px-3.5 py-2 rounded-md border flex flex-col justify-center transition-colors cursor-pointer ${
                             isSelected
-                              ? 'border-[#F28C00] bg-[#FFF6EB]/70 ring-1 ring-[#F28C00]/30'
+                              ? 'border-[#F28C00] bg-[#FFF6EB] ring-1 ring-[#F28C00]/25'
                               : 'border-[#E4E7EC] bg-white hover:border-[#F28C00]/70 hover:bg-[#F8F9FB]'
                           }`}
                         >

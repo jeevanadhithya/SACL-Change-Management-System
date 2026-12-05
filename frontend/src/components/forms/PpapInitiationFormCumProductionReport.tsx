@@ -1,21 +1,21 @@
 import React, { useEffect, useState } from 'react';
-import { Link2, PenLine, Printer, Save } from 'lucide-react';
+import { CheckCircle2, Clock, Save } from 'lucide-react';
 import type { Form7PPAP, UserAccount } from '../../types/pcms';
 
 interface PpapInitiationFormCumProductionReportProps {
   data: Form7PPAP;
   currentUser?: UserAccount;
   saving: boolean;
+  readOnly?: boolean;
   onSave: (updated: Form7PPAP) => Promise<void>;
-  onPrintOfficial: () => void;
+  onPrintOfficial?: () => void;
 }
 
 export function PpapInitiationFormCumProductionReport({
   data,
-  currentUser,
   saving,
+  readOnly = false,
   onSave,
-  onPrintOfficial,
 }: PpapInitiationFormCumProductionReportProps) {
   const [form, setForm] = useState<Form7PPAP>(data);
 
@@ -27,38 +27,31 @@ export function PpapInitiationFormCumProductionReport({
 
   return (
     <div className="space-y-6">
-      <div className="surface-card p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[#5C6470]">
-            <span className="font-mono font-bold text-[#111318]">QF/07/MRO-05</span>
-            <span>·</span>
-            <span>20.08.2016 · Mandatory Stage 7</span>
-            <span>·</span>
-            <span className="inline-flex items-center gap-1 text-[#D97700] font-semibold">
-              <Link2 className="w-3.5 h-3.5" /> Linked to {form.partNameNumber}
-            </span>
-          </div>
-          <h3 className="text-base font-bold text-[#111318]">
-            Form 7 — PPAP Initiation Form cum Production Report
+      <div className="surface-card px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-0.5">
+          <p className="text-[11px] font-mono font-semibold text-[#526075]">
+            QF/07/MRO-05 · {form.partNameNumber}
+          </p>
+          <h3 className="text-base font-bold text-[#0F172A]">
+            PPAP Initiation Form cum Production Report
           </h3>
         </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button type="button" onClick={onPrintOfficial} className="btn-secondary">
-            <Printer className="w-4 h-4" />
-            <span>Print Official Format</span>
-          </button>
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => onSave(form)}
-            className="btn-primary"
-          >
-            <Save className="w-4 h-4" />
-            <span>{saving ? 'Saving...' : 'Save PPAP Report'}</span>
-          </button>
-        </div>
+        {!readOnly && (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => onSave(form)}
+              className="btn-primary"
+            >
+              <Save className="w-4 h-4" />
+              <span>{saving ? 'Saving...' : 'Save PPAP Report'}</span>
+            </button>
+          </div>
+        )}
       </div>
 
+      <fieldset disabled={readOnly} className="space-y-6 min-w-0">
       {/* Linked Request Header */}
       <div className="surface-card p-6 grid grid-cols-1 md:grid-cols-4 gap-4">
         <div>
@@ -314,99 +307,81 @@ export function PpapInitiationFormCumProductionReport({
             </select>
           </div>
           <div>
-            <div className="flex items-center justify-between mb-2">
-              <label className="text-xs font-semibold text-[#5C6470]">
-                13) Product Dispatch Auth. By
-              </label>
-              {currentUser && (
-                <button
-                  type="button"
-                  onClick={() => setForm({ ...form, productDispatchAuthBy: currentUser.name })}
-                  className="text-[11px] font-bold text-[#D97700] hover:underline cursor-pointer"
-                >
-                  Me
-                </button>
+            <span className="field-label">13) Product Dispatch Auth. By</span>
+            <div
+              className={`min-h-10 px-3 py-2 rounded-lg border text-xs flex items-center gap-2 ${
+                form.productDispatchAuthBy
+                  ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900 font-semibold'
+                  : 'bg-[#F8F9FB] border-[#E4E7EC] text-[#5C6470]'
+              }`}
+            >
+              {form.productDispatchAuthBy ? (
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              ) : (
+                <Clock className="w-3.5 h-3.5 text-[#8C95A4] shrink-0" />
               )}
+              <span className="truncate">
+                {form.productDispatchAuthBy || 'Pending Final Dispatch Approval'}
+              </span>
             </div>
-            <input
-              type="text"
-              value={form.productDispatchAuthBy}
-              onChange={(e) => setForm({ ...form, productDispatchAuthBy: e.target.value })}
-              className="field-input"
-            />
           </div>
         </div>
 
-        {/* 3 Core Team Signatures (flattened) */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-6 border-t border-[#E4E7EC]">
-          {form.coreTeamSignOffs.map((s, idx) => (
-            <div key={idx} className="p-4 bg-[#F8F9FB] rounded-lg space-y-2">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-bold text-[#111318]">Core Team Approval {idx + 1}</p>
-                {currentUser && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setForm({
-                        ...form,
-                        coreTeamSignOffs: form.coreTeamSignOffs.map((row, i) =>
-                          i === idx
-                            ? { name: currentUser.name, sign: currentUser.name, date: today }
-                            : row,
-                        ),
-                      })
-                    }
-                    className="inline-flex items-center gap-1 text-[11px] font-bold text-[#D97700] hover:underline cursor-pointer"
-                  >
-                    <PenLine className="w-3 h-3" /> Sign as Me
-                  </button>
-                )}
-              </div>
-              <input
-                type="text"
-                value={s.name}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    coreTeamSignOffs: form.coreTeamSignOffs.map((row, i) =>
-                      i === idx ? { ...row, name: e.target.value } : row,
-                    ),
-                  })
-                }
-                placeholder="Name"
-                className="field-input !h-8 !text-xs"
-              />
-              <input
-                type="text"
-                value={s.sign}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    coreTeamSignOffs: form.coreTeamSignOffs.map((row, i) =>
-                      i === idx ? { ...row, sign: e.target.value } : row,
-                    ),
-                  })
-                }
-                placeholder="Signature"
-                className="field-input !h-8 !text-xs"
-              />
-              <input
-                type="date"
-                value={s.date}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    coreTeamSignOffs: form.coreTeamSignOffs.map((row, i) =>
-                      i === idx ? { ...row, date: e.target.value } : row,
-                    ),
-                  })
-                }
-                className="field-input !h-8 !text-xs font-mono"
-              />
-            </div>
-          ))}
+        {/* 3 Core Team Automatic Approval Records */}
+        <div className="space-y-3 pt-6 border-t border-[#E4E7EC]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h5 className="text-xs font-bold text-[#5C6470] uppercase tracking-wider">
+              Core Team PPAP Approval Record (Name &amp; Date)
+            </h5>
+            <span className="text-xs text-[#5C6470]">
+              Automatically stamped with approver Name &amp; Date upon PPAP stage approval.
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {form.coreTeamSignOffs.map((s, idx) => {
+              const isApproved = Boolean(s.name || s.sign);
+              return (
+                <div
+                  key={idx}
+                  className={`p-4 rounded-lg border space-y-1.5 ${
+                    isApproved
+                      ? 'bg-emerald-50/70 border-emerald-200'
+                      : 'bg-[#F8F9FB] border-[#E4E7EC]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-bold text-[#111318]">
+                      Core Team Approval {idx + 1}
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 text-[11px] font-bold ${
+                        isApproved ? 'text-emerald-700' : 'text-[#5C6470]'
+                      }`}
+                    >
+                      {isApproved ? (
+                        <>
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Approved
+                        </>
+                      ) : (
+                        <>
+                          <Clock className="w-3.5 h-3.5" /> Pending
+                        </>
+                      )}
+                    </span>
+                  </div>
+                  <p className="text-xs font-semibold text-[#111318]">
+                    {isApproved ? s.name || s.sign : 'Pending Approval'}
+                  </p>
+                  <p className="text-[11px] font-mono text-[#5C6470]">
+                    {isApproved && s.date ? `Approved on ${s.date}` : 'Date recorded on approval'}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
+      </fieldset>
     </div>
   );
 }

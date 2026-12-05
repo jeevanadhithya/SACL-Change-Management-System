@@ -64,20 +64,58 @@ exports.deleteCustomer = async (req, res) => {
   }
 };
 
+function normalizePartRow(row) {
+  if (!row) return null;
+  let companyIds = [];
+  if (typeof row.companyIdsJson === 'string' && row.companyIdsJson.trim()) {
+    try {
+      const parsed = JSON.parse(row.companyIdsJson);
+      if (Array.isArray(parsed)) {
+        companyIds = parsed.filter((id) => typeof id === 'string' && id.trim());
+      }
+    } catch {
+      companyIds = [];
+    }
+  }
+  if (row.companyId && !companyIds.includes(row.companyId)) {
+    companyIds = [row.companyId, ...companyIds];
+  }
+  const { companyIdsJson: _removed, ...rest } = row;
+  return {
+    ...rest,
+    companyId: companyIds[0] || row.companyId || null,
+    companyIds,
+  };
+}
+
+function resolveCompanyIdsList(companyId, companyIds) {
+  const collected = new Set();
+  if (Array.isArray(companyIds)) {
+    for (const cid of companyIds) {
+      if (typeof cid === 'string' && cid.trim()) {
+        collected.add(cid.trim());
+      }
+    }
+  }
+  if (typeof companyId === 'string' && companyId.trim()) {
+    collected.add(companyId.trim());
+  }
+  return Array.from(collected);
+}
+
 exports.getParts = async (req, res) => {
   try {
+    const result = await query(`SELECT * FROM dbo.Parts ORDER BY partNumber ASC`);
+    const allParts = result.recordset.map(normalizePartRow).filter(Boolean);
     if (req.user?.role === 'COMPANY') {
       if (!req.user.companyId) {
         return res.json({ parts: [] });
       }
-      const result = await query(
-        `SELECT * FROM dbo.Parts WHERE companyId = @companyId ORDER BY partNumber ASC`,
-        { companyId: req.user.companyId },
-      );
-      return res.json({ parts: result.recordset });
+      return res.json({
+        parts: allParts.filter((pt) => pt.companyIds.includes(req.user.companyId)),
+      });
     }
-    const result = await query(`SELECT * FROM dbo.Parts ORDER BY partNumber ASC`);
-    return res.json({ parts: result.recordset });
+    return res.json({ parts: allParts });
   } catch (err) {
     console.error('customerPartController.getParts error:', err);
     return res.status(500).json({ error: 'Unable to load parts master.' });
@@ -104,9 +142,12 @@ exports.createPart = async (req, res) => {
     }
 
     const isCompanyCaller = req.user?.role === 'COMPANY';
-    const resolvedCompanyId = isCompanyCaller
-      ? req.user.companyId || null
-      : companyId || (Array.isArray(companyIds) && companyIds[0]) || null;
+    const resolvedCompanyIds = isCompanyCaller
+      ? req.user.companyId
+        ? [req.user.companyId]
+        : []
+      : resolveCompanyIdsList(companyId, companyIds);
+    const resolvedCompanyId = resolvedCompanyIds[0] || null;
 
     let resolvedCustomer = customer || '';
     if (isCompanyCaller && resolvedCompanyId) {
@@ -119,11 +160,12 @@ exports.createPart = async (req, res) => {
     const id = `part-${Date.now()}`;
     const normNo = partNumber.trim().toUpperCase();
     await query(
-      `INSERT INTO dbo.Parts (id, companyId, partNumber, partName, customer, facility, currentRevision, drawingNumber, materialGrade, processType, specifications)
-       VALUES (@id, @companyId, @partNumber, @partName, @customer, @facility, @currentRevision, @drawingNumber, @materialGrade, @processType, @specifications)`,
+      `INSERT INTO dbo.Parts (id, companyId, companyIdsJson, partNumber, partName, customer, facility, currentRevision, drawingNumber, materialGrade, processType, specifications)
+       VALUES (@id, @companyId, @companyIdsJson, @partNumber, @partName, @customer, @facility, @currentRevision, @drawingNumber, @materialGrade, @processType, @specifications)`,
       {
         id,
         companyId: resolvedCompanyId,
+        companyIdsJson: JSON.stringify(resolvedCompanyIds),
         partNumber: normNo,
         partName: partName.trim(),
         customer: resolvedCustomer,
@@ -140,7 +182,7 @@ exports.createPart = async (req, res) => {
       part: {
         id,
         companyId: resolvedCompanyId,
-        companyIds: resolvedCompanyId ? [resolvedCompanyId] : [],
+        companyIds: resolvedCompanyIds,
         partNumber: normNo,
         partName: partName.trim(),
         customer: resolvedCustomer,
@@ -162,16 +204,17 @@ exports.updatePart = async (req, res) => {
   try {
     const { id } = req.params;
     const existingRes = await query(`SELECT TOP 1 * FROM dbo.Parts WHERE id = @id`, { id });
-    const existing = existingRes.recordset[0];
+    const existing = normalizePartRow(existingRes.recordset[0]);
     if (!existing) {
       return res.status(404).json({ error: 'Part record not found.' });
     }
-    if (req.user?.role === 'COMPANY' && existing.companyId !== req.user.companyId) {
+    if (req.user?.role === 'COMPANY' && !existing.companyIds.includes(req.user.companyId)) {
       return res.status(403).json({ error: 'You can only update parts belonging to your own company.' });
     }
 
     const {
       companyId,
+      companyIds,
       partNumber,
       partName,
       customer,
@@ -183,11 +226,16 @@ exports.updatePart = async (req, res) => {
       specifications,
     } = req.body || {};
 
-    const allowCompanyChange = req.user?.role !== 'COMPANY' && companyId !== undefined;
+    const allowCompanyChange =
+      req.user?.role !== 'COMPANY' && (companyId !== undefined || companyIds !== undefined);
+    const nextCompanyIds = allowCompanyChange
+      ? resolveCompanyIdsList(companyId, companyIds)
+      : existing.companyIds;
 
     await query(
       `UPDATE dbo.Parts
        SET companyId = CASE WHEN @hasCompanyId = 1 THEN @companyId ELSE companyId END,
+           companyIdsJson = CASE WHEN @hasCompanyId = 1 THEN @companyIdsJson ELSE companyIdsJson END,
            partNumber = COALESCE(@partNumber, partNumber),
            partName = COALESCE(@partName, partName),
            customer = COALESCE(@customer, customer),
@@ -201,7 +249,8 @@ exports.updatePart = async (req, res) => {
       {
         id,
         hasCompanyId: allowCompanyChange ? 1 : 0,
-        companyId: allowCompanyChange ? companyId || null : null,
+        companyId: allowCompanyChange ? nextCompanyIds[0] || null : null,
+        companyIdsJson: allowCompanyChange ? JSON.stringify(nextCompanyIds) : null,
         partNumber: partNumber?.trim() ? partNumber.trim().toUpperCase() : null,
         partName: partName?.trim() || null,
         customer: req.user?.role === 'COMPANY' ? null : customer !== undefined ? customer.trim() : null,
@@ -215,7 +264,7 @@ exports.updatePart = async (req, res) => {
     );
 
     const updated = await query(`SELECT TOP 1 * FROM dbo.Parts WHERE id = @id`, { id });
-    return res.json({ part: updated.recordset[0] });
+    return res.json({ part: normalizePartRow(updated.recordset[0]) });
   } catch (err) {
     console.error('customerPartController.updatePart error:', err);
     return res.status(500).json({ error: 'Unable to update part record.' });
@@ -225,12 +274,12 @@ exports.updatePart = async (req, res) => {
 exports.deletePart = async (req, res) => {
   try {
     const { id } = req.params;
-    const existingRes = await query(`SELECT TOP 1 id, companyId FROM dbo.Parts WHERE id = @id`, { id });
-    const existing = existingRes.recordset[0];
+    const existingRes = await query(`SELECT TOP 1 * FROM dbo.Parts WHERE id = @id`, { id });
+    const existing = normalizePartRow(existingRes.recordset[0]);
     if (!existing) {
       return res.status(404).json({ error: 'Part record not found.' });
     }
-    if (req.user?.role === 'COMPANY' && existing.companyId !== req.user.companyId) {
+    if (req.user?.role === 'COMPANY' && !existing.companyIds.includes(req.user.companyId)) {
       return res.status(403).json({ error: 'You can only remove parts belonging to your own company.' });
     }
     await query(`DELETE FROM dbo.Parts WHERE id = @id`, { id });

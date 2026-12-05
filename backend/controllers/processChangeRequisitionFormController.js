@@ -89,26 +89,66 @@ exports.createPCRF = async (req, res) => {
       }
     }
 
+    const validChangeTypes = ['Process', 'Product', 'Process & Product'];
+    const resolvedChangeType = validChangeTypes.includes(body.changeType)
+      ? body.changeType
+      : 'Process';
+
+    if (req.user?.role !== 'ADMIN') {
+      const userAccessRes = await query(`SELECT TOP 1 changeAccess FROM dbo.Users WHERE id = @id`, {
+        id: req.user.id,
+      });
+      const userChangeAccess =
+        userAccessRes.recordset[0]?.changeAccess || req.user?.changeAccess || 'Both';
+      const allowedTypes =
+        userChangeAccess === 'Process'
+          ? ['Process']
+          : userChangeAccess === 'Product'
+          ? ['Product']
+          : ['Process', 'Product', 'Process & Product'];
+      if (!allowedTypes.includes(resolvedChangeType)) {
+        return res.status(403).json({
+          error: `Your account is only authorized to initiate ${userChangeAccess} Change requisitions.`,
+        });
+      }
+    }
+
     if (!resolvedCustomer || !body.partName || !body.partNo || !body.reasonForChange) {
       return res
         .status(400)
         .json({ error: 'Customer, Part Name, Part No, and Reason are required.' });
     }
 
-    const countRes = await query(`SELECT COUNT(*) AS total FROM dbo.ChangeRequests`);
-    const nextSeq = 1 + (countRes.recordset[0]?.total || 0);
-    const year = new Date().getFullYear();
+    const sanitizedCode =
+      String(body.partNo || '')
+        .trim()
+        .toUpperCase()
+        .replace(/\s+/g, '-')
+        .replace(/[^A-Z0-9._-]/g, '') || 'SACL';
+    const prefix = `${sanitizedCode}/`;
+    const existingRes = await query(
+      `SELECT pcrfNo FROM dbo.ChangeRequests WHERE pcrfNo LIKE @prefix`,
+      { prefix: `${prefix}%` },
+    );
+    let maxSeq = 0;
+    for (const row of existingRes.recordset || []) {
+      const upper = String(row.pcrfNo || '').trim().toUpperCase();
+      if (!upper.startsWith(prefix)) continue;
+      const seqNum = Number.parseInt(upper.slice(prefix.length).split('/')[0], 10);
+      if (!Number.isNaN(seqNum) && seqNum > maxSeq) maxSeq = seqNum;
+    }
     const id = `pcrf-${Date.now()}`;
-    const pcrfNo = `PCRF-${year}-${String(nextSeq).padStart(3, '0')}`;
+    const pcrfNo = `${sanitizedCode}/${String(maxSeq + 1).padStart(3, '0')}/01`;
     const today = new Date().toISOString().slice(0, 10);
     const actorName = req.user?.name || body.createdBy || '';
     const actorEmpId = req.user?.employeeId || body.createdByEmployeeId || '';
     const actorRole = req.user?.role || 'EMPLOYEE';
+    const resolvedFacilityScope = body.facilityScope || 'Machine Shop';
 
     const form1 = {
       pcrfNo,
       requisitionBy: actorName,
-      requisitionerSign: actorName,
+      requisitionerSign: `${actorName} (${today})`,
       department: body.department || req.user?.department || '',
       requisitionerHodSign: '',
       date: today,
@@ -116,37 +156,39 @@ exports.createPCRF = async (req, res) => {
       partName: body.partName,
       partNo: body.partNo,
       classifications: body.classifications?.length ? body.classifications : ['Method'],
-      changeType: body.changeType || 'Process',
-      facilityScope: body.facilityScope || 'Machine Shop',
+      changeType: resolvedChangeType,
+      facilityScope: resolvedFacilityScope,
       particularsRows: [
         {
           id: `part-${Date.now()}`,
-          particulars: body.particulars || 'Process Parameter Modification',
+          particulars: (body.particulars || '').trim() || 'Process Parameter Modification',
           currentStatus: body.currentStatus || 'Baseline process state',
           changeRequired: body.changeRequired || body.reasonForChange,
           targetFacility:
-            body.facilityScope === 'Foundry'
+            resolvedFacilityScope === 'Foundry'
               ? 'F'
-              : body.facilityScope === 'Machine Shop'
+              : resolvedFacilityScope === 'Machine Shop'
               ? 'M'
               : 'F&M',
         },
       ],
       reasonForChange: body.reasonForChange,
       reasonFacilityApplicable:
-        body.facilityScope === 'Foundry'
+        resolvedFacilityScope === 'Foundry'
           ? 'Foundry'
-          : body.facilityScope === 'Machine Shop'
+          : resolvedFacilityScope === 'Machine Shop'
           ? 'Machine Shop'
           : 'Both',
       cftCommentsFoundry: '',
       cftFoundryFeasibility: 'Pending',
       cftLeaderFoundrySign: '',
       cftLeaderFoundryDate: '',
+      foundryApprovalStatus: 'Pending',
       cftCommentsMachineShop: '',
       cftMachineShopFeasibility: 'Pending',
       cftLeaderMachineShopSign: '',
       cftLeaderMachineShopDate: '',
+      machineShopApprovalStatus: 'Pending',
       internalApprovalStatus: 'Pending',
       internalApprovalOtherText: '',
       approvingAuthority: '',
@@ -156,7 +198,12 @@ exports.createPCRF = async (req, res) => {
       customerCommunicationDetail: '',
       changeReflectionInSOP: false,
       sopDocumentRef: '',
-      forwardedTo: 'Department HOD / CFT',
+      forwardedTo:
+        resolvedFacilityScope === 'Foundry'
+          ? 'Foundry CFT / HOF'
+          : resolvedFacilityScope === 'Machine Shop'
+          ? 'Machine Shop CFT / HOD'
+          : 'Foundry & Machine Shop CFT',
     };
 
     const resolvedRev = (body.currentRevision || 'Rev 01').trim();
@@ -197,15 +244,16 @@ exports.createPCRF = async (req, res) => {
         createdByEmployeeId: actorEmpId,
         dueDate: body.dueDate || today,
         workflowJson: JSON.stringify([
-          { key: 'PCRF', label: 'Process Change Requisition', status: 'IN_PROGRESS' },
-          { key: 'FEASIBILITY', label: 'Feasibility Report', status: 'PENDING' },
-          { key: 'RISK_ANALYSIS', label: 'Risk Analysis', status: 'PENDING' },
-          { key: 'TIMING_PLAN', label: 'Timing Plan', status: 'PENDING' },
-          { key: 'INTERNAL_APPROVAL', label: 'Plant Head / Internal Approval', status: 'PENDING' },
-          { key: 'CHANGE_CHECKLIST', label: 'Change Management Checklist', status: 'PENDING' },
-          { key: 'PTR', label: 'PTR Initiation', status: 'PENDING' },
-          { key: 'PPAP', label: 'PPAP Initiation', status: 'PENDING' },
-          { key: 'CLOSURE', label: 'Final Closure', status: 'PENDING' },
+          { key: 'PCRF', label: '01 Change Initiation', status: 'IN_PROGRESS' },
+          { key: 'CHANGE_CHECKLIST', label: '02 Change Tracking', status: 'PENDING' },
+          { key: 'FEASIBILITY', label: '03 Feasibility Report', status: 'PENDING' },
+          { key: 'RISK_ANALYSIS', label: '04 Risk Analysis', status: 'PENDING' },
+          { key: 'INTERNAL_APPROVAL', label: 'Unit Head Internal Approval', status: 'PENDING' },
+          { key: 'TIMING_PLAN', label: '05 Timing Plan', status: 'PENDING' },
+          { key: 'PTR', label: '06 PTR Initiation', status: 'PENDING' },
+          { key: 'PPAP', label: '07 PPAP Initiation', status: 'PENDING' },
+          { key: 'CLOSEOUT_SOPS', label: 'Close-Out: Update SOPs & Controls', status: 'PENDING' },
+          { key: 'CLOSURE', label: 'Close-Out: Close & Record Impact', status: 'PENDING' },
         ]),
         documentsJson: JSON.stringify([]),
         activityHistoryJson: JSON.stringify([
@@ -269,6 +317,11 @@ exports.saveProcessChangeRequisitionForm = async (req, res) => {
     const existing = await fetchFullPCRF(id);
     if (!existing) {
       return res.status(404).json({ error: 'Change request not found.' });
+    }
+    if (req.user?.role === 'EMPLOYEE') {
+      return res.status(403).json({
+        error: 'Employees can initiate change requisitions and track status, but cannot modify review forms after initiation.',
+      });
     }
     if (req.user?.role === 'COMPANY' && existing.companyId !== req.user.companyId) {
       return res.status(403).json({ error: 'You are only permitted to update your own company records.' });

@@ -257,16 +257,23 @@ export const api = {
       body: JSON.stringify({ data, actorName, actorRole }),
     });
   },
+  submitStageForApproval(pcrfId: string, comments?: string) {
+    return apiJson<{ pcrf: ChangeRequestRecord }>(`/api/pcrfs/${pcrfId}/submit-stage`, {
+      method: 'POST',
+      body: JSON.stringify({ comments: comments || '' }),
+    });
+  },
   submitDecision(
     pcrfId: string,
     decision: 'APPROVE' | 'REJECT' | 'RETURN',
     actorName: string,
     actorRole: UserRole,
     comments: string,
+    facilityTrack?: 'Foundry' | 'Machine Shop',
   ) {
     return apiJson<{ pcrf: ChangeRequestRecord }>(`/api/pcrfs/${pcrfId}/decision`, {
       method: 'POST',
-      body: JSON.stringify({ decision, actorName, actorRole, comments }),
+      body: JSON.stringify({ decision, actorName, actorRole, comments, facilityTrack }),
     });
   },
   getNotifications() {

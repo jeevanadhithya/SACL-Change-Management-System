@@ -83,6 +83,7 @@ BEGIN
     email               NVARCHAR(150) NOT NULL,
     phone               NVARCHAR(32)  NULL,
     role                NVARCHAR(32)  NOT NULL,
+    changeAccess        NVARCHAR(32)  NOT NULL CONSTRAINT DF_Users_ChangeAccess DEFAULT (N'Both'),
     department          NVARCHAR(120) NOT NULL,
     title               NVARCHAR(150) NOT NULL,
     facility            NVARCHAR(64)  NOT NULL,
@@ -100,7 +101,7 @@ BEGIN
       role IN (
         N'ADMIN',
         N'EMPLOYEE',
-        N'COMPANY_USER',
+        N'COMPANY',
         N'HOD',
         N'HOF',
         N'COF',
@@ -108,6 +109,9 @@ BEGIN
         N'CFT_LEADER',
         N'PLANT_HEAD'
       )
+    ),
+    CONSTRAINT CK_Users_ChangeAccess CHECK (
+      changeAccess IN (N'Process', N'Product', N'Both')
     ),
     CONSTRAINT CK_Users_Facility CHECK (
       facility IN (N'Foundry', N'Machine Shop', N'Quality', N'Corporate')
@@ -151,6 +155,7 @@ BEGIN
   CREATE TABLE dbo.Parts (
     id               NVARCHAR(64)  NOT NULL CONSTRAINT PK_Parts PRIMARY KEY,
     companyId        NVARCHAR(64)  NULL CONSTRAINT FK_Parts_Companies FOREIGN KEY REFERENCES dbo.Companies(id),
+    companyIdsJson   NVARCHAR(MAX) NULL,
     partNumber       NVARCHAR(64)  NOT NULL CONSTRAINT UQ_Parts_PartNumber UNIQUE,
     partName         NVARCHAR(200) NOT NULL,
     customer         NVARCHAR(200) NOT NULL,
@@ -375,14 +380,30 @@ IF COL_LENGTH(N'dbo.Users', N'emailNotifications') IS NULL
 IF COL_LENGTH(N'dbo.Users', N'inAppNotifications') IS NULL
   ALTER TABLE dbo.Users ADD inAppNotifications BIT NOT NULL CONSTRAINT DF_Users_InAppNotif DEFAULT (1);
 
+IF COL_LENGTH(N'dbo.Users', N'changeAccess') IS NULL
+  ALTER TABLE dbo.Users ADD changeAccess NVARCHAR(32) NOT NULL CONSTRAINT DF_Users_ChangeAccess DEFAULT (N'Both');
+
 IF COL_LENGTH(N'dbo.Users', N'updatedAt') IS NULL
   ALTER TABLE dbo.Users ADD updatedAt DATETIME2 NOT NULL CONSTRAINT DF_Users_UpdatedAt DEFAULT (SYSUTCDATETIME());
 GO
 
 UPDATE dbo.Users SET username = employeeId WHERE username IS NULL;
+UPDATE dbo.Users SET changeAccess = N'Both' WHERE changeAccess IS NULL OR changeAccess NOT IN (N'Process', N'Product', N'Both');
 GO
 
--- 3.2 Refresh CK_Users_Role constraint to guarantee all 9 RBAC roles (incl. COMPANY_USER)
+IF NOT EXISTS (
+  SELECT 1
+  FROM sys.check_constraints
+  WHERE name = N'CK_Users_ChangeAccess'
+    AND parent_object_id = OBJECT_ID(N'dbo.Users')
+)
+BEGIN
+  ALTER TABLE dbo.Users
+    ADD CONSTRAINT CK_Users_ChangeAccess CHECK (changeAccess IN (N'Process', N'Product', N'Both'));
+END;
+GO
+
+-- 3.2 Normalize legacy COMPANY_USER role and refresh CK_Users_Role constraint (incl. COMPANY)
 IF EXISTS (
   SELECT 1
   FROM sys.check_constraints
@@ -393,12 +414,16 @@ BEGIN
   ALTER TABLE dbo.Users DROP CONSTRAINT CK_Users_Role;
 END;
 
+UPDATE dbo.Users
+SET role = N'COMPANY'
+WHERE role = N'COMPANY_USER' OR companyId IS NOT NULL;
+
 ALTER TABLE dbo.Users
   ADD CONSTRAINT CK_Users_Role CHECK (
     role IN (
       N'ADMIN',
       N'EMPLOYEE',
-      N'COMPANY_USER',
+      N'COMPANY',
       N'HOD',
       N'HOF',
       N'COF',
@@ -409,9 +434,12 @@ ALTER TABLE dbo.Users
   );
 GO
 
--- 3.3 Ensure dbo.Parts has Company Manufactured Part columns
+-- 3.3 Ensure dbo.Parts has Company Manufactured Part columns (including multi-company JSON)
 IF COL_LENGTH(N'dbo.Parts', N'companyId') IS NULL
   ALTER TABLE dbo.Parts ADD companyId NVARCHAR(64) NULL CONSTRAINT FK_Parts_Companies FOREIGN KEY REFERENCES dbo.Companies(id);
+
+IF COL_LENGTH(N'dbo.Parts', N'companyIdsJson') IS NULL
+  ALTER TABLE dbo.Parts ADD companyIdsJson NVARCHAR(MAX) NULL;
 
 IF COL_LENGTH(N'dbo.Parts', N'drawingNumber') IS NULL
   ALTER TABLE dbo.Parts ADD drawingNumber NVARCHAR(100) NULL;
@@ -424,6 +452,11 @@ IF COL_LENGTH(N'dbo.Parts', N'processType') IS NULL
 
 IF COL_LENGTH(N'dbo.Parts', N'specifications') IS NULL
   ALTER TABLE dbo.Parts ADD specifications NVARCHAR(500) NULL;
+GO
+
+UPDATE dbo.Parts
+SET companyIdsJson = CONCAT(N'["', companyId, N'"]')
+WHERE companyId IS NOT NULL AND companyIdsJson IS NULL;
 GO
 
 -- ============================================================================
@@ -479,6 +512,7 @@ SELECT
   u.email,
   u.phone,
   u.role,
+  u.changeAccess,
   u.department,
   u.title,
   u.facility,
@@ -707,21 +741,69 @@ END;
 GO
 
 -- ============================================================================
--- SECTION 7: SEED DATA — 8 CORE SAKTHI AUTO USERS (ZERO FAKE BUSINESS DATA)
--- Provisions ONLY the 8 Sakthi Auto portal role accounts:
---   1. EMP101  — R. Karthik         (Employee)
---   2. HOD201  — S. Muruganandam    (HOD)
---   3. HOF301  — K. Natarajan       (HOF)
---   4. COF302  — M. Senthil Kumar   (COF)
---   5. CFT401  — P. Anitha          (CFT Member)
---   6. CFTL01  — D. Prakash Raj     (CFT Leader)
---   7. PH001   — N. Chandrasekhar   (Plant Head)
---   8. ADM001  — V. Balasubramanian (Admin)
---
--- Default login password for newly inserted accounts: password123
--- Existing customized profile details & passwords on matched users are preserved.
+-- SECTION 7: SEED DATA — SAKTHI AUTO USERS, OEM CUSTOMER COMPANIES & PARTS
+-- Provisions:
+--   1. Core 8 Sakthi Auto Internal Accounts (ADM001, EMP101, HOD201, HOF301,
+--      COF302, CFT401, CFTL01, PH001 | Password: password123)
+--   2. 4 OEM Customer Companies supplied by Sakthi Auto (TML-PV, MM-AUTO, MSIL-01, ALL-CV)
+--   3. 4 Customer Portal Logins with JWT role COMPANY (TATA_PORTAL, MAHINDRA_PORTAL,
+--      MARUTI_PORTAL, ASHOK_PORTAL | Password: password123)
+--   4. 5 Core Departments & CFT Units (MSH, FND, QA, NPD, TLG)
+--   5. 4 Components Manufactured by Sakthi Auto for OEM Customer Companies
 -- ============================================================================
 
+-- Remove deprecated placeholder units (SACL-U1 / SACL-U2) if upgrading an older database
+DELETE FROM dbo.Users
+WHERE UPPER(employeeId) IN (N'SACL_U1', N'SACL_U2')
+   OR companyId IN (SELECT id FROM dbo.Companies WHERE code IN (N'SACL-U1', N'SACL-U2'));
+
+UPDATE dbo.Parts
+SET companyId = NULL, companyIdsJson = NULL
+WHERE companyId IN (SELECT id FROM dbo.Companies WHERE code IN (N'SACL-U1', N'SACL-U2'));
+
+UPDATE dbo.ChangeRequests
+SET companyId = NULL
+WHERE companyId IN (SELECT id FROM dbo.Companies WHERE code IN (N'SACL-U1', N'SACL-U2'));
+
+DELETE FROM dbo.Companies WHERE code IN (N'SACL-U1', N'SACL-U2');
+GO
+
+-- 7.1 Seed OEM Customer Companies
+MERGE dbo.Companies AS target
+USING (VALUES
+  (
+    N'comp-tml', N'TML-PV', N'Tata Motors Ltd.', N'Passenger Vehicles Division',
+    N'Foundry & Machine Shop', N'Pune, Maharashtra', N'27AAACT2727Q1ZW', N'sqa.tata@tatamotors.com', 1
+  ),
+  (
+    N'comp-mm', N'MM-AUTO', N'Mahindra & Mahindra Ltd.', N'Automotive & Farm Division',
+    N'Foundry & Machine Shop', N'Chakan, Pune', N'27AAACM3025E1ZZ', N'sqa.mahindra@mahindra.com', 1
+  ),
+  (
+    N'comp-msil', N'MSIL-01', N'Maruti Suzuki India Ltd.', N'Powertrain & Chassis Sourcing',
+    N'Machine Shop', N'Gurugram, Haryana', N'06AAACM0829Q1Z8', N'vd.maruti@maruti.co.in', 1
+  ),
+  (
+    N'comp-all', N'ALL-CV', N'Ashok Leyland Ltd.', N'Commercial Vehicles Division',
+    N'Machine Shop', N'Ennore / Hosur, Tamil Nadu', N'33AAACA4651L1Z6', N'sqa.leyland@ashokleyland.com', 1
+  )
+) AS src (id, code, name, unitName, facilityType, location, gstOrRegNo, contactEmail, active)
+ON target.id = src.id OR UPPER(target.code) = UPPER(src.code)
+WHEN MATCHED THEN
+  UPDATE SET
+    target.name         = src.name,
+    target.unitName     = src.unitName,
+    target.facilityType = src.facilityType,
+    target.location     = src.location,
+    target.gstOrRegNo   = COALESCE(target.gstOrRegNo, src.gstOrRegNo),
+    target.contactEmail = COALESCE(target.contactEmail, src.contactEmail),
+    target.active       = src.active
+WHEN NOT MATCHED THEN
+  INSERT (id, code, name, unitName, facilityType, location, gstOrRegNo, contactEmail, active)
+  VALUES (src.id, src.code, src.name, src.unitName, src.facilityType, src.location, src.gstOrRegNo, src.contactEmail, src.active);
+GO
+
+-- 7.2 Seed 8 Internal Sakthi Auto Users + 4 Customer Company Users (role = COMPANY)
 MERGE dbo.Users AS target
 USING (VALUES
   (
@@ -791,8 +873,44 @@ USING (VALUES
     N'u-admin', N'ADM001', N'ADM001', N'V. Balasubramanian', N'admin@sakthiauto.com', N'+91 4259 234100',
     N'ADMIN', N'Corporate IT & Systems', N'System Administrator', N'Corporate',
     N'Pollachi Corporate HQ, Tamil Nadu',
-    N'System governance, JWT access control, and plant master administration.',
+    N'System governance, access control, and customer portal administration.',
     N'VB', 1, 1, NULL,
+    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
+    1
+  ),
+  (
+    N'u-comp-tml', N'TATA_PORTAL', N'TATA_PORTAL', N'A. Deshmukh', N'sqa.tata@tatamotors.com', N'+91 20 6613 2100',
+    N'COMPANY', N'Passenger Vehicles Sourcing', N'Tata Motors Customer Portal User', N'Machine Shop',
+    N'Pune, Maharashtra',
+    N'Customer portal access for Tata Motors Ltd. components manufactured by Sakthi Auto.',
+    N'AD', 1, 1, N'comp-tml',
+    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
+    1
+  ),
+  (
+    N'u-comp-mm', N'MAHINDRA_PORTAL', N'MAHINDRA_PORTAL', N'S. Kulkarni', N'sqa.mahindra@mahindra.com', N'+91 2135 662400',
+    N'COMPANY', N'Supplier Quality Assurance', N'Mahindra Customer Portal User', N'Machine Shop',
+    N'Chakan, Pune',
+    N'Customer portal access for Mahindra & Mahindra Ltd. components manufactured by Sakthi Auto.',
+    N'SK', 1, 1, N'comp-mm',
+    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
+    1
+  ),
+  (
+    N'u-comp-msil', N'MARUTI_PORTAL', N'MARUTI_PORTAL', N'R. Verma', N'vd.maruti@maruti.co.in', N'+91 124 234 6721',
+    N'COMPANY', N'Vendor Development', N'Maruti Suzuki Customer Portal User', N'Machine Shop',
+    N'Gurugram, Haryana',
+    N'Customer portal access for Maruti Suzuki India Ltd. components manufactured by Sakthi Auto.',
+    N'RV', 1, 1, N'comp-msil',
+    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
+    1
+  ),
+  (
+    N'u-comp-all', N'ASHOK_PORTAL', N'ASHOK_PORTAL', N'V. Subramanian', N'sqa.leyland@ashokleyland.com', N'+91 44 2539 1000',
+    N'COMPANY', N'Commercial Vehicles Quality', N'Ashok Leyland Customer Portal User', N'Machine Shop',
+    N'Ennore / Hosur, Tamil Nadu',
+    N'Customer portal access for Ashok Leyland Ltd. components manufactured by Sakthi Auto.',
+    N'VS', 1, 1, N'comp-all',
     N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
     1
   )
@@ -806,6 +924,8 @@ ON UPPER(target.employeeId) = UPPER(src.employeeId)
 WHEN MATCHED THEN
   UPDATE SET
     target.username       = COALESCE(target.username, src.username),
+    target.role           = src.role,
+    target.companyId      = COALESCE(src.companyId, target.companyId),
     target.phone          = COALESCE(target.phone, src.phone),
     target.plantLocation  = COALESCE(target.plantLocation, src.plantLocation),
     target.bio            = COALESCE(target.bio, src.bio),
@@ -825,35 +945,115 @@ WHEN NOT MATCHED THEN
   );
 GO
 
+-- 7.3 Seed Sakthi Auto Departments & CFT Units
+MERGE dbo.Departments AS target
+USING (VALUES
+  (N'dept-msh', N'MSH', N'Machine Shop',                     N'Machine Shop', N'S. Muruganandam', 42),
+  (N'dept-fnd', N'FND', N'Foundry Operations',               N'Foundry',      N'K. Natarajan',    58),
+  (N'dept-qa',  N'QA',  N'Quality Assurance & Metrology',    N'Quality',      N'P. Anitha',       19),
+  (N'dept-npd', N'NPD', N'New Product Development & CFT',    N'Corporate',    N'D. Prakash Raj',  14),
+  (N'dept-tlg', N'TLG', N'Tooling, Jigs & Fixtures',         N'Machine Shop', N'R. Karthik',      16)
+) AS src (id, code, name, facility, hodName, memberCount)
+ON target.id = src.id OR UPPER(target.code) = UPPER(src.code)
+WHEN MATCHED THEN
+  UPDATE SET
+    target.name        = src.name,
+    target.facility    = src.facility,
+    target.hodName     = src.hodName,
+    target.memberCount = src.memberCount
+WHEN NOT MATCHED THEN
+  INSERT (id, code, name, facility, hodName, memberCount)
+  VALUES (src.id, src.code, src.name, src.facility, src.hodName, src.memberCount);
+GO
+
+-- 7.4 Seed Components Manufactured by Sakthi Auto for OEM Customer Companies
+MERGE dbo.Parts AS target
+USING (VALUES
+  (
+    N'part-sk-4410', N'comp-tml', N'["comp-tml"]',
+    N'SA-SK-4410', N'Steering Knuckle LH', N'Tata Motors Ltd.',
+    N'Foundry & Machine Shop', N'Rev 03', N'DRG-TML-4410-C',
+    N'SG 500/7 Ductile Iron', N'Disamatic Molding & HMC Machining',
+    N'ISO 2768-mK'
+  ),
+  (
+    N'part-bd-2180', N'comp-tml', N'["comp-tml","comp-mm"]',
+    N'SA-BD-2180', N'Ventilated Front Brake Disc', N'Tata Motors Ltd., Mahindra & Mahindra Ltd.',
+    N'Foundry & Machine Shop', N'Rev 02', N'DRG-OEM-2180-B',
+    N'FG 260 Grey Cast Iron', N'High-Pressure Molding & CNC Turning',
+    N'DTV <= 0.010mm'
+  ),
+  (
+    N'part-wh-5120', N'comp-msil', N'["comp-msil","comp-tml"]',
+    N'SA-WH-5120', N'Front Wheel Hub Assembly', N'Maruti Suzuki India Ltd., Tata Motors Ltd.',
+    N'Machine Shop', N'Rev 01', N'DRG-OEM-5120-A',
+    N'SG 500/7 Ductile Iron', N'CNC Turning & Multi-Spindle Drilling',
+    N'PCD Ø108 ±0.05mm'
+  ),
+  (
+    N'part-ch-3305', N'comp-all', N'["comp-all"]',
+    N'SA-CH-3305', N'Differential Carrier Housing', N'Ashok Leyland Ltd.',
+    N'Machine Shop', N'Rev 04', N'DRG-ALL-3305-D',
+    N'SG 450/10 Ductile Iron', N'Horizontal Boring & CMM Inspection',
+    N'Bore Concentricity <= 0.020mm'
+  )
+) AS src (
+  id, companyId, companyIdsJson, partNumber, partName, customer,
+  facility, currentRevision, drawingNumber, materialGrade, processType, specifications
+)
+ON target.id = src.id OR UPPER(target.partNumber) = UPPER(src.partNumber)
+WHEN MATCHED THEN
+  UPDATE SET
+    target.companyId       = src.companyId,
+    target.companyIdsJson  = src.companyIdsJson,
+    target.partName        = src.partName,
+    target.customer        = src.customer,
+    target.facility        = src.facility,
+    target.currentRevision = src.currentRevision,
+    target.drawingNumber   = src.drawingNumber,
+    target.materialGrade   = src.materialGrade,
+    target.processType     = src.processType,
+    target.specifications  = src.specifications
+WHEN NOT MATCHED THEN
+  INSERT (
+    id, companyId, companyIdsJson, partNumber, partName, customer,
+    facility, currentRevision, drawingNumber, materialGrade, processType, specifications
+  )
+  VALUES (
+    src.id, src.companyId, src.companyIdsJson, src.partNumber, src.partName, src.customer,
+    src.facility, src.currentRevision, src.drawingNumber, src.materialGrade, src.processType, src.specifications
+  );
+GO
+
 -- ============================================================================
 -- SECTION 8: VERIFICATION & HEALTH CHECK QUERIES
 -- ============================================================================
 
--- 8.1 Verify Active Database Portal Accounts (Powers Login Role-Based Portal Access)
+-- 8.1 Verify Active Database Portal Accounts (Internal + Customer Companies)
 SELECT
   employeeId,
   username,
   name,
   role,
+  changeAccess,
+  companyCode,
+  companyName,
   department,
   title,
   facility,
-  phone,
-  plantLocation,
-  avatarInitials,
   active
 FROM dbo.vw_UserDirectory
 ORDER BY
   CASE role
-    WHEN N'EMPLOYEE'     THEN 1
-    WHEN N'HOD'          THEN 2
-    WHEN N'HOF'          THEN 3
-    WHEN N'COF'          THEN 4
-    WHEN N'CFT'          THEN 5
-    WHEN N'CFT_LEADER'   THEN 6
-    WHEN N'PLANT_HEAD'   THEN 7
-    WHEN N'ADMIN'        THEN 8
-    WHEN N'COMPANY_USER' THEN 9
+    WHEN N'EMPLOYEE'   THEN 1
+    WHEN N'HOD'        THEN 2
+    WHEN N'HOF'        THEN 3
+    WHEN N'COF'        THEN 4
+    WHEN N'CFT'        THEN 5
+    WHEN N'CFT_LEADER' THEN 6
+    WHEN N'PLANT_HEAD' THEN 7
+    WHEN N'ADMIN'      THEN 8
+    WHEN N'COMPANY'    THEN 9
     ELSE 10
   END,
   employeeId ASC;

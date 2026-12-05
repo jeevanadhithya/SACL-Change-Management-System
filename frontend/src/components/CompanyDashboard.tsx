@@ -21,23 +21,13 @@ import type { CreateCompanyAccountPayload } from '../api/client';
 import type {
   ChangeRequestRecord,
   CompanyRecord,
-  FormIdentifier,
   PartMasterRecord,
   UserAccount,
 } from '../types/pcms';
 import { partBelongsToCompany, WORKFLOW_STAGE_ORDER } from '../utils/workflow';
 import { notifyError, notifySuccess } from '../utils/notify';
 import { RoleDisplayLabel, StatusText } from './ui/StatusBadge';
-
-const COMPANY_DOCUMENT_FORMS: Array<{ formKey: FormIdentifier; code: string; label: string }> = [
-  { formKey: 'form1', code: 'QF/07/MRO-15', label: '01 Change Initiation (PCRF)' },
-  { formKey: 'form5', code: 'QF/07/MRO-03', label: '02 Change Tracking' },
-  { formKey: 'form2', code: 'QF/07/MRO-02', label: '03 Feasibility Report' },
-  { formKey: 'form3', code: 'QF/07/MKT-14', label: '04 Risk Analysis' },
-  { formKey: 'form4', code: 'QF/07/MKT-08', label: '05 Timing Plan' },
-  { formKey: 'form6', code: 'QF/07/MRO-16', label: '06 PTR Initiation' },
-  { formKey: 'form7', code: 'QF/07/MRO-05', label: '07 PPAP Report' },
-];
+import type { PrintFormSelection } from './print/OfficialFormsPrintTemplates';
 
 interface CompanyDashboardProps {
   user: UserAccount;
@@ -49,7 +39,7 @@ interface CompanyDashboardProps {
   onCreatePart: (payload: Partial<PartMasterRecord>) => Promise<void>;
   onDeletePart: (id: string) => Promise<void>;
   onOpenPCRF: (id: string) => void;
-  onPrintForm?: (pcrfId: string, formKey: FormIdentifier) => void;
+  onPrintForm?: (pcrfId: string, formKey: PrintFormSelection) => void;
   onCreatePCRF: (companyId?: string) => void;
 }
 
@@ -136,7 +126,7 @@ export function CompanyDashboard({
         department: newDept.trim() || unitName,
       });
       notifySuccess(
-        `Created company user "${newUsername.trim()}" (JWT Role: COMPANY) for ${companyCode}.`,
+        `Created company user "${newUsername.trim()}" for ${companyCode}.`,
       );
       setNewUsername('');
       setNewFullName('');
@@ -201,8 +191,12 @@ export function CompanyDashboard({
             <span className="font-semibold text-emerald-700">Customer Company Portal</span>
           </div>
           <h2 className="text-2xl leading-8 font-extrabold text-[#111318] tracking-tight">
-            {companyName} — Company Dashboard
+            {companyName}
           </h2>
+          <p className="text-xs text-[#5C6470]">
+            Product &amp; Process Change Request Portal · Components manufactured by Sakthi Auto Component Limited for{' '}
+            {companyName}
+          </p>
           <p className="text-xs text-[#5C6470]">
             {unitName} · Signed in as <strong className="text-[#111318]">{user.name}</strong> (
             <span className="font-mono">{user.username || user.employeeId}</span>)
@@ -227,7 +221,7 @@ export function CompanyDashboard({
             className="btn-primary"
           >
             <Plus className="w-4 h-4" />
-            <span>Raise Change Request</span>
+            <span>Initiate Process Change Requisition</span>
           </button>
         </div>
       </div>
@@ -365,8 +359,7 @@ export function CompanyDashboard({
                   Company Users &amp; Team Accounts ({companyUsers.length})
                 </h3>
                 <p className="text-xs text-[#5C6470]">
-                  Create customer portal login credentials (JWT Role: COMPANY) for team members within{' '}
-                  {companyName}.
+                  Create portal user accounts for {companyName}.
                 </p>
               </div>
             </div>
@@ -436,14 +429,14 @@ export function CompanyDashboard({
                 </div>
                 <div>
                   <label htmlFor="cd-user-role" className="field-label">
-                    Assigned JWT Role
+                    Role
                   </label>
                   <input
                     id="cd-user-role"
                     type="text"
                     readOnly
-                    value="COMPANY (Customer Portal JWT Role)"
-                    className="field-input bg-[#F4F5F7] font-mono text-xs font-bold text-[#D97700] cursor-not-allowed"
+                    value="Company"
+                    className="field-input bg-[#F4F5F7] text-xs font-bold text-[#D97700] cursor-not-allowed"
                   />
                 </div>
                 <div>
@@ -543,10 +536,10 @@ export function CompanyDashboard({
               </div>
               <div>
                 <h3 className="text-sm font-bold text-[#111318]">
-                  Parts Manufactured by Sakthi Auto for {companyName} ({companyParts.length})
+                  Components Manufactured by Sakthi Auto for {companyName} ({companyParts.length})
                 </h3>
                 <p className="text-xs text-[#5C6470]">
-                  Components, drawings, and specifications manufactured by Sakthi Auto for {companyName}.
+                  Active components supplied by Sakthi Auto Component Limited to {companyName}.
                 </p>
               </div>
             </div>
@@ -693,9 +686,11 @@ export function CompanyDashboard({
             <table className="w-full text-left border-collapse text-sm">
               <thead>
                 <tr className="bg-[#F8F9FB] border-b border-[#E4E7EC] text-[11px] font-semibold text-[#5C6470] uppercase tracking-wider">
-                  <th className="h-10 px-6">Part &amp; Drawing No.</th>
-                  <th className="h-10 px-4">Part Name</th>
-                  <th className="h-10 px-4">Material &amp; Process</th>
+                  <th className="h-10 px-6">Part No.</th>
+                  <th className="h-10 px-4">Drawing No.</th>
+                  <th className="h-10 px-4">Component Name</th>
+                  <th className="h-10 px-4">Material</th>
+                  <th className="h-10 px-4">Process</th>
                   <th className="h-10 px-4">Revision</th>
                   <th className="h-10 px-6 text-right">Actions</th>
                 </tr>
@@ -703,33 +698,32 @@ export function CompanyDashboard({
               <tbody className="divide-y divide-[#E4E7EC]">
                 {companyParts.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-10 px-6 text-center text-xs text-[#5C6470]">
-                      No manufactured parts registered for {companyCode} yet.
+                    <td colSpan={7} className="py-10 px-6 text-center text-xs text-[#5C6470]">
+                      No manufactured components registered for {companyCode}.
                     </td>
                   </tr>
                 ) : (
                   companyParts.map((pt) => (
                     <tr key={pt.id} className="hover:bg-[#F8F9FB] transition-colors">
-                      <td className="py-4 px-6 font-mono text-xs font-bold text-[#111318]">
+                      <td className="py-4 px-6 font-mono text-xs font-bold text-[#111318] whitespace-nowrap">
                         {pt.partNumber}
-                        {pt.drawingNumber && (
-                          <p className="text-xs font-normal text-[#5C6470] mt-2">
-                            Drg: {pt.drawingNumber}
-                          </p>
-                        )}
                       </td>
-                      <td className="py-4 px-4">
-                        <p className="font-semibold text-[#111318]">{pt.partName}</p>
-                        <p className="text-xs text-[#5C6470] mt-2">{pt.specifications || '—'}</p>
+                      <td className="py-4 px-4 font-mono text-xs text-[#5C6470] whitespace-nowrap">
+                        {pt.drawingNumber || '—'}
+                      </td>
+                      <td className="py-4 px-4 font-semibold text-[#111318]">
+                        {pt.partName}
+                      </td>
+                      <td className="py-4 px-4 text-xs text-[#111318]">
+                        {pt.materialGrade || '—'}
                       </td>
                       <td className="py-4 px-4 text-xs text-[#5C6470]">
-                        <p className="text-[#111318]">{pt.materialGrade || '—'}</p>
-                        <p>{pt.processType || ''}</p>
+                        {pt.processType || '—'}
                       </td>
-                      <td className="py-4 px-4 font-mono text-xs font-bold text-[#D97700]">
+                      <td className="py-4 px-4 font-mono text-xs font-bold text-[#D97700] whitespace-nowrap">
                         {pt.currentRevision}
                       </td>
-                      <td className="py-4 px-6 text-right">
+                      <td className="py-4 px-6 text-right whitespace-nowrap">
                         <button
                           type="button"
                           onClick={async () => {
@@ -773,7 +767,7 @@ export function CompanyDashboard({
               className="btn-compact bg-[#121417] hover:bg-[#F28C00] text-white"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>New PCRF</span>
+              <span>Initiate Requisition</span>
             </button>
           </div>
           <div className="overflow-x-auto no-scrollbar">
@@ -849,10 +843,10 @@ export function CompanyDashboard({
               </div>
               <div>
                 <h3 className="text-sm font-bold text-[#111318]">
-                  {companyName} — Related Documents &amp; Official Forms
+                  {companyName} — Related Documents &amp; Quality Forms
                 </h3>
                 <p className="text-xs text-[#5C6470]">
-                  Only documents and 7-form change packages belonging strictly to {companyName} are shown here.
+                  Change request forms and supporting documents for {companyName}.
                 </p>
               </div>
             </div>
@@ -861,7 +855,7 @@ export function CompanyDashboard({
           <div className="p-6 space-y-6">
             {companyPcrfs.length === 0 ? (
               <p className="text-xs text-[#5C6470] text-center py-6">
-                No company documents or change dossiers are linked to {companyCode} yet.
+                No documents or change requests available for {companyCode}.
               </p>
             ) : (
               <div className="space-y-4">
@@ -880,30 +874,37 @@ export function CompanyDashboard({
                           </span>
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => onOpenPCRF(p.id)}
-                        className="btn-compact bg-[#121417] hover:bg-[#F28C00] text-white"
-                      >
-                        <span>Open Dossier</span>
-                        <ArrowUpRight className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                    {onPrintForm && (
-                      <div className="flex flex-wrap gap-2">
-                        {COMPANY_DOCUMENT_FORMS.map((f) => (
-                          <button
-                            key={f.formKey}
-                            type="button"
-                            onClick={() => onPrintForm(p.id, f.formKey)}
-                            className="btn-compact border border-[#D5DAE1] bg-white hover:border-[#F28C00] hover:text-[#D97700] text-[#111318]"
-                          >
-                            <Printer className="w-3.5 h-3.5" />
-                            <span>{f.label}</span>
-                          </button>
-                        ))}
+                      <div className="flex flex-wrap items-center gap-2">
+                        {onPrintForm &&
+                          (p.overallStatus === 'Closed' ? (
+                            <button
+                              type="button"
+                              onClick={() => onPrintForm(p.id, 'complete')}
+                              className="btn-compact bg-[#F28C00] hover:bg-[#D97700] text-white"
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                              <span>Print Complete Report</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => onPrintForm(p.id, 'complete')}
+                              className="btn-compact border border-[#D5DAE1] bg-white hover:border-[#F28C00] hover:text-[#D97700] text-[#111318]"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>Preview Print Format</span>
+                            </button>
+                          ))}
+                        <button
+                          type="button"
+                          onClick={() => onOpenPCRF(p.id)}
+                          className="btn-compact bg-[#121417] hover:bg-[#F28C00] text-white"
+                        >
+                          <span>Open Dossier</span>
+                          <ArrowUpRight className="w-3.5 h-3.5" />
+                        </button>
                       </div>
-                    )}
+                    </div>
                   </div>
                 ))}
               </div>

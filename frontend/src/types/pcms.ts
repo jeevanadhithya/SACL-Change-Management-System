@@ -9,6 +9,8 @@ export type UserRole =
   | 'CFT_LEADER'
   | 'PLANT_HEAD';
 
+export type ChangeAccessPermission = 'Process' | 'Product' | 'Both';
+
 export interface UserAccount {
   id: string;
   employeeId: string;
@@ -17,6 +19,7 @@ export interface UserAccount {
   email: string;
   phone?: string;
   role: UserRole;
+  changeAccess?: ChangeAccessPermission;
   department: string;
   title: string;
   facility: 'Foundry' | 'Machine Shop' | 'Corporate' | 'Quality';
@@ -108,7 +111,7 @@ export interface WorkflowStageState {
 }
 
 export type FacilityScope = 'Foundry' | 'Machine Shop' | 'Foundry & Machine Shop';
-export type ChangeCategoryType = 'Product' | 'Process';
+export type ChangeCategoryType = 'Product' | 'Process' | 'Process & Product';
 export type Classification4M = 'Man' | 'Machine' | 'Material' | 'Method';
 
 export interface PCRFParticularRow {
@@ -140,10 +143,12 @@ export interface Form1PCRF {
   cftFoundryFeasibility: 'Feasible' | 'Not Feasible' | 'Pending';
   cftLeaderFoundrySign: string;
   cftLeaderFoundryDate: string;
+  foundryApprovalStatus?: 'Pending' | 'Approved' | 'Rejected';
   cftCommentsMachineShop: string;
   cftMachineShopFeasibility: 'Feasible' | 'Not Feasible' | 'Pending';
   cftLeaderMachineShopSign: string;
   cftLeaderMachineShopDate: string;
+  machineShopApprovalStatus?: 'Pending' | 'Approved' | 'Rejected';
   internalApprovalStatus: 'Approved' | 'Rejected' | 'Others' | 'Pending';
   internalApprovalOtherText: string;
   approvingAuthority: string;
@@ -280,7 +285,7 @@ export interface Form5ChangeChecklist {
   productDescription: string;
   customerName: string;
   customerPartNo: string;
-  changeCategoryType: 'Prod. Change' | 'Desg. Change' | 'Proc. Change';
+  changeCategoryType: 'Prod. Change' | 'Desg. Change' | 'Proc. Change' | 'Proc. & Prod. Change';
   items: ChangeChecklistItem[];
   actualImplementationDate: string;
   actionsOnStockProduced: string;
@@ -407,6 +412,8 @@ export interface ActivityLogEntry {
   comments?: string;
 }
 
+export type StagePhase = 'FILLING' | 'AWAITING_APPROVAL';
+
 export interface ChangeRequestRecord {
   id: string;
   pcrfNo: string;
@@ -420,6 +427,7 @@ export interface ChangeRequestRecord {
   updatedAt: string;
   dueDate: string;
   currentStage: WorkflowStageKey;
+  stagePhase?: StagePhase;
   overallStatus: 'Draft' | 'In Review' | 'Approved' | 'In Implementation' | 'Returned' | 'Rejected' | 'Closed';
   workflow: WorkflowStageState[];
   form1: Form1PCRF;

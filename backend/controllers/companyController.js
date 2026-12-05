@@ -95,11 +95,12 @@ exports.createCompany = async (req, res) => {
       const empId = initialAccount.username.trim().toUpperCase();
       const passwordHash = await bcrypt.hash(initialAccount.password.trim(), 10);
       await query(
-        `INSERT INTO dbo.Users (id, employeeId, name, email, role, department, title, facility, companyId, passwordHash, active)
-         VALUES (@id, @employeeId, @name, @email, @role, @department, @title, @facility, @companyId, @passwordHash, 1)`,
+        `INSERT INTO dbo.Users (id, employeeId, username, name, email, role, department, title, facility, companyId, passwordHash, active)
+         VALUES (@id, @employeeId, @username, @name, @email, @role, @department, @title, @facility, @companyId, @passwordHash, 1)`,
         {
           id: accId,
           employeeId: empId,
+          username: initialAccount.username.trim(),
           name: initialAccount.name.trim(),
           email: initialAccount.email?.trim() || `${empId.toLowerCase()}@sakthiauto.com`,
           role: 'COMPANY',
@@ -178,16 +179,17 @@ exports.createCompanyAccount = async (req, res) => {
     const passwordHash = await bcrypt.hash(password.trim(), 10);
 
     await query(
-      `INSERT INTO dbo.Users (id, employeeId, name, email, role, department, title, facility, companyId, passwordHash, active)
-       VALUES (@id, @employeeId, @name, @email, @role, @department, @title, @facility, @companyId, @passwordHash, 1)`,
+      `INSERT INTO dbo.Users (id, employeeId, username, name, email, role, department, title, facility, companyId, passwordHash, active)
+       VALUES (@id, @employeeId, @username, @name, @email, @role, @department, @title, @facility, @companyId, @passwordHash, 1)`,
       {
         id,
         employeeId: normalizedId,
+        username: rawLogin,
         name: name.trim(),
         email: email?.trim() || `${normalizedId.toLowerCase()}@sakthiauto.com`,
         role: resolvedRole,
         department: department?.trim() || company.unitName,
-        title: title?.trim() || `${company.code} Customer Representative`,
+        title: title?.trim() || `${company.code} Customer Portal User`,
         facility: mapCompanyFacility(company.facilityType),
         companyId: company.id,
         passwordHash,
@@ -203,7 +205,7 @@ exports.createCompanyAccount = async (req, res) => {
         email: email?.trim() || `${normalizedId.toLowerCase()}@sakthiauto.com`,
         role: resolvedRole,
         department: department?.trim() || company.unitName,
-        title: title?.trim() || `${company.code} Customer Representative`,
+        title: title?.trim() || `${company.code} Customer Portal User`,
         facility: mapCompanyFacility(company.facilityType),
         companyId: company.id,
         companyCode: company.code,

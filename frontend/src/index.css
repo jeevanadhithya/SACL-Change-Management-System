@@ -14,15 +14,16 @@
   --space-12: 48px;
   --space-16: 64px;
 
-  /* Executive Neutral & Sakthi Auto Brand Palette (60-30-10) */
+  /* Sakthi Auto Classic Brand Palette: Trident Orange, Pure White & Carbon Black */
   --color-sakthi-black: #121417;
-  --color-sakthi-charcoal: #1D2025;
+  --color-sakthi-charcoal: #1d2025;
   --color-sakthi-ink: #111318;
   --color-sakthi-orange: #f28c00;
   --color-sakthi-orange-hover: #d97700;
   --color-sakthi-orange-soft: #fff6eb;
-  --color-sakthi-bg: #f4f5f7;
-  --color-sakthi-subtle: #f8f9fb;
+  --color-sakthi-teal: #059669;
+  --color-sakthi-bg: #f8f9fb;
+  --color-sakthi-subtle: #f4f5f7;
   --color-sakthi-border: #e4e7ec;
   --color-sakthi-input: #d5dae1;
   --color-sakthi-muted: #5c6470;
@@ -46,7 +47,7 @@
   h3,
   h4 {
     text-wrap: balance;
-    letter-spacing: -0.005em;
+    letter-spacing: -0.01em;
   }
 
   .tabular-nums {
@@ -73,12 +74,12 @@
 }
 
 @layer components {
-  /* Single-Elevation Enterprise Surface Card (8pt Padding & Border Rhythm) */
+  /* Single-Elevation Corporate Surface Card */
   .surface-card {
     background-color: #ffffff;
     border: 1px solid var(--color-sakthi-border);
-    border-radius: 12px;
-    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+    border-radius: 10px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
   }
 
   .surface-header {
@@ -86,26 +87,26 @@
     border-bottom: 1px solid var(--color-sakthi-border);
   }
 
-  /* 8pt Standardized Form Controls (40px height, 16px horizontal padding, 8px label spacing) */
+  /* Standardized Form Controls (38px height, crisp hairline borders) */
   .field-label {
     display: block;
     font-size: 12px;
     line-height: 16px;
     font-weight: 600;
-    color: #344054;
-    margin-bottom: 8px;
+    color: #334155;
+    margin-bottom: 6px;
   }
 
   .field-input {
     width: 100%;
-    height: 40px;
-    padding: 0 16px;
-    font-size: 14px;
+    height: 38px;
+    padding: 0 12px;
+    font-size: 13.5px;
     line-height: 20px;
     color: var(--color-sakthi-ink);
     background-color: #ffffff;
     border: 1px solid var(--color-sakthi-input);
-    border-radius: 8px;
+    border-radius: 6px;
     transition: border-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
       box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1);
   }
@@ -115,11 +116,11 @@
   }
 
   .field-input::placeholder {
-    color: #8a94a6;
+    color: #94a3b8;
   }
 
   .field-input:hover:not(:disabled) {
-    border-color: #98a2b3;
+    border-color: #94a3b8;
   }
 
   .field-input:focus {
@@ -129,30 +130,30 @@
   }
 
   .field-input:disabled {
-    background-color: var(--color-sakthi-bg);
+    background-color: #f4f5f7;
     color: var(--color-sakthi-muted);
     cursor: not-allowed;
   }
 
   .field-textarea {
     width: 100%;
-    padding: 12px 16px;
-    font-size: 14px;
-    line-height: 24px;
+    padding: 10px 12px;
+    font-size: 13.5px;
+    line-height: 22px;
     color: var(--color-sakthi-ink);
     background-color: #ffffff;
     border: 1px solid var(--color-sakthi-input);
-    border-radius: 8px;
+    border-radius: 6px;
     transition: border-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
       box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .field-textarea::placeholder {
-    color: #8a94a6;
+    color: #94a3b8;
   }
 
   .field-textarea:hover:not(:disabled) {
-    border-color: #98a2b3;
+    border-color: #94a3b8;
   }
 
   .field-textarea:focus {
@@ -161,15 +162,15 @@
     box-shadow: 0 0 0 3px rgba(242, 140, 0, 0.14);
   }
 
-  /* 8pt Standardized Action Buttons (40px primary / 32px compact) */
+  /* Corporate Action Buttons */
   .btn-primary {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
-    height: 40px;
+    height: 38px;
     padding: 0 16px;
-    border-radius: 8px;
+    border-radius: 6px;
     background-color: var(--color-sakthi-orange);
     color: #ffffff;
     font-size: 13px;
@@ -177,9 +178,8 @@
     font-weight: 600;
     white-space: nowrap;
     cursor: pointer;
-    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
-    transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
-      transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .btn-primary:hover:not(:disabled) {
@@ -196,9 +196,9 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
-    height: 40px;
+    height: 38px;
     padding: 0 16px;
-    border-radius: 8px;
+    border-radius: 6px;
     background-color: var(--color-sakthi-black);
     color: #ffffff;
     font-size: 13px;
@@ -210,7 +210,7 @@
   }
 
   .btn-dark:hover:not(:disabled) {
-    background-color: #252a32;
+    background-color: var(--color-sakthi-charcoal);
   }
 
   .btn-dark:disabled {
@@ -223,9 +223,9 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
-    height: 40px;
+    height: 38px;
     padding: 0 16px;
-    border-radius: 8px;
+    border-radius: 6px;
     background-color: #ffffff;
     border: 1px solid var(--color-sakthi-input);
     color: var(--color-sakthi-ink);

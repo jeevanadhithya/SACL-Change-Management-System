@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createServer as createViteServer } from 'vite';
 import type {
+  ChangeAccessPermission,
+  ChangeCategoryType,
   ChangeRequestRecord,
   CompanyRecord,
   FormIdentifier,
@@ -12,10 +14,20 @@ import type {
 import {
   applyWorkflowDecision,
   canAdvancePTRStage,
+  canUserApproveFacilityTrack,
   canUserApproveStage,
+  canUserEditStageForm,
+  canUserRaiseChangeType,
+  canUserSubmitStageForApproval,
+  generateChangeRequestNumber,
+  getEffectiveStagePhase,
   getPartCompanyIds,
+  getStageApproverLabel,
+  normalizeChangeAccess,
   partBelongsToCompany,
+  submitStageForApproval,
   syncInterconnectedFields,
+  WORKFLOW_STAGE_ORDER,
 } from '../frontend/src/utils/workflow.ts';
 import {
   buildSeedDatabase,
@@ -70,6 +82,7 @@ function loadDatabase(): DatabaseSchema {
       return {
         ...u,
         role: u.companyId ? ('COMPANY' as UserRole) : normalizedRole,
+        changeAccess: normalizeChangeAccess(u.changeAccess),
       };
     });
     for (const seedUser of initial.users) {
@@ -159,6 +172,7 @@ function enrichUser(user: UserAccount, companies: CompanyRecord[]): Omit<UserAcc
     : undefined;
   return {
     ...rest,
+    changeAccess: normalizeChangeAccess(rest.changeAccess),
     companyId: linkedCompany?.id ?? rest.companyId ?? null,
     companyCode: linkedCompany?.code ?? rest.companyCode ?? null,
     companyName: linkedCompany
@@ -220,6 +234,7 @@ function createCompanyAccountInDb(
     email?: string;
     password?: string;
     role?: UserRole;
+    changeAccess?: ChangeAccessPermission;
     department?: string;
     title?: string;
     facility?: UserAccount['facility'];
@@ -263,6 +278,7 @@ function createCompanyAccountInDb(
       payload.email?.trim() ||
       `${rawLogin.toLowerCase().replace(/[^a-z0-9._-]/g, '')}@sakthiauto.com`,
     role,
+    changeAccess: normalizeChangeAccess(payload.changeAccess),
     department: payload.department?.trim() || (company ? company.unitName : 'Machine Shop'),
     title: payload.title?.trim() || (company ? `${company.code} Company User` : 'Engineer'),
     facility: payload.facility || mapFacilityFromCompany(company?.facilityType),
@@ -295,6 +311,26 @@ function handleSaveForm(
       res.status(403).json({ error: 'Access denied to another company change request.' });
       return;
     }
+  }
+  if (
+    req.authUser &&
+    !canUserEditStageForm(
+      {
+        role: req.authUser.role,
+        employeeId: req.authUser.employeeId,
+        companyId: req.authUser.companyId,
+      },
+      existing,
+      formKey,
+    )
+  ) {
+    res.status(403).json({
+      error:
+        req.authUser.role === 'EMPLOYEE'
+          ? 'This form is currently locked while awaiting approval or belongs to another stage.'
+          : 'You do not have permission to edit this form in its current stage.',
+    });
+    return;
   }
 
   const { data } = req.body as {
@@ -567,6 +603,7 @@ async function startServer() {
       email?: string;
       password?: string;
       role?: UserRole;
+      changeAccess?: ChangeAccessPermission;
       department?: string;
       title?: string;
       facility?: UserAccount['facility'];
@@ -651,6 +688,10 @@ async function startServer() {
       name: body.name !== undefined && body.name.trim() ? body.name.trim() : existing.name,
       email: body.email !== undefined ? body.email.trim() : existing.email,
       role: resolvedRole,
+      changeAccess:
+        body.changeAccess !== undefined
+          ? normalizeChangeAccess(body.changeAccess)
+          : normalizeChangeAccess(existing.changeAccess),
       department:
         body.department !== undefined && body.department.trim()
           ? body.department.trim()
@@ -1424,7 +1465,7 @@ async function startServer() {
         customer?: string;
         partName?: string;
         partNo?: string;
-        changeType?: 'Product' | 'Process';
+        changeType?: ChangeCategoryType;
         facilityScope?: 'Foundry' | 'Machine Shop' | 'Foundry & Machine Shop';
         classifications?: Array<'Man' | 'Machine' | 'Material' | 'Method'>;
         reasonForChange?: string;
@@ -1442,6 +1483,26 @@ async function startServer() {
       const isCompanyActor = req.authUser?.role === 'COMPANY';
       if (isCompanyActor && !req.authUser?.companyId) {
         res.status(403).json({ error: 'Your company account is not linked to a customer company.' });
+        return;
+      }
+
+      const validChangeTypes: ChangeCategoryType[] = ['Process', 'Product', 'Process & Product'];
+      const resolvedChangeType: ChangeCategoryType =
+        body.changeType && validChangeTypes.includes(body.changeType) ? body.changeType : 'Process';
+
+      const liveUser = db.users.find((u) => u.id === req.authUser?.id);
+      const effectiveChangeAccess = normalizeChangeAccess(
+        liveUser?.changeAccess ?? req.authUser?.changeAccess,
+      );
+      if (
+        !canUserRaiseChangeType(
+          { role: req.authUser!.role, changeAccess: effectiveChangeAccess },
+          resolvedChangeType,
+        )
+      ) {
+        res.status(403).json({
+          error: `Your account is only authorized to initiate ${effectiveChangeAccess} Change requisitions.`,
+        });
         return;
       }
 
@@ -1468,9 +1529,11 @@ async function startServer() {
           ? rawMatchedPart
           : undefined;
 
-      const nextSeq = 1 + db.pcrfs.length;
-      const year = new Date().getFullYear();
-      const pcrfNo = `PCRF-${year}-${String(nextSeq).padStart(3, '0')}`;
+      const pcrfNo = generateChangeRequestNumber(
+        body.partNo,
+        db.pcrfs.map((p) => p.pcrfNo),
+        1,
+      );
       const actorName = req.authUser!.name;
       const actorEmpId = req.authUser!.employeeId;
       const actorRole = req.authUser!.role;
@@ -1483,7 +1546,9 @@ async function startServer() {
           isCompanyActor && company
             ? `${company.name} — ${company.unitName}`
             : body.companyName || (company ? `${company.name} — ${company.unitName}` : undefined),
-        title: body.title || `${body.partName} — ${body.particulars || body.changeType || 'Process'} Change`,
+        title:
+          body.title ||
+          `${body.partName} — ${body.particulars?.trim() || `${resolvedChangeType} Change`}`,
         priority: body.priority || 'Normal',
         createdBy: actorName,
         createdByEmployeeId: actorEmpId,
@@ -1492,11 +1557,11 @@ async function startServer() {
         customer: resolvedCustomer,
         partName: body.partName,
         partNo: body.partNo,
-        changeType: body.changeType || 'Process',
+        changeType: resolvedChangeType,
         facilityScope: body.facilityScope || 'Machine Shop',
         classifications: body.classifications?.length ? body.classifications : ['Method'],
         reasonForChange: body.reasonForChange,
-        particulars: body.particulars || 'Process Parameter Modification',
+        particulars: body.particulars?.trim() || 'Process Parameter Modification',
         currentStatus: body.currentStatus || 'Current baseline',
         changeRequired: body.changeRequired || body.reasonForChange,
         dueDate: body.dueDate || '2027-01-15',
@@ -1511,11 +1576,11 @@ async function startServer() {
       db.notifications.unshift({
         id: `notif-${Date.now()}`,
         type: 'New Change Request',
-        title: `New Change Request Raised — ${pcrfNo}`,
-        message: `${actorName} submitted ${newRecord.title} for ${newRecord.form1.customer}.`,
+        title: `Process Change Requisition Initiated — ${pcrfNo}`,
+        message: `${actorName} initiated ${newRecord.title} (${resolvedChangeType} · ${newRecord.form1.facilityScope}) for ${newRecord.form1.customer}.`,
         pcrfId: newRecord.id,
         pcrfNo,
-        targetRoles: ['HOD', 'HOF', 'COF', 'CFT_LEADER', 'ADMIN', 'COMPANY'],
+        targetRoles: ['HOD', 'HOF', 'COF', 'CFT', 'CFT_LEADER', 'ADMIN', 'COMPANY'],
         createdAt: new Date().toISOString(),
         read: false,
       });
@@ -1595,7 +1660,72 @@ async function startServer() {
     handleSaveForm(req as AuthenticatedRequest, res, formKey);
   });
 
-  // Workflow decision — strictly verified from JWT role!
+  // Submit completed stage form to approving authorities (FILLING -> AWAITING_APPROVAL)
+  app.post('/api/pcrfs/:id/submit-stage', requireJwtAuth, (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const idx = db.pcrfs.findIndex((p) => p.id === req.params.id);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Change request not found.' });
+      return;
+    }
+
+    const existing = db.pcrfs[idx];
+    const auth = req.authUser!;
+    if (auth.role === 'COMPANY' && (!auth.companyId || existing.companyId !== auth.companyId)) {
+      res.status(403).json({ error: 'Access denied to another company change request.' });
+      return;
+    }
+
+    if (
+      !canUserSubmitStageForApproval(
+        { role: auth.role, employeeId: auth.employeeId, companyId: auth.companyId },
+        existing,
+      )
+    ) {
+      res.status(400).json({
+        error:
+          getEffectiveStagePhase(existing) === 'AWAITING_APPROVAL'
+            ? 'This stage has already been submitted and is awaiting approval.'
+            : 'You are not authorized to submit this stage for approval.',
+      });
+      return;
+    }
+
+    const { comments } = (req.body || {}) as { comments?: string };
+    const submitted = submitStageForApproval(existing, auth.name, auth.role, comments);
+    const stageMeta = WORKFLOW_STAGE_ORDER.find((s) => s.key === existing.currentStage);
+    const stageLabel = stageMeta ? stageMeta.label : existing.currentStage;
+    const approverLabel = getStageApproverLabel(existing.currentStage, existing.form1.facilityScope);
+
+    db.pcrfs[idx] = submitted;
+    db.notifications.unshift({
+      id: `notif-${Date.now()}`,
+      type: 'Approval Required',
+      title: `${existing.pcrfNo} — ${stageLabel} Ready for Approval`,
+      message: `${auth.name} submitted ${stageLabel} for ${approverLabel} review.`,
+      pcrfId: existing.id,
+      pcrfNo: existing.pcrfNo,
+      targetRoles: ['HOD', 'HOF', 'COF', 'CFT', 'CFT_LEADER', 'PLANT_HEAD', 'ADMIN'],
+      createdAt: new Date().toISOString(),
+      read: false,
+    });
+    db.auditLogs.unshift({
+      id: `al-${Date.now()}`,
+      timestamp: new Date().toISOString(),
+      actorId: auth.employeeId,
+      actorName: auth.name,
+      actorRole: auth.role,
+      entityType: 'Workflow',
+      entityId: existing.pcrfNo,
+      action: 'STAGE_SUBMITTED_FOR_APPROVAL',
+      details: `Submitted ${stageLabel} for ${approverLabel} approval.${comments ? ` ${comments}` : ''}`,
+    });
+
+    saveDatabase(db);
+    res.json({ pcrf: submitted });
+  });
+
+  // Workflow decision — strictly verified from JWT role and stagePhase!
   app.post('/api/pcrfs/:id/decision', requireJwtAuth, (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
     const idx = db.pcrfs.findIndex((p) => p.id === req.params.id);
@@ -1604,19 +1734,43 @@ async function startServer() {
       return;
     }
 
-    const { decision, comments } = req.body as {
+    const { decision, comments, facilityTrack } = req.body as {
       decision: 'APPROVE' | 'REJECT' | 'RETURN';
       comments?: string;
+      facilityTrack?: 'Foundry' | 'Machine Shop';
     };
 
     const actorName = req.authUser!.name;
     const actorRole = req.authUser!.role;
     const actorEmpId = req.authUser!.employeeId;
+    const liveActor = db.users.find((u) => u.id === req.authUser?.id);
 
     const existing = db.pcrfs[idx];
+    if (getEffectiveStagePhase(existing) !== 'AWAITING_APPROVAL') {
+      res.status(400).json({
+        error:
+          'This stage is currently with the initiator for form entry and has not been submitted for approval yet.',
+      });
+      return;
+    }
+
     if (!canUserApproveStage(actorRole, existing.currentStage)) {
       res.status(403).json({
         error: `Role ${actorRole} is not authorized to approve or reject stage ${existing.currentStage}.`,
+      });
+      return;
+    }
+
+    if (
+      existing.currentStage === 'PCRF' &&
+      facilityTrack &&
+      !canUserApproveFacilityTrack(
+        { role: actorRole, facility: liveActor?.facility ?? req.authUser?.facility },
+        facilityTrack,
+      )
+    ) {
+      res.status(403).json({
+        error: `Your role (${actorRole}) is not authorized to approve the ${facilityTrack} CFT track.`,
       });
       return;
     }
@@ -1627,32 +1781,34 @@ async function startServer() {
       actorName,
       actorRole,
       comments || '',
+      facilityTrack,
     );
 
-    if (existing.currentStage === 'INTERNAL_APPROVAL') {
-      transitioned.form1 = {
-        ...transitioned.form1,
-        internalApprovalStatus:
-          decision === 'APPROVE' ? 'Approved' : decision === 'REJECT' ? 'Rejected' : 'Pending',
-        plantHeadApproval:
-          decision === 'APPROVE' ? 'Approved' : decision === 'REJECT' ? 'Rejected' : 'Pending',
-        plantHeadSign: `${actorName} (${new Date().toISOString().slice(0, 10)})`,
-      };
-    }
+    const nextStageMeta = WORKFLOW_STAGE_ORDER.find((s) => s.key === transitioned.currentStage);
+    const returnedToInitiator =
+      decision === 'APPROVE' &&
+      transitioned.overallStatus !== 'Closed' &&
+      getEffectiveStagePhase(transitioned) === 'FILLING';
 
     db.pcrfs[idx] = transitioned;
     db.notifications.unshift({
       id: `notif-${Date.now()}`,
       type:
-        decision === 'APPROVE'
-          ? 'Request Approved'
-          : decision === 'REJECT'
-          ? 'Request Rejected'
-          : 'Returned for Correction',
-      title: `${existing.pcrfNo} — ${
-        decision === 'APPROVE' ? 'Stage Approved' : decision === 'REJECT' ? 'Rejected' : 'Returned'
-      }`,
-      message: `${actorName} (${actorRole}): ${comments || 'Decision recorded.'}`,
+        returnedToInitiator
+          ? 'New Task Assigned'
+          : decision === 'APPROVE'
+            ? 'Request Approved'
+            : decision === 'REJECT'
+              ? 'Request Rejected'
+              : 'Returned for Correction',
+      title: returnedToInitiator
+        ? `${existing.pcrfNo} — Action Required: ${nextStageMeta?.label || transitioned.currentStage}`
+        : `${existing.pcrfNo} — ${
+            decision === 'APPROVE' ? 'Stage Approved' : decision === 'REJECT' ? 'Rejected' : 'Returned'
+          }`,
+      message: returnedToInitiator
+        ? `${actorName} approved the previous stage. Control has returned to the initiator to complete ${nextStageMeta?.label || transitioned.currentStage} and submit for approval.`
+        : `${actorName} (${actorRole}): ${comments || 'Decision recorded.'}`,
       pcrfId: existing.id,
       pcrfNo: existing.pcrfNo,
       targetRoles: ['EMPLOYEE', 'HOD', 'CFT', 'CFT_LEADER', 'PLANT_HEAD', 'ADMIN', 'COMPANY'],

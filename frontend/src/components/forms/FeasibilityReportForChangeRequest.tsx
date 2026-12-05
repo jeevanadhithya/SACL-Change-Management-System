@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCheck, Link2, PenLine, Plus, Printer, Save, Trash2 } from 'lucide-react';
+import { CheckCheck, CheckCircle2, Clock, Plus, Save, Trash2 } from 'lucide-react';
 import type {
   FeasibilityRequirementItem,
   Form2Feasibility,
@@ -10,8 +10,9 @@ interface FeasibilityReportForChangeRequestProps {
   data: Form2Feasibility;
   currentUser?: UserAccount;
   saving: boolean;
+  readOnly?: boolean;
   onSave: (updated: Form2Feasibility) => Promise<void>;
-  onPrintOfficial: () => void;
+  onPrintOfficial?: () => void;
 }
 
 const SECTIONS: FeasibilityRequirementItem['section'][] = [
@@ -31,10 +32,9 @@ const CATEGORY_DROPDOWN = [
 
 export function FeasibilityReportForChangeRequest({
   data,
-  currentUser,
   saving,
+  readOnly = false,
   onSave,
-  onPrintOfficial,
 }: FeasibilityReportForChangeRequestProps) {
   const [form, setForm] = useState<Form2Feasibility>(data);
 
@@ -77,6 +77,7 @@ export function FeasibilityReportForChangeRequest({
   }
 
   function markAllPendingFeasible() {
+    if (readOnly) return;
     setForm((prev) => ({
       ...prev,
       requirements: prev.requirements.map((r) =>
@@ -86,59 +87,33 @@ export function FeasibilityReportForChangeRequest({
     }));
   }
 
-  function updateSignature(slot: number, field: 'name' | 'signed' | 'date', value: string | boolean) {
-    setForm((prev) => ({
-      ...prev,
-      cftSignatures: prev.cftSignatures.map((s) =>
-        s.slot === slot ? { ...s, [field]: value } : s,
-      ),
-    }));
-  }
-
-  function signSlotAsMe(slot: number) {
-    if (!currentUser) return;
-    setForm((prev) => ({
-      ...prev,
-      cftSignatures: prev.cftSignatures.map((s) =>
-        s.slot === slot ? { ...s, name: currentUser.name, signed: true, date: today } : s,
-      ),
-    }));
-  }
-
   return (
     <div className="space-y-6">
-      <div className="surface-card p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[#5C6470]">
-            <span className="font-mono font-bold text-[#111318]">QF/07/MRO-02</span>
-            <span>·</span>
-            <span>10/06/2015</span>
-            <span>·</span>
-            <span className="inline-flex items-center gap-1 text-[#D97700] font-semibold">
-              <Link2 className="w-3.5 h-3.5" /> Linked to {form.slNo} ({form.partNo})
-            </span>
-          </div>
-          <h3 className="text-base font-bold text-[#111318]">
-            Form 2 — Feasibility Report for Change Request
+      <div className="surface-card px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-0.5">
+          <p className="text-[11px] font-mono font-semibold text-[#526075]">
+            QF/07/MRO-02 · {form.slNo} · {form.partNo}
+          </p>
+          <h3 className="text-base font-bold text-[#0F172A]">
+            Feasibility Report for Change Request
           </h3>
         </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button type="button" onClick={onPrintOfficial} className="btn-secondary">
-            <Printer className="w-4 h-4" />
-            <span>Print Official Format</span>
-          </button>
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => onSave(form)}
-            className="btn-primary"
-          >
-            <Save className="w-4 h-4" />
-            <span>{saving ? 'Saving...' : 'Save Feasibility'}</span>
-          </button>
-        </div>
+        {!readOnly && (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => onSave(form)}
+              className="btn-primary"
+            >
+              <Save className="w-4 h-4" />
+              <span>{saving ? 'Saving...' : 'Save Feasibility'}</span>
+            </button>
+          </div>
+        )}
       </div>
 
+      <fieldset disabled={readOnly} className="space-y-6 min-w-0">
       {/* Auto-linked Metadata */}
       <div className="surface-card p-6 grid grid-cols-1 md:grid-cols-3 gap-4">
         <div>
@@ -347,52 +322,55 @@ export function FeasibilityReportForChangeRequest({
         </div>
 
         <div className="space-y-4">
-          <h4 className="text-xs font-bold text-[#5C6470] uppercase tracking-wider">
-            6 CFT Members Sign / Date
-          </h4>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="text-xs font-bold text-[#5C6470] uppercase tracking-wider">
+              6 CFT Members Approval Record (Name &amp; Date)
+            </h4>
+            <span className="text-xs text-[#5C6470]">
+              Automatically stamped with approver Name &amp; Date upon stage approval.
+            </span>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {form.cftSignatures.map((sig) => (
-              <div key={sig.slot} className="p-4 bg-[#F8F9FB] rounded-lg space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-[#111318]">
-                    {sig.slot}. {sig.department}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    {currentUser && (
-                      <button
-                        type="button"
-                        onClick={() => signSlotAsMe(sig.slot)}
-                        className="inline-flex items-center gap-1 text-[11px] font-bold text-[#D97700] hover:underline cursor-pointer"
-                      >
-                        <PenLine className="w-3 h-3" /> Sign
-                      </button>
-                    )}
-                    <label className="inline-flex items-center gap-1 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={sig.signed}
-                        onChange={(e) => updateSignature(sig.slot, 'signed', e.target.checked)}
-                        className="accent-[#F28C00]"
-                      />
-                      <span className="font-semibold text-[#111318]">Signed</span>
-                    </label>
+            {form.cftSignatures.map((sig) => {
+              const isApproved = Boolean(sig.signed && sig.name);
+              return (
+                <div
+                  key={sig.slot}
+                  className={`p-4 rounded-lg border space-y-1.5 ${
+                    isApproved
+                      ? 'bg-emerald-50/70 border-emerald-200'
+                      : 'bg-[#F8F9FB] border-[#E4E7EC]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-bold text-[#111318]">
+                      {sig.slot}. {sig.department}
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 text-[11px] font-bold ${
+                        isApproved ? 'text-emerald-700' : 'text-[#5C6470]'
+                      }`}
+                    >
+                      {isApproved ? (
+                        <>
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Approved
+                        </>
+                      ) : (
+                        <>
+                          <Clock className="w-3.5 h-3.5" /> Pending
+                        </>
+                      )}
+                    </span>
                   </div>
+                  <p className="text-xs font-semibold text-[#111318]">
+                    {isApproved ? sig.name : 'Pending Approval'}
+                  </p>
+                  <p className="text-[11px] font-mono text-[#5C6470]">
+                    {isApproved && sig.date ? `Approved on ${sig.date}` : 'Date recorded on approval'}
+                  </p>
                 </div>
-                <input
-                  type="text"
-                  value={sig.name}
-                  onChange={(e) => updateSignature(sig.slot, 'name', e.target.value)}
-                  placeholder="Member name"
-                  className="field-input !h-8 !text-xs"
-                />
-                <input
-                  type="date"
-                  value={sig.date}
-                  onChange={(e) => updateSignature(sig.slot, 'date', e.target.value)}
-                  className="field-input !h-8 !text-xs font-mono"
-                />
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
 
@@ -456,6 +434,7 @@ export function FeasibilityReportForChangeRequest({
           </div>
         </div>
       </div>
+      </fieldset>
     </div>
   );
 }

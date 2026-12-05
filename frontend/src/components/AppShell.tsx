@@ -14,7 +14,6 @@ import {
   Menu,
   PlusCircle,
   Search,
-  Settings,
   ShieldCheck,
   UserCircle,
   Users,
@@ -41,7 +40,6 @@ export type NavSectionKey =
   | 'add-company'
   | 'departments'
   | 'audit-logs'
-  | 'settings'
   | 'profile';
 
 interface NavItemConfig {
@@ -69,7 +67,7 @@ const NAV_ITEMS: NavItemConfig[] = [
   },
   {
     key: 'create-pcrf',
-    label: 'Create PCRF',
+    label: 'Initiate Process Change Requisition',
     icon: PlusCircle,
     roles: ['ADMIN', 'EMPLOYEE', 'COMPANY', 'HOD', 'HOF', 'COF', 'CFT_LEADER'],
     group: 'Core',
@@ -85,21 +83,21 @@ const NAV_ITEMS: NavItemConfig[] = [
     key: 'tasks',
     label: 'My Tasks',
     icon: ListChecks,
-    roles: ['ADMIN', 'HOF', 'COF', 'HOD', 'EMPLOYEE', 'CFT', 'CFT_LEADER', 'PLANT_HEAD'],
+    roles: ['ADMIN', 'HOF', 'COF', 'HOD', 'EMPLOYEE', 'COMPANY', 'CFT', 'CFT_LEADER', 'PLANT_HEAD'],
     group: 'Core',
   },
   {
     key: 'forms-hub',
-    label: 'Consultancy Forms',
+    label: 'Quality & Change Forms',
     icon: ClipboardCheck,
-    roles: ['ADMIN', 'HOF', 'COF', 'HOD', 'EMPLOYEE', 'COMPANY', 'CFT', 'CFT_LEADER', 'PLANT_HEAD'],
+    roles: ['ADMIN'],
     group: 'Engineering & Forms',
   },
   {
     key: 'documents',
     label: 'Document Center',
     icon: FolderOpen,
-    roles: ['ADMIN', 'HOF', 'COF', 'HOD', 'EMPLOYEE', 'COMPANY', 'CFT', 'CFT_LEADER', 'PLANT_HEAD'],
+    roles: ['ADMIN', 'HOF', 'COF', 'HOD', 'COMPANY', 'CFT', 'CFT_LEADER', 'PLANT_HEAD'],
     group: 'Engineering & Forms',
   },
   {
@@ -158,13 +156,6 @@ const NAV_ITEMS: NavItemConfig[] = [
     roles: ['ADMIN', 'PLANT_HEAD'],
     group: 'Administration',
   },
-  {
-    key: 'settings',
-    label: 'Settings',
-    icon: Settings,
-    roles: ['ADMIN'],
-    group: 'Administration',
-  },
 ];
 
 interface AppShellProps {
@@ -218,8 +209,8 @@ export function AppShell({
   function renderSidebarContent(isMobile = false) {
     const isNarrow = collapsed && !isMobile;
     return (
-      <div className="flex flex-col h-full bg-[#121417] text-white select-none border-r border-white/[0.06]">
-        {/* Logo & Brand (80px = 10 × 8pt) */}
+      <div className="flex flex-col h-full bg-[#121417] text-white select-none border-r border-white/[0.08]">
+        {/* Logo & Brand */}
         <div className="h-20 px-4 flex items-center justify-between gap-2 border-b border-white/[0.08] shrink-0">
           <button
             type="button"
@@ -227,7 +218,7 @@ export function AppShell({
               onSelectNav('dashboard');
               setMobileOpen(false);
             }}
-            className="flex items-center gap-4 min-w-0 text-left cursor-pointer"
+            className="flex items-center gap-3 min-w-0 text-left cursor-pointer"
           >
             <div className="w-10 h-10 rounded-lg bg-white flex items-center justify-center shrink-0 p-1 shadow-xs">
               {!logoLoadError ? (
@@ -260,7 +251,7 @@ export function AppShell({
                   COMPONENT LIMITED
                 </p>
                 <p className="text-[11px] leading-4 font-semibold text-[#F28C00] whitespace-nowrap">
-                  Change Management System
+                  Change Management
                 </p>
               </div>
             )}
@@ -302,7 +293,7 @@ export function AppShell({
             return (
               <div key={group}>
                 {!isNarrow && (
-                  <p className="px-4 mb-2 text-[11px] leading-4 font-semibold tracking-[0.08em] text-neutral-500 uppercase">
+                  <p className="px-3 mb-2 text-[10px] leading-4 font-bold tracking-[0.1em] text-neutral-500 uppercase">
                     {group}
                   </p>
                 )}
@@ -319,16 +310,16 @@ export function AppShell({
                           setMobileOpen(false);
                         }}
                         title={isNarrow ? item.label : undefined}
-                        className={`w-full h-10 flex items-center gap-3 px-4 rounded-lg text-[13px] leading-5 font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                        className={`w-full min-h-9 py-2 flex items-center gap-3 px-3 rounded-md text-[13px] leading-snug font-medium text-left transition-colors cursor-pointer ${
                           isActive
-                            ? 'bg-[#F28C00] text-white font-semibold shadow-[0_1px_2px_rgba(0,0,0,0.2)]'
+                            ? 'bg-[#F28C00] text-white font-semibold shadow-xs'
                             : 'text-neutral-300 hover:text-white hover:bg-[#1D2025]'
                         } ${isNarrow ? 'justify-center px-0' : ''}`}
                       >
                         <Icon className="w-4 h-4 shrink-0" />
-                        {!isNarrow && <span className="truncate">{item.label}</span>}
+                        {!isNarrow && <span className="leading-snug">{item.label}</span>}
                         {!isNarrow && item.key === 'notifications' && unreadCount > 0 && (
-                          <span className="ml-auto text-[11px] leading-4 font-mono font-bold text-[#F28C00] bg-black/40 px-2 py-0.5 rounded tabular-nums">
+                          <span className="ml-auto text-[11px] leading-4 font-mono font-bold text-[#F28C00] bg-[#1D2025] px-2 py-0.5 rounded tabular-nums shrink-0">
                             {unreadCount}
                           </span>
                         )}
@@ -341,22 +332,22 @@ export function AppShell({
           })}
         </nav>
 
-        {/* Bottom User Profile & Logout (16px padding) */}
-        <div className="p-4 border-t border-white/[0.08] bg-[#16191D] shrink-0">
+        {/* Bottom User Profile & Logout */}
+        <div className="p-4 border-t border-white/[0.08] bg-[#0D0F12] shrink-0">
           <div className={`flex items-center gap-2 ${isNarrow ? 'justify-center' : ''}`}>
             <button
               type="button"
               aria-label="Open My Profile"
-              title="Customize your profile"
+              title="My Profile"
               onClick={() => {
                 onSelectNav('profile');
                 setMobileOpen(false);
               }}
-              className={`flex items-center gap-3 min-w-0 flex-1 text-left rounded-lg p-1 -m-1 transition-colors cursor-pointer ${
+              className={`flex items-center gap-3 min-w-0 flex-1 text-left rounded-md p-1 -m-1 transition-colors cursor-pointer ${
                 activeNav === 'profile' ? 'bg-white/10' : 'hover:bg-white/[0.06]'
               } ${isNarrow ? 'justify-center flex-none' : ''}`}
             >
-              <div className="w-10 h-10 rounded-lg bg-[#23272F] border border-white/10 flex items-center justify-center text-xs font-bold text-[#F28C00] shrink-0 font-mono">
+              <div className="w-9 h-9 rounded-md bg-[#1D2025] border border-white/10 flex items-center justify-center text-xs font-bold text-[#F28C00] shrink-0 font-mono">
                 {user.avatarInitials ||
                   user.name
                     .split(' ')
@@ -371,13 +362,10 @@ export function AppShell({
                     {user.name}
                   </p>
                   <p className="text-[11px] leading-4 text-neutral-400 truncate">
-                    {user.username || user.employeeId} · {RoleDisplayLabel(user.role)}
+                    {user.companyCode
+                      ? `${user.companyCode} · Company`
+                      : `${user.username || user.employeeId} · ${RoleDisplayLabel(user.role)}`}
                   </p>
-                  {user.companyCode && (
-                    <p className="text-[10px] leading-4 font-mono font-bold text-[#F28C00] truncate">
-                      {user.companyCode}
-                    </p>
-                  )}
                 </div>
               )}
             </button>
@@ -387,7 +375,7 @@ export function AppShell({
                 aria-label="Logout"
                 onClick={onLogout}
                 title="Sign out"
-                className="w-8 h-8 rounded-lg flex items-center justify-center text-neutral-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+                className="w-8 h-8 rounded-md flex items-center justify-center text-neutral-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
               >
                 <LogOut className="w-4 h-4" />
               </button>
@@ -399,7 +387,7 @@ export function AppShell({
               aria-label="Logout"
               onClick={onLogout}
               title="Sign out"
-              className="mt-2 w-full h-8 flex items-center justify-center rounded-lg text-neutral-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+              className="mt-2 w-full h-8 flex items-center justify-center rounded-md text-neutral-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
             >
               <LogOut className="w-4 h-4" />
             </button>
@@ -410,7 +398,7 @@ export function AppShell({
   }
 
   return (
-    <div className="min-h-screen flex bg-[#F4F5F7] text-[#111318]">
+    <div className="min-h-screen flex bg-[#F8F9FB] text-[#111318]">
       {/* Desktop Sidebar (272px = 34×8 / 72px = 9×8) */}
       <aside
         className={`hidden lg:block shrink-0 transition-all duration-200 no-print ${
@@ -435,69 +423,69 @@ export function AppShell({
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Bar (64px = 8 × 8pt) */}
-        <header className="h-16 bg-white/95 backdrop-blur-xs border-b border-[#E4E7EC] px-6 lg:px-8 flex items-center justify-between gap-6 sticky top-0 z-30 no-print">
+        {/* Top Bar */}
+        <header className="h-16 bg-white border-b border-[#E4E7EC] px-6 lg:px-8 flex items-center justify-between gap-6 sticky top-0 z-30 no-print">
           <div className="flex items-center gap-4 min-w-0 flex-1">
             <button
               type="button"
               aria-label="Open navigation menu"
               onClick={() => setMobileOpen(true)}
-              className="lg:hidden w-10 h-10 rounded-lg border border-[#D5DAE1] text-[#111318] hover:bg-[#F4F5F7] flex items-center justify-center shrink-0"
+              className="lg:hidden w-9 h-9 rounded-md border border-[#D5DAE1] text-[#111318] hover:bg-[#F8F9FB] flex items-center justify-center shrink-0"
             >
               <Menu className="w-5 h-5" />
             </button>
             <div className="min-w-0 flex-1">
-              <h1 className="text-base leading-6 font-bold text-[#111318] truncate">
+              <h1 className="text-[15px] leading-6 font-bold text-[#111318] truncate">
                 {pageTitle}
               </h1>
             </div>
           </div>
 
           <div className="flex items-center gap-2 sm:gap-4 shrink-0">
-            {/* Global Search (40px height = 5 × 8pt, 288px width = 36 × 8pt) */}
+            {/* Global Search */}
             <div className="relative hidden md:flex items-center w-72">
-              <Search className="w-4 h-4 text-[#8A94A6] absolute left-4 pointer-events-none" />
+              <Search className="w-4 h-4 text-[#8A94A6] absolute left-3 pointer-events-none" />
               <input
                 type="search"
                 aria-label="Search PCRF, part number, or customer"
                 value={searchQuery}
                 onChange={(e) => onSearchChange(e.target.value)}
                 placeholder="Search PCRF, part, customer..."
-                className="w-full h-10 pl-10 pr-4 text-sm bg-[#F4F5F7] border border-[#E4E7EC] rounded-lg text-[#111318] placeholder:text-[#8A94A6] focus:outline-none focus:bg-white focus:border-[#F28C00] focus:ring-2 focus:ring-[#F28C00]/15 transition-colors"
+                className="w-full h-9 pl-9 pr-3 text-sm bg-[#F4F5F7] border border-[#E4E7EC] rounded-md text-[#111318] placeholder:text-[#8A94A6] focus:outline-none focus:bg-white focus:border-[#F28C00] focus:ring-2 focus:ring-[#F28C00]/15 transition-colors"
               />
             </div>
 
-            {/* Notifications Dropdown (40px × 40px) */}
+            {/* Notifications Dropdown */}
             <div className="relative">
               <button
                 type="button"
                 aria-label="Notifications"
                 onClick={() => setNotifOpen((o) => !o)}
-                className="relative w-10 h-10 rounded-lg border border-[#E4E7EC] bg-white hover:bg-[#F8F9FB] hover:border-[#D5DAE1] text-[#111318] flex items-center justify-center transition-colors cursor-pointer"
+                className="relative w-9 h-9 rounded-md border border-[#E4E7EC] bg-white hover:bg-[#F8F9FB] hover:border-[#D5DAE1] text-[#111318] flex items-center justify-center transition-colors cursor-pointer"
               >
                 <Bell className="w-4 h-4" />
                 {unreadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-[#F28C00] text-white text-[10px] font-bold flex items-center justify-center tabular-nums shadow-xs">
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#F28C00] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
                     {unreadCount}
                   </span>
                 )}
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white border border-[#E4E7EC] rounded-xl shadow-[0_12px_32px_rgba(16,24,40,0.12)] z-40 overflow-hidden">
-                  <div className="px-6 py-4 border-b border-[#E4E7EC] flex items-center justify-between">
+                <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white border border-[#E4E7EC] rounded-lg shadow-[0_12px_32px_rgba(16,24,40,0.12)] z-40 overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-[#E4E7EC] flex items-center justify-between">
                     <span className="text-sm font-bold text-[#111318]">Notifications</span>
                     <button
                       type="button"
                       onClick={onMarkAllRead}
                       className="text-xs font-semibold text-[#D97700] hover:underline cursor-pointer"
                     >
-                      Mark all as read
+                      Mark all read
                     </button>
                   </div>
                   <div className="max-h-80 overflow-y-auto no-scrollbar divide-y divide-[#E4E7EC]">
                     {roleNotifs.length === 0 ? (
-                      <div className="px-6 py-8 text-center text-xs text-[#5C6470]">
+                      <div className="px-5 py-8 text-center text-xs text-[#5C6470]">
                         No notifications yet.
                       </div>
                     ) : (
@@ -510,12 +498,12 @@ export function AppShell({
                             onOpenPCRF(n.pcrfId);
                             setNotifOpen(false);
                           }}
-                          className={`w-full text-left px-6 py-4 hover:bg-[#F8F9FB] transition-colors cursor-pointer ${
-                            n.read ? 'bg-white' : 'bg-[#FFF6EB]/50'
+                          className={`w-full text-left px-5 py-3.5 hover:bg-[#F8F9FB] transition-colors cursor-pointer ${
+                            n.read ? 'bg-white' : 'bg-[#FFF6EB]/70'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs leading-4 font-bold text-[#111318] truncate">
+                            <span className="text-xs leading-4 font-semibold text-[#111318] truncate">
                               {n.title}
                             </span>
                             {!n.read && (
@@ -532,7 +520,7 @@ export function AppShell({
                       ))
                     )}
                   </div>
-                  <div className="px-6 py-3 bg-[#F8F9FB] border-t border-[#E4E7EC] text-center">
+                  <div className="px-5 py-3 bg-[#F8F9FB] border-t border-[#E4E7EC] text-center">
                     <button
                       type="button"
                       onClick={() => {
@@ -548,17 +536,19 @@ export function AppShell({
               )}
             </div>
 
-            {/* Role & Company Indicator -> Opens My Profile */}
+            {/* Role & Company Indicator */}
             <button
               type="button"
               onClick={() => onSelectNav('profile')}
               title="Open My Profile"
-              className="hidden sm:flex items-center gap-2 pl-4 h-10 border-l border-[#E4E7EC] hover:opacity-80 transition-opacity text-left cursor-pointer"
+              className="hidden sm:flex items-center gap-2 pl-4 h-9 border-l border-[#E4E7EC] hover:opacity-80 transition-opacity text-left cursor-pointer"
             >
               <ShieldCheck className="w-4 h-4 text-[#F28C00] shrink-0" />
               <div>
-                <span className="block text-xs leading-4 font-bold text-[#111318] whitespace-nowrap">
-                  {RoleDisplayLabel(user.role)}
+                <span className="block text-xs leading-4 font-semibold text-[#111318] whitespace-nowrap">
+                  {user.role === 'COMPANY' && user.companyName
+                    ? user.companyName
+                    : RoleDisplayLabel(user.role)}
                 </span>
                 {user.companyCode && (
                   <span className="block text-[10px] leading-4 font-mono font-semibold text-[#5C6470] whitespace-nowrap">
@@ -570,7 +560,7 @@ export function AppShell({
           </div>
         </header>
 
-        {/* Main Workspace Canvas (24px mobile/tablet, 32px desktop = 4 × 8pt) */}
+        {/* Main Workspace Canvas */}
         <main className="flex-1 min-w-0 overflow-x-hidden p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
           {children}
         </main>

@@ -216,7 +216,7 @@ export function CompanyViewPage({
         department: newDept.trim() || company.unitName,
       });
       notifySuccess(
-        `Added company user "${newUsername.trim()}" (JWT Role: COMPANY) under ${company.code}.`,
+        `Added company user "${newUsername.trim()}" under ${company.code}.`,
       );
       setNewUsername('');
       setNewFullName('');
@@ -462,7 +462,7 @@ export function CompanyViewPage({
             className="btn-primary"
           >
             <Plus className="w-4 h-4" />
-            <span>Raise PCRF for Company</span>
+            <span>Initiate Process Change Requisition</span>
           </button>
         </div>
       </div>
@@ -745,14 +745,14 @@ export function CompanyViewPage({
                 </div>
                 <div>
                   <label htmlFor="cv-new-role" className="field-label">
-                    Role (JWT Access)
+                    Role
                   </label>
                   <input
                     id="cv-new-role"
                     type="text"
                     readOnly
-                    value="COMPANY (Customer Portal JWT Role)"
-                    className="field-input bg-[#F4F5F7] font-mono text-xs font-bold text-[#D97700] cursor-not-allowed"
+                    value="Company"
+                    className="field-input bg-[#F4F5F7] text-xs font-bold text-[#D97700] cursor-not-allowed"
                   />
                 </div>
                 <div>
@@ -945,14 +945,14 @@ export function CompanyViewPage({
                                 </div>
                                 <div>
                                   <label htmlFor={`edit-u-role-${u.id}`} className="field-label">
-                                    JWT Role
+                                    Role
                                   </label>
                                   <input
                                     id={`edit-u-role-${u.id}`}
                                     type="text"
                                     readOnly
-                                    value="COMPANY"
-                                    className="field-input bg-[#F4F5F7] font-mono text-xs font-bold text-[#D97700] cursor-not-allowed"
+                                    value="Company"
+                                    className="field-input bg-[#F4F5F7] text-xs font-bold text-[#D97700] cursor-not-allowed"
                                   />
                                 </div>
                                 <div>
@@ -1089,7 +1089,7 @@ export function CompanyViewPage({
               </div>
               <div className="min-w-0">
                 <h3 className="text-sm font-bold text-[#111318]">
-                  Manufactured Parts for {company.code} ({companyParts.length})
+                  Components Manufactured by Sakthi Auto for {company.code} ({companyParts.length})
                 </h3>
               </div>
             </div>
@@ -1113,7 +1113,7 @@ export function CompanyViewPage({
               className="p-6 bg-[#F8F9FB] border-b border-[#E4E7EC] space-y-6"
             >
               <p className="text-xs font-bold text-[#111318] uppercase tracking-wider">
-                Register Part Manufactured for {company.name}
+                Add Component Manufactured by Sakthi Auto for {company.name}
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div>
@@ -1279,11 +1279,13 @@ export function CompanyViewPage({
             <table className="w-full text-left border-collapse text-sm">
               <thead>
                 <tr className="bg-[#F8F9FB] border-b border-[#E4E7EC] text-[11px] font-semibold text-[#5C6470] uppercase tracking-wider">
-                  <th className="h-10 px-6">Part &amp; Drawing No.</th>
-                  <th className="h-10 px-4">Part Name &amp; Customer</th>
-                  <th className="h-10 px-4">Material &amp; Process</th>
-                  <th className="h-10 px-4">Facility / Rev</th>
-                  <th className="h-10 px-4">Specifications</th>
+                  <th className="h-10 px-6">Part No.</th>
+                  <th className="h-10 px-4">Drawing No.</th>
+                  <th className="h-10 px-4">Component Name</th>
+                  <th className="h-10 px-4">Material</th>
+                  <th className="h-10 px-4">Process</th>
+                  <th className="h-10 px-4">Facility</th>
+                  <th className="h-10 px-4">Revision</th>
                   {canManageCompanyAssets && <th className="h-10 px-6 text-right">Actions</th>}
                 </tr>
               </thead>
@@ -1291,10 +1293,10 @@ export function CompanyViewPage({
                 {companyParts.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={canManageCompanyAssets ? 6 : 5}
+                      colSpan={canManageCompanyAssets ? 8 : 7}
                       className="py-12 px-6 text-center text-xs text-[#5C6470]"
                     >
-                      No manufactured parts registered for {company.code} yet. Click &ldquo;Add Manufactured Part&rdquo; above to list the components produced for this company.
+                      No manufactured components registered for {company.code}. Click &ldquo;Add Manufactured Part&rdquo; above to add components supplied to this customer.
                     </td>
                   </tr>
                 ) : (
@@ -1304,38 +1306,34 @@ export function CompanyViewPage({
                     return (
                       <React.Fragment key={pt.id}>
                         <tr className="hover:bg-[#F8F9FB] transition-colors">
-                          <td className="py-4 px-6 whitespace-nowrap">
-                            <p className="font-mono text-xs font-bold text-[#111318]">{pt.partNumber}</p>
-                            {pt.drawingNumber && (
-                              <p className="font-mono text-xs text-[#5C6470] mt-1">
-                                Drg: {pt.drawingNumber}
-                              </p>
-                            )}
+                          <td className="py-4 px-6 font-mono text-xs font-bold text-[#111318] whitespace-nowrap">
+                            {pt.partNumber}
+                          </td>
+                          <td className="py-4 px-4 font-mono text-xs text-[#5C6470] whitespace-nowrap">
+                            {pt.drawingNumber || '—'}
                           </td>
                           <td className="py-4 px-4">
                             <p className="font-semibold text-[#111318]">{pt.partName}</p>
-                            <p className="text-xs text-[#5C6470] mt-1">{pt.customer || company.name}</p>
                             {isAdmin && getPartCompanyIds(pt).length > 1 && (
                               <p className="text-[11px] font-mono font-bold text-[#D97700] mt-1">
-                                Multi-Company:{' '}
+                                Supplied to:{' '}
                                 {getPartCompanyIds(pt)
                                   .map((cid) => availableCompanies.find((c) => c.id === cid)?.code || cid)
-                                  .join(' · ')}
+                                  .join(', ')}
                               </p>
                             )}
                           </td>
                           <td className="py-4 px-4 text-xs text-[#111318]">
-                            <p>{pt.materialGrade || '—'}</p>
-                            {pt.processType && (
-                              <p className="text-xs text-[#5C6470] mt-1">{pt.processType}</p>
-                            )}
+                            {pt.materialGrade || '—'}
                           </td>
-                          <td className="py-4 px-4 text-xs whitespace-nowrap">
-                            <p className="font-medium text-[#111318]">{pt.facility}</p>
-                            <p className="font-mono font-bold text-[#D97700] mt-1">{pt.currentRevision}</p>
+                          <td className="py-4 px-4 text-xs text-[#5C6470]">
+                            {pt.processType || '—'}
                           </td>
-                          <td className="py-4 px-4 text-xs text-[#5C6470] max-w-xs">
-                            {pt.specifications || '—'}
+                          <td className="py-4 px-4 text-xs font-medium text-[#111318] whitespace-nowrap">
+                            {pt.facility}
+                          </td>
+                          <td className="py-4 px-4 font-mono text-xs font-bold text-[#D97700] whitespace-nowrap">
+                            {pt.currentRevision}
                           </td>
                           {canManageCompanyAssets && (
                             <td className="py-4 px-6 text-right whitespace-nowrap">
@@ -1392,7 +1390,7 @@ export function CompanyViewPage({
                         {/* Inline Edit Part Row */}
                         {canManageCompanyAssets && isEditingThis && (
                           <tr className="bg-[#FFF6EB]/60">
-                            <td colSpan={6} className="p-6">
+                            <td colSpan={8} className="p-6">
                               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                                 <div>
                                   <label className="field-label">Part Number</label>

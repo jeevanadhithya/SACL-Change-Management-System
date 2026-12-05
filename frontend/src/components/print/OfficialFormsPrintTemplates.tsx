@@ -57,7 +57,13 @@ function OfficialHeader({
   );
 }
 
-export function PrintForm1PCRF({ record }: { record: ChangeRequestRecord }) {
+export function PrintForm1PCRF({
+  record,
+  isBlankTemplate = false,
+}: {
+  record: ChangeRequestRecord;
+  isBlankTemplate?: boolean;
+}) {
   const f = record.form1;
   return (
     <div className="official-paper-sheet official-page-portrait">
@@ -155,10 +161,13 @@ export function PrintForm1PCRF({ record }: { record: ChangeRequestRecord }) {
               <td colSpan={3} className="h-32">
                 <div className="mb-1.5 flex flex-wrap items-center gap-5 text-[10px] font-semibold">
                   <span>
-                    <Box checked={f.changeType === 'Product'} /> Product
+                    <Box checked={f.changeType === 'Product' || f.changeType === 'Process & Product'} /> Product
                   </span>
                   <span>
-                    <Box checked={f.changeType === 'Process'} /> Process
+                    <Box checked={f.changeType === 'Process' || f.changeType === 'Process & Product'} /> Process
+                  </span>
+                  <span>
+                    <Box checked={f.changeType === 'Process & Product'} /> Process &amp; Product
                   </span>
                   <span className="ml-2">
                     Applicable:{' '}
@@ -234,7 +243,7 @@ export function PrintForm1PCRF({ record }: { record: ChangeRequestRecord }) {
                   Approving Authority
                 </div>
                 <div className="px-1.5 py-1.5 text-center text-[10px]">
-                  <div>{f.approvingAuthority || '—'}</div>
+                  <div>{isBlankTemplate ? '' : f.approvingAuthority || '—'}</div>
                   <div className="mt-1 font-semibold">
                     Signature: {f.approvingAuthoritySign}
                   </div>
@@ -245,7 +254,7 @@ export function PrintForm1PCRF({ record }: { record: ChangeRequestRecord }) {
                   PLANT HEAD
                 </div>
                 <div className="px-1.5 py-1.5 text-center text-[10px] font-semibold">
-                  {f.plantHeadApproval}
+                  {isBlankTemplate ? '' : f.plantHeadApproval}
                   {f.plantHeadSign ? <div className="mt-0.5 font-normal">{f.plantHeadSign}</div> : null}
                 </div>
               </td>
@@ -261,7 +270,11 @@ export function PrintForm1PCRF({ record }: { record: ChangeRequestRecord }) {
                 <div className="mt-2 text-[10px] font-semibold flex justify-between">
                   <span>
                     Change Reflection in SOP:{' '}
-                    {f.changeReflectionInSOP ? `Yes (${f.sopDocumentRef})` : 'No'}
+                    {isBlankTemplate
+                      ? ''
+                      : f.changeReflectionInSOP
+                        ? `Yes (${f.sopDocumentRef})`
+                        : 'No'}
                   </span>
                   <span>Forwarded To: {f.forwardedTo}</span>
                 </div>
@@ -829,176 +842,189 @@ export function PrintForm4TimingPlan({ record }: { record: ChangeRequestRecord }
   );
 }
 
-export function PrintForm5Checklist({ record }: { record: ChangeRequestRecord }) {
+export function PrintForm5Checklist({
+  record,
+  isBlankTemplate = false,
+}: {
+  record: ChangeRequestRecord;
+  isBlankTemplate?: boolean;
+}) {
   const f = record.form5;
-  const pages: Array<1 | 2 | 3 | 4> = [1, 2, 3, 4];
+  const displayedItems = isBlankTemplate
+    ? [...f.items].sort((a, b) => a.page - b.page)
+    : [...f.items].filter((i) => i.isAffected === 'Yes').sort((a, b) => a.page - b.page);
+
+  const stageShortLabel: Record<1 | 2 | 3 | 4, string> = {
+    1: 'Stage 01',
+    2: 'Stage 02',
+    3: 'Stage 03',
+    4: 'Stage 04',
+  };
 
   return (
-    <div className="official-paper-sheet space-y-6">
-      {pages.map((pg) => {
-        const items = f.items.filter((i) => i.page === pg);
-        return (
-          <div key={pg} className="print-page-break official-page-landscape">
-            <div className="official-form-frame">
-              <OfficialHeader
-                title="CHECKLIST FOR MANAGING AND TRACKING CHANGE"
-                shaded
-                leftShaded
-              />
-              {pg === 1 && (
-                <table className="official-paper-table">
-                  <tbody>
-                    <tr>
-                      <td className="w-1/2">
-                        <strong>PRODUCT CODE :-</strong> {f.productCode}
-                      </td>
-                      <td className="w-1/2">
-                        <strong>CUSTOMER NAME :-</strong> {f.customerName}
-                      </td>
-                    </tr>
-                    <tr>
-                      <td>
-                        <strong>PRODUCT DESCRIPTION :-</strong> {f.productDescription}
-                      </td>
-                      <td>
-                        <strong>CUSTOMER PART NO :-</strong> {f.customerPartNo}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              )}
-              <table className="official-paper-table text-[10px]">
-                <thead>
-                  <tr className="official-shade-bar text-center">
-                    <th rowSpan={2} className="w-[24%]">
-                      Impact of Change to be considered on
-                    </th>
-                    <th colSpan={2} className="w-[10%]">
-                      Is affected ?
-                    </th>
-                    <th rowSpan={2} className="w-[18%]">
-                      Action Comments
-                    </th>
-                    <th rowSpan={2} className="w-[12%]">
-                      Responsibility
-                    </th>
-                    <th colSpan={2} className="w-[14%]">
-                      Date
-                    </th>
-                    <th colSpan={2} className="w-[12%]">
-                      Documents Changed
-                    </th>
-                    <th rowSpan={2} className="w-[10%]">
-                      Remarks
-                    </th>
-                  </tr>
-                  <tr className="official-shade-bar text-center">
-                    <th>Yes</th>
-                    <th>No</th>
-                    <th>Reqd.</th>
-                    <th>Actual</th>
-                    <th>Doc. No.</th>
-                    <th>Cur. Rev.</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((item) => (
-                    <tr key={item.id}>
-                      <td className="font-semibold">{item.impactArea}</td>
-                      <td className="text-center font-bold">
-                        {item.isAffected === 'Yes' ? '✓' : ''}
-                      </td>
-                      <td className="text-center font-bold">
-                        {item.isAffected === 'No' ? '✓' : ''}
-                      </td>
-                      <td>{item.actionComments}</td>
-                      <td>{item.responsibility}</td>
-                      <td className="font-mono text-[9px]">{item.reqdDate}</td>
-                      <td className="font-mono text-[9px]">{item.actualDate}</td>
-                      <td className="font-mono text-[9px]">{item.docNo}</td>
-                      <td className="font-mono text-[9px]">{item.curRev}</td>
-                      <td>{item.remarks}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+    <div className="official-paper-sheet official-page-landscape">
+      <div className="official-form-frame">
+        <OfficialHeader
+          title="CHECKLIST FOR MANAGING AND TRACKING CHANGE"
+          shaded
+          leftShaded
+        />
+        <table className="official-paper-table">
+          <tbody>
+            <tr>
+              <td className="w-1/2">
+                <strong>PRODUCT CODE :-</strong> {f.productCode}
+              </td>
+              <td className="w-1/2">
+                <strong>CUSTOMER NAME :-</strong> {f.customerName}
+              </td>
+            </tr>
+            <tr>
+              <td>
+                <strong>PRODUCT DESCRIPTION :-</strong> {f.productDescription}
+              </td>
+              <td>
+                <strong>CUSTOMER PART NO :-</strong> {f.customerPartNo} &nbsp;|&nbsp;{' '}
+                <strong>CHANGE TYPE :-</strong> {f.changeCategoryType}
+              </td>
+            </tr>
+          </tbody>
+        </table>
 
-              {pg === 4 && (
-                <table className="official-paper-table text-[10px]">
-                  <tbody>
-                    <tr>
-                      <td colSpan={4}>
-                        <strong>
-                          Actual date of implementation of change (By CFT &amp; Planning):
-                        </strong>{' '}
-                        {f.actualImplementationDate}
-                      </td>
-                    </tr>
-                    <tr>
-                      <td colSpan={4} className="h-14">
-                        <strong>
-                          Actions taken / Proposed on the Stock produce prior to modification (By
-                          CFT &amp; Planning):
-                        </strong>{' '}
-                        {f.actionsOnStockProduced}
-                      </td>
-                    </tr>
-                    <tr>
-                      <td colSpan={4} className="h-14">
-                        <strong>
-                          Actions taken / Proposed on toolings of prior to modification (By CFT
-                          &amp; Planning):
-                        </strong>{' '}
-                        {f.actionsOnToolings}
-                      </td>
-                    </tr>
-                    <tr>
-                      <td colSpan={4} className="h-16">
-                        <strong>Any other Remarks :</strong> {f.otherRemarks}
-                      </td>
-                    </tr>
-                    <tr className="official-shade-bar">
-                      <td colSpan={4}>
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span>
-                            <strong>Informed to:</strong> &nbsp;
-                            <Box checked={f.informedTo.customer} /> Customer &nbsp;
-                            <Box checked={f.informedTo.marketing} /> Marketing &nbsp;
-                            <Box checked={f.informedTo.planning} /> Planning &nbsp;
-                            <Box checked={f.informedTo.production} /> Production &nbsp;
-                            <Box checked={f.informedTo.qa} /> QA &nbsp;
-                            <Box checked={f.informedTo.qc} /> QC
-                          </span>
-                          <span className="text-[9px] font-bold">CFT &amp; PLANNING</span>
-                        </div>
-                      </td>
-                    </tr>
-                    <tr>
-                      <td className="w-[25%] font-bold">
-                        <div>PREPARED AND SIGNED BY</div>
-                        <div className="mt-1">CFT CORE TEAM :</div>
-                        <div className="mt-1">ON ( DATE ) : {f.actualImplementationDate}</div>
-                      </td>
-                      {f.signOffs.map((s, idx) => (
-                        <td key={idx} className="w-[25%]">
-                          <div>SIGN : {s.sign}</div>
-                          <div className="mt-1">NAME : {s.name}</div>
-                          <div className="mt-1">TITLE : {s.title}</div>
-                        </td>
-                      ))}
-                    </tr>
-                  </tbody>
-                </table>
-              )}
-            </div>
+        <table className="official-paper-table text-[10px]">
+          <thead>
+            <tr className="official-shade-bar text-center">
+              <th rowSpan={2} className="w-[8%]">
+                Stage
+              </th>
+              <th rowSpan={2} className="w-[24%]">
+                Affected Change Impact Area
+              </th>
+              <th rowSpan={2} className="w-[20%]">
+                Action Comments
+              </th>
+              <th rowSpan={2} className="w-[12%]">
+                Responsibility
+              </th>
+              <th colSpan={2} className="w-[14%]">
+                Date
+              </th>
+              <th colSpan={2} className="w-[12%]">
+                Documents Changed
+              </th>
+              <th rowSpan={2} className="w-[10%]">
+                Remarks
+              </th>
+            </tr>
+            <tr className="official-shade-bar text-center">
+              <th>Reqd.</th>
+              <th>Actual</th>
+              <th>Doc. No.</th>
+              <th>Cur. Rev.</th>
+            </tr>
+          </thead>
+          <tbody>
+            {displayedItems.length === 0 ? (
+              <tr>
+                <td colSpan={9} className="text-center py-4 italic">
+                  No affected changes added across Stages 1 to 4.
+                </td>
+              </tr>
+            ) : (
+              displayedItems.map((item) => (
+                <tr key={item.id}>
+                  <td className="text-center font-mono font-bold text-[9px]">
+                    {stageShortLabel[item.page] || `Stage 0${item.page}`}
+                  </td>
+                  <td className="font-semibold">{item.impactArea}</td>
+                  <td>{item.actionComments}</td>
+                  <td>{item.responsibility}</td>
+                  <td className="font-mono text-[9px]">{item.reqdDate}</td>
+                  <td className="font-mono text-[9px]">{item.actualDate}</td>
+                  <td className="font-mono text-[9px]">{item.docNo}</td>
+                  <td className="font-mono text-[9px]">{item.curRev}</td>
+                  <td>{item.remarks}</td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
 
-            <div className="mt-1.5 flex justify-between text-[10px] font-bold">
-              <span>QF / 07 / MRO - 03 · 01.12.2003</span>
-              <span>Page No :- 0{pg} of 04</span>
-            </div>
-          </div>
-        );
-      })}
+        <table className="official-paper-table text-[10px]">
+          <tbody>
+            <tr>
+              <td colSpan={4}>
+                <strong>
+                  Actual date of implementation of change (By CFT &amp; Planning):
+                </strong>{' '}
+                {f.actualImplementationDate}
+              </td>
+            </tr>
+            <tr>
+              <td colSpan={4} className="h-12">
+                <strong>
+                  Actions taken / Proposed on the Stock produce prior to modification (By CFT &amp;
+                  Planning):
+                </strong>{' '}
+                {f.actionsOnStockProduced}
+              </td>
+            </tr>
+            <tr>
+              <td colSpan={4} className="h-12">
+                <strong>
+                  Actions taken / Proposed on toolings of prior to modification (By CFT &amp;
+                  Planning):
+                </strong>{' '}
+                {f.actionsOnToolings}
+              </td>
+            </tr>
+            <tr>
+              <td colSpan={4} className="h-12">
+                <strong>Any other Remarks :</strong> {f.otherRemarks}
+              </td>
+            </tr>
+            <tr className="official-shade-bar">
+              <td colSpan={4}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    <strong>Informed to:</strong> &nbsp;
+                    <Box checked={f.informedTo.customer} /> Customer &nbsp;
+                    <Box checked={f.informedTo.marketing} /> Marketing &nbsp;
+                    <Box checked={f.informedTo.planning} /> Planning &nbsp;
+                    <Box checked={f.informedTo.production} /> Production &nbsp;
+                    <Box checked={f.informedTo.qa} /> QA &nbsp;
+                    <Box checked={f.informedTo.qc} /> QC
+                  </span>
+                  <span className="text-[9px] font-bold">CFT &amp; PLANNING</span>
+                </div>
+              </td>
+            </tr>
+            <tr>
+              <td className="w-[25%] font-bold">
+                <div>PREPARED AND APPROVED BY</div>
+                <div className="mt-1">CFT CORE TEAM :</div>
+                <div className="mt-1">ON ( DATE ) : {f.actualImplementationDate}</div>
+              </td>
+              {f.signOffs.map((s, idx) => (
+                <td key={idx} className="w-[25%]">
+                  <div>NAME : {s.name || s.sign}</div>
+                  <div className="mt-1">DATE : {s.title ? '' : f.actualImplementationDate}</div>
+                  <div className="mt-1">TITLE : {s.title}</div>
+                </td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div className="mt-1.5 flex justify-between text-[10px] font-bold">
+        <span>QF / 07 / MRO - 03 · 01.12.2003</span>
+        <span>
+          {isBlankTemplate
+            ? `Standard Checklist Items: ${displayedItems.length}`
+            : `Affected Changes Included: ${displayedItems.length}`}
+        </span>
+      </div>
     </div>
   );
 }
@@ -1384,16 +1410,56 @@ export function PrintForm7PPAP({ record }: { record: ChangeRequestRecord }) {
   );
 }
 
+export type PrintFormSelection = FormIdentifier | 'complete';
+
+export function PrintCompleteChangeProcessReport({
+  record,
+  isBlankTemplate = false,
+}: {
+  record: ChangeRequestRecord;
+  isBlankTemplate?: boolean;
+}) {
+  return (
+    <div className="space-y-10 print:space-y-0">
+      <div className="print-page-break">
+        <PrintForm1PCRF record={record} isBlankTemplate={isBlankTemplate} />
+      </div>
+      <div className="print-page-break">
+        <PrintForm5Checklist record={record} isBlankTemplate={isBlankTemplate} />
+      </div>
+      <div className="print-page-break">
+        <PrintForm2Feasibility record={record} />
+      </div>
+      <div className="print-page-break">
+        <PrintForm3RiskAnalysis record={record} />
+      </div>
+      <div className="print-page-break">
+        <PrintForm4TimingPlan record={record} />
+      </div>
+      <div className="print-page-break">
+        <PrintForm6PTR record={record} />
+      </div>
+      <div className="print-page-break">
+        <PrintForm7PPAP record={record} />
+      </div>
+    </div>
+  );
+}
+
 export function OfficialFormRenderer({
   record,
   formKey,
+  isBlankTemplate = false,
 }: {
   record: ChangeRequestRecord;
-  formKey: FormIdentifier;
+  formKey: PrintFormSelection;
+  isBlankTemplate?: boolean;
 }) {
   switch (formKey) {
+    case 'complete':
+      return <PrintCompleteChangeProcessReport record={record} isBlankTemplate={isBlankTemplate} />;
     case 'form1':
-      return <PrintForm1PCRF record={record} />;
+      return <PrintForm1PCRF record={record} isBlankTemplate={isBlankTemplate} />;
     case 'form2':
       return <PrintForm2Feasibility record={record} />;
     case 'form3':
@@ -1401,7 +1467,7 @@ export function OfficialFormRenderer({
     case 'form4':
       return <PrintForm4TimingPlan record={record} />;
     case 'form5':
-      return <PrintForm5Checklist record={record} />;
+      return <PrintForm5Checklist record={record} isBlankTemplate={isBlankTemplate} />;
     case 'form6':
       return <PrintForm6PTR record={record} />;
     case 'form7':

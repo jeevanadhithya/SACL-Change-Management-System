@@ -27,6 +27,30 @@ const STAGE_LABELS = {
   CLOSURE: 'Close-Out: Close & Record Impact',
 };
 
+function normalizeMasterPart(row) {
+  if (!row) return null;
+  let companyIds = [];
+  if (typeof row.companyIdsJson === 'string' && row.companyIdsJson.trim()) {
+    try {
+      const parsed = JSON.parse(row.companyIdsJson);
+      if (Array.isArray(parsed)) {
+        companyIds = parsed.filter((id) => typeof id === 'string' && id.trim());
+      }
+    } catch {
+      companyIds = [];
+    }
+  }
+  if (row.companyId && !companyIds.includes(row.companyId)) {
+    companyIds = [row.companyId, ...companyIds];
+  }
+  const { companyIdsJson: _removed, ...rest } = row;
+  return {
+    ...rest,
+    companyId: companyIds[0] || row.companyId || null,
+    companyIds,
+  };
+}
+
 exports.getMasterData = async (req, res) => {
   try {
     if (req.user?.role === 'COMPANY') {
@@ -37,15 +61,16 @@ exports.getMasterData = async (req, res) => {
         query(`SELECT * FROM dbo.Companies WHERE id = @companyId AND active = 1 ORDER BY name ASC`, {
           companyId: req.user.companyId,
         }),
-        query(`SELECT * FROM dbo.Parts WHERE companyId = @companyId ORDER BY partNumber ASC`, {
-          companyId: req.user.companyId,
-        }),
+        query(`SELECT * FROM dbo.Parts ORDER BY partNumber ASC`),
       ]);
+      const scopedParts = parts.recordset
+        .map(normalizeMasterPart)
+        .filter((pt) => pt && pt.companyIds.includes(req.user.companyId));
       return res.json({
         companies: companies.recordset,
         departments: [],
         customers: [],
-        parts: parts.recordset,
+        parts: scopedParts,
       });
     }
 
@@ -60,7 +85,7 @@ exports.getMasterData = async (req, res) => {
       companies: companies.recordset,
       departments: departments.recordset,
       customers: customers.recordset,
-      parts: parts.recordset,
+      parts: parts.recordset.map(normalizeMasterPart).filter(Boolean),
     });
   } catch (err) {
     console.error('workflowController.getMasterData error:', err);
@@ -69,7 +94,7 @@ exports.getMasterData = async (req, res) => {
 };
 
 const STAGE_APPROVER_ROLES = {
-  PCRF: ['HOD', 'HOF', 'COF', 'ADMIN'],
+  PCRF: ['HOD', 'HOF', 'COF', 'CFT', 'CFT_LEADER', 'ADMIN'],
   CHANGE_CHECKLIST: ['CFT', 'CFT_LEADER', 'HOD', 'COF', 'ADMIN'],
   FEASIBILITY: ['CFT', 'CFT_LEADER', 'COF', 'ADMIN'],
   RISK_ANALYSIS: ['CFT', 'CFT_LEADER', 'ADMIN'],
@@ -81,12 +106,50 @@ const STAGE_APPROVER_ROLES = {
   CLOSURE: ['PLANT_HEAD', 'CFT_LEADER', 'ADMIN'],
 };
 
+function getRequiredTracks(scope) {
+  if (scope === 'Foundry') return ['Foundry'];
+  if (scope === 'Machine Shop') return ['Machine Shop'];
+  return ['Foundry', 'Machine Shop'];
+}
+
+function getTrackStatus(form1, track) {
+  if (!form1) return 'Pending';
+  if (track === 'Foundry') {
+    if (form1.foundryApprovalStatus) return form1.foundryApprovalStatus;
+    if (form1.cftFoundryFeasibility === 'Feasible' && form1.cftLeaderFoundrySign) return 'Approved';
+    if (form1.cftFoundryFeasibility === 'Not Feasible') return 'Rejected';
+    return 'Pending';
+  }
+  if (form1.machineShopApprovalStatus) return form1.machineShopApprovalStatus;
+  if (form1.cftMachineShopFeasibility === 'Feasible' && form1.cftLeaderMachineShopSign) return 'Approved';
+  if (form1.cftMachineShopFeasibility === 'Not Feasible') return 'Rejected';
+  return 'Pending';
+}
+
+function stampCftMember(signatures, actorName, date) {
+  if (!Array.isArray(signatures)) return [];
+  const next = signatures.map((s) => ({ ...s }));
+  const existingIdx = next.findIndex(
+    (s) => (s.name || '').trim().toLowerCase() === actorName.trim().toLowerCase(),
+  );
+  if (existingIdx !== -1) {
+    next[existingIdx] = { ...next[existingIdx], name: actorName, signed: true, date };
+    return next;
+  }
+  const openIdx = next.findIndex((s) => !s.signed || !(s.name || '').trim());
+  if (openIdx !== -1) {
+    next[openIdx] = { ...next[openIdx], name: actorName, signed: true, date };
+  }
+  return next;
+}
+
 exports.submitDecision = async (req, res) => {
   try {
     const { id } = req.params;
-    const { decision, comments } = req.body || {};
+    const { decision, comments, facilityTrack } = req.body || {};
     const actorName = req.user?.name || 'Approver';
     const actorRole = req.user?.role || 'EMPLOYEE';
+    const trimmedComments = String(comments || '').trim();
 
     const existing = await fetchFullPCRF(id);
     if (!existing) {
@@ -104,6 +167,14 @@ exports.submitDecision = async (req, res) => {
     const currentIdx = STAGE_ORDER.indexOf(existing.currentStage);
     let nextStage = existing.currentStage;
     let nextStatus = existing.overallStatus;
+    let form1Updated = existing.form1 ? { ...existing.form1 } : null;
+    let form2Updated = null;
+    let form3Updated = null;
+    let form4Updated = null;
+    let form5Updated = null;
+    let form6Updated = null;
+    let form7Updated = null;
+    let actionLabel = `${decision} at ${STAGE_LABELS[existing.currentStage] || existing.currentStage}`;
 
     const baseWorkflow =
       Array.isArray(existing.workflow) && existing.workflow.length === STAGE_ORDER.length
@@ -119,6 +190,114 @@ exports.submitDecision = async (req, res) => {
             );
           });
 
+    // Stage 1 (PCRF): Facility-based Foundry / Machine Shop routing & dual approval gate
+    if (existing.currentStage === 'PCRF' && form1Updated) {
+      const requiredTracks = getRequiredTracks(form1Updated.facilityScope);
+      const pendingTracks = requiredTracks.filter((t) => getTrackStatus(form1Updated, t) !== 'Approved');
+      const targetTrack =
+        facilityTrack && requiredTracks.includes(facilityTrack)
+          ? facilityTrack
+          : pendingTracks[0] || requiredTracks[0];
+
+      if (decision === 'APPROVE') {
+        if (targetTrack === 'Foundry') {
+          form1Updated.cftCommentsFoundry =
+            trimmedComments || form1Updated.cftCommentsFoundry || 'Approved by Foundry CFT.';
+          form1Updated.cftFoundryFeasibility = 'Feasible';
+          form1Updated.cftLeaderFoundrySign = actorName;
+          form1Updated.cftLeaderFoundryDate = now;
+          form1Updated.foundryApprovalStatus = 'Approved';
+        } else {
+          form1Updated.cftCommentsMachineShop =
+            trimmedComments || form1Updated.cftCommentsMachineShop || 'Approved by Machine Shop CFT.';
+          form1Updated.cftMachineShopFeasibility = 'Feasible';
+          form1Updated.cftLeaderMachineShopSign = actorName;
+          form1Updated.cftLeaderMachineShopDate = now;
+          form1Updated.machineShopApprovalStatus = 'Approved';
+        }
+        form1Updated.requisitionerHodSign = form1Updated.requisitionerHodSign || `${actorName} (${now})`;
+
+        const remaining = requiredTracks.filter((t) => getTrackStatus(form1Updated, t) !== 'Approved');
+        if (remaining.length > 0) {
+          const waitingLabel = remaining.join(' & ');
+          const partialWorkflow = baseWorkflow.map((w, idx) => {
+            const key = STAGE_ORDER[idx];
+            const synced = { ...w, key, label: STAGE_LABELS[key] || w.label };
+            if (idx !== currentIdx) return synced;
+            return {
+              ...synced,
+              status: 'IN_PROGRESS',
+              updatedAt: now,
+              updatedBy: actorName,
+              comments: `${targetTrack} CFT Approved (${actorName}, ${now}). Awaiting ${waitingLabel} CFT approval.`,
+            };
+          });
+          const partialHistory = [
+            {
+              id: `act-${Date.now()}`,
+              timestamp: new Date().toISOString(),
+              actorName,
+              actorRole,
+              action: `${targetTrack} CFT Approved Form 1 — Awaiting ${waitingLabel} CFT approval`,
+              stage: STAGE_LABELS.PCRF,
+              comments: trimmedComments || `${targetTrack} CFT feasibility confirmed.`,
+            },
+            ...(existing.activityHistory || []),
+          ];
+
+          await Promise.all([
+            query(
+              `UPDATE dbo.Form1_PCRF SET formDataJson = @formDataJson, updatedAt = SYSUTCDATETIME() WHERE pcrfId = @id`,
+              { id: existing.id, formDataJson: JSON.stringify(form1Updated) },
+            ),
+            query(
+              `UPDATE dbo.ChangeRequests
+               SET currentStage = N'PCRF',
+                   overallStatus = N'In Review',
+                   workflowJson = @workflowJson,
+                   activityHistoryJson = @activityHistoryJson,
+                   updatedAt = SYSUTCDATETIME()
+               WHERE id = @id`,
+              {
+                id: existing.id,
+                workflowJson: JSON.stringify(partialWorkflow),
+                activityHistoryJson: JSON.stringify(partialHistory),
+              },
+            ),
+          ]);
+          const updatedPartial = await fetchFullPCRF(existing.id);
+          return res.json({ pcrf: updatedPartial });
+        }
+        actionLabel = `${requiredTracks.join(' & ')} CFT Approved 01 Change Initiation`;
+      } else if (decision === 'REJECT') {
+        if (targetTrack === 'Foundry') {
+          form1Updated.cftCommentsFoundry = trimmedComments || 'Marked Not Feasible by Foundry CFT.';
+          form1Updated.cftFoundryFeasibility = 'Not Feasible';
+          form1Updated.cftLeaderFoundrySign = actorName;
+          form1Updated.cftLeaderFoundryDate = now;
+          form1Updated.foundryApprovalStatus = 'Rejected';
+        } else {
+          form1Updated.cftCommentsMachineShop =
+            trimmedComments || 'Marked Not Feasible by Machine Shop CFT.';
+          form1Updated.cftMachineShopFeasibility = 'Not Feasible';
+          form1Updated.cftLeaderMachineShopSign = actorName;
+          form1Updated.cftLeaderMachineShopDate = now;
+          form1Updated.machineShopApprovalStatus = 'Rejected';
+        }
+      } else {
+        if (targetTrack === 'Foundry') {
+          form1Updated.cftCommentsFoundry = trimmedComments || 'Returned by Foundry CFT for correction.';
+          form1Updated.cftFoundryFeasibility = 'Pending';
+          form1Updated.foundryApprovalStatus = 'Pending';
+        } else {
+          form1Updated.cftCommentsMachineShop =
+            trimmedComments || 'Returned by Machine Shop CFT for correction.';
+          form1Updated.cftMachineShopFeasibility = 'Pending';
+          form1Updated.machineShopApprovalStatus = 'Pending';
+        }
+      }
+    }
+
     const workflow = baseWorkflow.map((w, idx) => {
       const key = STAGE_ORDER[idx];
       const synced = { ...w, key, label: STAGE_LABELS[key] || w.label };
@@ -128,7 +307,7 @@ exports.submitDecision = async (req, res) => {
         status: decision === 'APPROVE' ? 'COMPLETED' : decision === 'REJECT' ? 'REJECTED' : 'RETURNED',
         updatedAt: now,
         updatedBy: actorName,
-        comments: comments || '',
+        comments: trimmedComments,
       };
     });
 
@@ -166,18 +345,139 @@ exports.submitDecision = async (req, res) => {
       }
     }
 
-    if (existing.currentStage === 'INTERNAL_APPROVAL' && existing.form1) {
-      const nextForm1 = {
-        ...existing.form1,
+    // Automatic Name & Date stamping across official forms
+    const stamp = `${actorName} (${now})`;
+    if (existing.currentStage === 'CHANGE_CHECKLIST' && decision === 'APPROVE' && existing.form5) {
+      const signOffs = Array.isArray(existing.form5.signOffs) ? [...existing.form5.signOffs] : [];
+      const openIdx = signOffs.findIndex((s) => !(s.name || '').trim());
+      if (openIdx !== -1) signOffs[openIdx] = { name: actorName, title: actorRole, sign: now };
+      form5Updated = { ...existing.form5, preparedOnDate: existing.form5.preparedOnDate || now, signOffs };
+    } else if (existing.currentStage === 'FEASIBILITY' && existing.form2) {
+      form2Updated = {
+        ...existing.form2,
+        conclusion: decision === 'APPROVE' ? 'FEASIBLE' : decision === 'REJECT' ? 'NOT FEASIBLE' : existing.form2.conclusion,
+        acknowledgementStatus: decision === 'APPROVE' ? 'Acknowledged' : existing.form2.acknowledgementStatus,
+        acknowledgementDate: decision === 'APPROVE' ? now : existing.form2.acknowledgementDate,
+        comments: trimmedComments || existing.form2.comments,
+        cftSignatures: stampCftMember(existing.form2.cftSignatures, actorName, now),
+      };
+    } else if (existing.currentStage === 'RISK_ANALYSIS' && decision === 'APPROVE' && existing.form3) {
+      form3Updated = {
+        ...existing.form3,
+        conclusion: existing.form3.conclusion === 'Pending' ? 'Acceptable' : existing.form3.conclusion,
+        cftSignatures: stampCftMember(existing.form3.cftSignatures, actorName, now),
+      };
+    } else if (existing.currentStage === 'INTERNAL_APPROVAL' && form1Updated) {
+      form1Updated = {
+        ...form1Updated,
         internalApprovalStatus:
           decision === 'APPROVE' ? 'Approved' : decision === 'REJECT' ? 'Rejected' : 'Pending',
+        approvingAuthority: actorRole,
+        approvingAuthoritySign: decision === 'APPROVE' ? stamp : form1Updated.approvingAuthoritySign,
         plantHeadApproval:
           decision === 'APPROVE' ? 'Approved' : decision === 'REJECT' ? 'Rejected' : 'Pending',
-        plantHeadSign: `${actorName} (${now})`,
+        plantHeadSign: decision === 'APPROVE' ? stamp : form1Updated.plantHeadSign,
       };
-      await query(
-        `UPDATE dbo.Form1_PCRF SET formDataJson = @formDataJson, updatedAt = SYSUTCDATETIME() WHERE pcrfId = @id`,
-        { id, formDataJson: JSON.stringify(nextForm1) },
+      if (decision === 'APPROVE' && existing.form4) {
+        form4Updated = { ...existing.form4, plantHeadSign: stamp };
+      }
+    } else if (existing.currentStage === 'TIMING_PLAN' && decision === 'APPROVE' && existing.form4) {
+      form4Updated = {
+        ...existing.form4,
+        goForNextPhase: 'Yes',
+        cftLeaderSign: actorRole === 'PLANT_HEAD' ? existing.form4.cftLeaderSign || stamp : stamp,
+        plantHeadSign: actorRole === 'PLANT_HEAD' ? stamp : existing.form4.plantHeadSign,
+      };
+    } else if (existing.currentStage === 'PTR' && decision === 'APPROVE' && existing.form6) {
+      form6Updated = {
+        ...existing.form6,
+        cftComments: trimmedComments || existing.form6.cftComments,
+        coreTeamApprovals: (existing.form6.coreTeamApprovals || []).map((row) => ({
+          ...row,
+          ptr1Status: row.ptr1Status === 'Pending' ? 'OK' : row.ptr1Status,
+          ptr1Sign: row.ptr1Sign || stamp,
+        })),
+      };
+    } else if (existing.currentStage === 'PPAP' && decision === 'APPROVE' && existing.form7) {
+      const signOffs = Array.isArray(existing.form7.coreTeamSignOffs)
+        ? [...existing.form7.coreTeamSignOffs]
+        : [];
+      const openIdx = signOffs.findIndex((s) => !(s.name || '').trim());
+      if (openIdx !== -1) signOffs[openIdx] = { name: actorName, sign: actorName, date: now };
+      form7Updated = {
+        ...existing.form7,
+        pswInternalApprovalDate: existing.form7.pswInternalApprovalDate || now,
+        submissionStatus: 'Yes',
+        productDispatchAuthBy: existing.form7.productDispatchAuthBy || stamp,
+        coreTeamSignOffs: signOffs,
+      };
+    } else if (existing.currentStage === 'CLOSEOUT_SOPS' && decision === 'APPROVE') {
+      if (existing.form5) {
+        const signOffs = Array.isArray(existing.form5.signOffs) ? [...existing.form5.signOffs] : [];
+        const openIdx = signOffs.findIndex((s) => !(s.name || '').trim());
+        if (openIdx !== -1) signOffs[openIdx] = { name: actorName, title: actorRole, sign: now };
+        form5Updated = { ...existing.form5, signOffs };
+      }
+      if (form1Updated) {
+        form1Updated = { ...form1Updated, changeReflectionInSOP: true };
+      }
+    }
+
+    const dbWrites = [];
+    if (form1Updated && (existing.currentStage === 'PCRF' || existing.currentStage === 'INTERNAL_APPROVAL' || existing.currentStage === 'CLOSEOUT_SOPS')) {
+      dbWrites.push(
+        query(
+          `UPDATE dbo.Form1_PCRF SET formDataJson = @formDataJson, updatedAt = SYSUTCDATETIME() WHERE pcrfId = @id`,
+          { id: existing.id, formDataJson: JSON.stringify(form1Updated) },
+        ),
+      );
+    }
+    if (form2Updated) {
+      dbWrites.push(
+        query(
+          `UPDATE dbo.Form2_Feasibility SET conclusion = @conclusion, formDataJson = @formDataJson, updatedAt = SYSUTCDATETIME() WHERE pcrfId = @id`,
+          { id: existing.id, conclusion: form2Updated.conclusion || 'PENDING', formDataJson: JSON.stringify(form2Updated) },
+        ),
+      );
+    }
+    if (form3Updated) {
+      dbWrites.push(
+        query(
+          `UPDATE dbo.Form3_RiskAnalysis SET conclusion = @conclusion, formDataJson = @formDataJson, updatedAt = SYSUTCDATETIME() WHERE pcrfId = @id`,
+          { id: existing.id, conclusion: form3Updated.conclusion || 'Pending', formDataJson: JSON.stringify(form3Updated) },
+        ),
+      );
+    }
+    if (form4Updated) {
+      dbWrites.push(
+        query(
+          `UPDATE dbo.Form4_TimingPlan SET goForNextPhase = @go, formDataJson = @formDataJson, updatedAt = SYSUTCDATETIME() WHERE pcrfId = @id`,
+          { id: existing.id, go: form4Updated.goForNextPhase || 'Pending', formDataJson: JSON.stringify(form4Updated) },
+        ),
+      );
+    }
+    if (form5Updated) {
+      dbWrites.push(
+        query(
+          `UPDATE dbo.Form5_ChangeChecklist SET formDataJson = @formDataJson, updatedAt = SYSUTCDATETIME() WHERE pcrfId = @id`,
+          { id: existing.id, formDataJson: JSON.stringify(form5Updated) },
+        ),
+      );
+    }
+    if (form6Updated) {
+      dbWrites.push(
+        query(
+          `UPDATE dbo.Form6_PTR SET formDataJson = @formDataJson, updatedAt = SYSUTCDATETIME() WHERE pcrfId = @id`,
+          { id: existing.id, formDataJson: JSON.stringify(form6Updated) },
+        ),
+      );
+    }
+    if (form7Updated) {
+      dbWrites.push(
+        query(
+          `UPDATE dbo.Form7_PPAP SET submissionStatus = @status, formDataJson = @formDataJson, updatedAt = SYSUTCDATETIME() WHERE pcrfId = @id`,
+          { id: existing.id, status: form7Updated.submissionStatus || 'Pending', formDataJson: JSON.stringify(form7Updated) },
+        ),
       );
     }
 
@@ -185,33 +485,37 @@ exports.submitDecision = async (req, res) => {
       {
         id: `act-${Date.now()}`,
         timestamp: new Date().toISOString(),
-        actorName: actorName || 'Approver',
-        actorRole: actorRole || 'HOD',
-        action: `${decision} at ${STAGE_LABELS[existing.currentStage] || existing.currentStage}`,
+        actorName,
+        actorRole,
+        action: actionLabel,
         stage: STAGE_LABELS[existing.currentStage] || existing.currentStage,
-        comments: comments || '',
+        comments: trimmedComments,
       },
       ...(existing.activityHistory || []),
     ];
 
-    await query(
-      `UPDATE dbo.ChangeRequests
-       SET currentStage = @nextStage,
-           overallStatus = @nextStatus,
-           workflowJson = @workflowJson,
-           activityHistoryJson = @activityHistoryJson,
-           updatedAt = SYSUTCDATETIME()
-       WHERE id = @id`,
-      {
-        id,
-        nextStage,
-        nextStatus,
-        workflowJson: JSON.stringify(workflow),
-        activityHistoryJson: JSON.stringify(history),
-      },
+    dbWrites.push(
+      query(
+        `UPDATE dbo.ChangeRequests
+         SET currentStage = @nextStage,
+             overallStatus = @nextStatus,
+             workflowJson = @workflowJson,
+             activityHistoryJson = @activityHistoryJson,
+             updatedAt = SYSUTCDATETIME()
+         WHERE id = @id`,
+        {
+          id: existing.id,
+          nextStage,
+          nextStatus,
+          workflowJson: JSON.stringify(workflow),
+          activityHistoryJson: JSON.stringify(history),
+        },
+      ),
     );
 
-    const updated = await fetchFullPCRF(id);
+    await Promise.all(dbWrites);
+
+    const updated = await fetchFullPCRF(existing.id);
     return res.json({ pcrf: updated });
   } catch (err) {
     console.error('workflowController.submitDecision error:', err);

@@ -1,6 +1,11 @@
 import crypto from 'node:crypto';
-import type { UserRole, WorkflowStageKey } from '../../frontend/src/types/pcms.ts';
-import { canUserApproveStage } from '../../frontend/src/utils/workflow.ts';
+import type {
+  ChangeAccessPermission,
+  UserAccount,
+  UserRole,
+  WorkflowStageKey,
+} from '../../frontend/src/types/pcms.ts';
+import { canUserApproveStage, normalizeChangeAccess } from '../../frontend/src/utils/workflow.ts';
 
 export interface JwtPayload {
   sub: string;
@@ -9,6 +14,8 @@ export interface JwtPayload {
   username?: string;
   name: string;
   role: UserRole;
+  changeAccess?: ChangeAccessPermission;
+  facility?: UserAccount['facility'];
   department: string;
   companyId?: string | null;
   companyCode?: string | null;
@@ -68,6 +75,8 @@ export function signJwtToken(
     username?: string;
     name: string;
     role: UserRole;
+    changeAccess?: ChangeAccessPermission;
+    facility?: UserAccount['facility'];
     department: string;
     companyId?: string | null;
     companyCode?: string | null;
@@ -87,6 +96,8 @@ export function signJwtToken(
     ...(user.username ? { username: user.username } : {}),
     name: user.name,
     role: normalizeUserRole(user.role),
+    changeAccess: normalizeChangeAccess(user.changeAccess),
+    ...(user.facility ? { facility: user.facility } : {}),
     department: user.department,
     companyId: user.companyId ?? null,
     companyCode: user.companyCode ?? null,

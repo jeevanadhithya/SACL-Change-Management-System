@@ -140,7 +140,7 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
         emailNotifications,
         inAppNotifications,
       });
-      notifySuccess('Your profile details have been updated and saved to the database.');
+      notifySuccess('Profile details updated successfully.');
     } catch (err) {
       notifyError(err instanceof Error ? err.message : 'Unable to save profile details.');
     } finally {
@@ -447,10 +447,10 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
                   />
                   <div>
                     <span className="block text-xs font-bold text-[#111318]">
-                      Email Workflow Alerts
+                      Email Notifications
                     </span>
                     <span className="block text-[11px] text-[#5C6470] mt-1 leading-4">
-                      Receive summaries when PCRFs or stage sign-offs require your review.
+                      Receive email alerts for change request updates and approvals.
                     </span>
                   </div>
                 </label>
@@ -468,10 +468,10 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
                   />
                   <div>
                     <span className="block text-xs font-bold text-[#111318]">
-                      In-App Portal Notifications
+                      In-App Notifications
                     </span>
                     <span className="block text-[11px] text-[#5C6470] mt-1 leading-4">
-                      Display live stage handoffs, returns, and PPAP updates in the portal bell.
+                      Receive portal notifications for workflow updates.
                     </span>
                   </div>
                 </label>
@@ -586,7 +586,9 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
             </div>
             <dl className="divide-y divide-[#E4E7EC] text-xs">
               <div className="px-6 py-4 flex items-center justify-between gap-4">
-                <dt className="text-[#5C6470]">Employee ID</dt>
+                <dt className="text-[#5C6470]">
+                  {user.role === 'COMPANY' ? 'Account ID' : 'Employee ID'}
+                </dt>
                 <dd className="font-mono font-bold text-[#111318]">{user.employeeId}</dd>
               </div>
               <div className="px-6 py-4 flex items-center justify-between gap-4">
@@ -596,7 +598,7 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
                 </dd>
               </div>
               <div className="px-6 py-4 flex items-center justify-between gap-4">
-                <dt className="text-[#5C6470]">JWT Access Role</dt>
+                <dt className="text-[#5C6470]">Role</dt>
                 <dd className="font-bold text-[#D97700]">{RoleDisplayLabel(user.role)}</dd>
               </div>
               <div className="px-6 py-4 flex items-center justify-between gap-4">
@@ -608,10 +610,10 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
               <div className="px-6 py-4 flex items-center justify-between gap-4">
                 <dt className="text-[#5C6470] inline-flex items-center gap-2">
                   <Building2 className="w-4 h-4 text-[#8A94A6]" />
-                  <span>Assigned Company</span>
+                  <span>{user.role === 'COMPANY' ? 'Customer Company' : 'Organization'}</span>
                 </dt>
                 <dd className="font-semibold text-[#111318] text-right truncate max-w-[180px]">
-                  {user.companyName || 'Sakthi Auto Corporate'}
+                  {user.companyName || 'Sakthi Auto Component Limited'}
                 </dd>
               </div>
             </dl>

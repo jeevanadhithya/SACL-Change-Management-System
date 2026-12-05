@@ -4,17 +4,27 @@ import {
   applyWorkflowDecision,
   canAdvancePTRStage,
   canUserApproveStage,
+  canUserEditStageForm,
+  canUserRaiseChangeType,
+  canUserSubmitStageForApproval,
   computeChecklistProgress,
   computeOverallRisk,
   createDefaultChecklistItems,
   createDefaultFeasibilityRequirements,
   createDefaultRiskPoints,
   createDefaultTimingActivities,
+  createEmptyOfficialFormTemplate,
   createEmptyWeeks,
   createInitialWorkflow,
+  generateChangeRequestNumber,
+  getAllowedChangeTypes,
+  getEffectiveStagePhase,
+  getPendingFacilityTracks,
+  isRecordPendingApprovalForUser,
+  submitStageForApproval,
   syncInterconnectedFields,
 } from './workflow';
-import type { ChangeRequestRecord, Form6PTR } from '../types/pcms';
+import type { ChangeRequestRecord, Form6PTR, UserAccount } from '../types/pcms';
 
 function makeDummyRecord(): ChangeRequestRecord {
   return {
@@ -258,13 +268,26 @@ test('computeOverallRisk escalates overall risk level to H when any risk point i
   assert.equal(res.highCount, 1);
 });
 
-test('computeChecklistProgress handles 33 items across 4 pages and No -> Terminate rule', () => {
+test('computeChecklistProgress handles 33 items across 4 stages, selective added items, and No -> Terminate rule', () => {
   const items = createDefaultChecklistItems();
   assert.equal(items.length, 33);
   const allNo = items.map((item) => ({ ...item, isAffected: 'No' as const }));
   const progress = computeChecklistProgress(allNo);
   assert.equal(progress.percentComplete, 100);
   assert.equal(progress.shouldTerminateChecklist, true);
+
+  // Selective 4-stage add-only tracking: only 2 changes added, 1 completed with actualDate
+  const selective = items.map((item, idx) =>
+    idx === 0
+      ? { ...item, isAffected: 'Yes' as const, actualDate: '2026-11-12' }
+      : idx === 10
+      ? { ...item, isAffected: 'Yes' as const, actualDate: '' }
+      : item,
+  );
+  const selectiveProgress = computeChecklistProgress(selective);
+  assert.equal(selectiveProgress.affectedYes, 2);
+  assert.equal(selectiveProgress.completedAffected, 1);
+  assert.equal(selectiveProgress.affectedPercentComplete, 50);
 });
 
 test('canAdvancePTRStage enforces PTR 1 -> PTR 2 -> PTR 3 progression', () => {
@@ -349,3 +372,233 @@ test('RBAC and MCMS 7-stage + 3 CFT decision gate workflow progression work as e
   const closed = applyWorkflowDecision(co2, 'APPROVE', 'N. Chandrasekhar', 'PLANT_HEAD', 'Impact recorded and closed');
   assert.equal(closed.overallStatus, 'Closed');
 });
+
+test('User changeAccess permissions restrict Process, Product, and Process & Product requisitions', () => {
+  assert.deepEqual(getAllowedChangeTypes('Process'), ['Process']);
+  assert.deepEqual(getAllowedChangeTypes('Product'), ['Product']);
+  assert.deepEqual(getAllowedChangeTypes('Both'), [
+    'Process',
+    'Product',
+    'Process & Product',
+  ]);
+  assert.equal(canUserRaiseChangeType({ role: 'EMPLOYEE', changeAccess: 'Process' }, 'Product'), false);
+  assert.equal(
+    canUserRaiseChangeType({ role: 'EMPLOYEE', changeAccess: 'Process' }, 'Process & Product'),
+    false,
+  );
+  assert.equal(
+    canUserRaiseChangeType({ role: 'EMPLOYEE', changeAccess: 'Both' }, 'Process & Product'),
+    true,
+  );
+  // Admin always has full access
+  assert.equal(canUserRaiseChangeType({ role: 'ADMIN', changeAccess: 'Process' }, 'Product'), true);
+});
+
+test('syncInterconnectedFields propagates Process & Product change type to Form 2 and Form 5', () => {
+  const rec = makeDummyRecord();
+  rec.form1.changeType = 'Process & Product';
+  const synced = syncInterconnectedFields(rec);
+  assert.equal(synced.form5.changeCategoryType, 'Proc. & Prod. Change');
+  assert.match(synced.form2.categoryOfChange, /Process & Product/);
+});
+
+test('Stage 1 Foundry & Machine Shop dual-approval gate records comments and Name & Date on Form 1 and blocks advance until both approve', () => {
+  const rec = makeDummyRecord();
+  rec.form1.facilityScope = 'Foundry & Machine Shop';
+  rec.form1.foundryApprovalStatus = 'Pending';
+  rec.form1.machineShopApprovalStatus = 'Pending';
+
+  assert.deepEqual(getPendingFacilityTracks(rec.form1), ['Foundry', 'Machine Shop']);
+
+  // First approval: Foundry CFT approves — must STAY on PCRF until Machine Shop also approves
+  const afterFoundry = applyWorkflowDecision(
+    rec,
+    'APPROVE',
+    'K. Balasubramanian',
+    'CFT_LEADER',
+    'Foundry pattern tolerance verified feasible',
+    'Foundry',
+  );
+  assert.equal(afterFoundry.currentStage, 'PCRF');
+  assert.equal(afterFoundry.form1.foundryApprovalStatus, 'Approved');
+  assert.equal(afterFoundry.form1.machineShopApprovalStatus, 'Pending');
+  assert.equal(afterFoundry.form1.cftCommentsFoundry, 'Foundry pattern tolerance verified feasible');
+  assert.equal(afterFoundry.form1.cftLeaderFoundrySign, 'K. Balasubramanian');
+  assert.match(afterFoundry.form1.cftLeaderFoundryDate, /^\d{4}-\d{2}-\d{2}$/);
+  assert.deepEqual(getPendingFacilityTracks(afterFoundry.form1), ['Machine Shop']);
+
+  // Second approval: Machine Shop CFT approves — now advances to CHANGE_CHECKLIST and preserves both comments
+  const afterBoth = applyWorkflowDecision(
+    afterFoundry,
+    'APPROVE',
+    'D. Prakash Raj',
+    'CFT',
+    'CNC datum fixture validated for revised casting',
+    'Machine Shop',
+  );
+  assert.equal(afterBoth.currentStage, 'CHANGE_CHECKLIST');
+  assert.equal(afterBoth.form1.foundryApprovalStatus, 'Approved');
+  assert.equal(afterBoth.form1.machineShopApprovalStatus, 'Approved');
+  assert.equal(afterBoth.form1.cftCommentsFoundry, 'Foundry pattern tolerance verified feasible');
+  assert.equal(afterBoth.form1.cftCommentsMachineShop, 'CNC datum fixture validated for revised casting');
+  assert.equal(afterBoth.form1.cftLeaderMachineShopSign, 'D. Prakash Raj');
+  assert.match(afterBoth.form1.cftLeaderMachineShopDate, /^\d{4}-\d{2}-\d{2}$/);
+});
+
+test('Foundry-only and Machine Shop-only Stage 1 requisitions route and advance independently with Name & Date stamps', () => {
+  const foundryRec = makeDummyRecord();
+  foundryRec.form1.facilityScope = 'Foundry';
+  foundryRec.form1.foundryApprovalStatus = 'Pending';
+  foundryRec.form1.machineShopApprovalStatus = undefined;
+
+  const foundryDone = applyWorkflowDecision(
+    foundryRec,
+    'APPROVE',
+    'M. Selvam',
+    'CFT_LEADER',
+    'Gating design verified for Foundry',
+    'Foundry',
+  );
+  assert.equal(foundryDone.currentStage, 'CHANGE_CHECKLIST');
+  assert.equal(foundryDone.form1.cftCommentsFoundry, 'Gating design verified for Foundry');
+  assert.equal(foundryDone.form1.cftLeaderFoundrySign, 'M. Selvam');
+  assert.equal(foundryDone.form1.cftLeaderMachineShopSign, '');
+});
+
+test('Turn-based workflow returns control to Employee after each approval and prevents continuous CFT approval loop', () => {
+  const employee: UserAccount = {
+    id: 'u-emp',
+    employeeId: 'EMP101',
+    username: 'emp101',
+    name: 'R. Karthik',
+    email: 'karthik@sakthiauto.com',
+    role: 'EMPLOYEE',
+    changeAccess: 'Both',
+    department: 'Machine Shop',
+    facility: 'Machine Shop',
+    title: 'Process Engineer',
+    active: true,
+  };
+  const cftLeader: UserAccount = {
+    id: 'u-cft',
+    employeeId: 'CFT01',
+    username: 'cft_leader',
+    name: 'D. Prakash Raj',
+    email: 'prakash@sakthiauto.com',
+    role: 'CFT_LEADER',
+    changeAccess: 'Both',
+    department: 'Quality',
+    facility: 'Quality',
+    title: 'CFT Leader',
+    active: true,
+  };
+  const plantHead: UserAccount = {
+    id: 'u-ph',
+    employeeId: 'PH01',
+    username: 'plant_head',
+    name: 'N. Chandrasekhar',
+    email: 'ph@sakthiauto.com',
+    role: 'PLANT_HEAD',
+    changeAccess: 'Both',
+    department: 'Plant Management',
+    facility: 'Corporate',
+    title: 'Plant Head',
+    active: true,
+  };
+
+  // Stage 01 newly initiated: awaiting CFT approval (Employee locked from editing)
+  const rec = makeDummyRecord();
+  rec.stagePhase = 'AWAITING_APPROVAL';
+  assert.equal(getEffectiveStagePhase(rec), 'AWAITING_APPROVAL');
+  assert.equal(isRecordPendingApprovalForUser(cftLeader, rec), true);
+  assert.equal(canUserEditStageForm(employee, rec, 'form1'), false);
+
+  // CFT approves Stage 01 -> advances to Stage 02 (CHANGE_CHECKLIST) in FILLING phase
+  const stage2Filling = applyWorkflowDecision(
+    rec,
+    'APPROVE',
+    cftLeader.name,
+    cftLeader.role,
+    'Machine Shop CFT approved requisition',
+    'Machine Shop',
+  );
+  assert.equal(stage2Filling.currentStage, 'CHANGE_CHECKLIST');
+  assert.equal(stage2Filling.stagePhase, 'FILLING');
+  // Continuous approval loop is fixed: CFT does NOT see it in pending approvals yet
+  assert.equal(isRecordPendingApprovalForUser(cftLeader, stage2Filling), false);
+  // Control returned to Employee: can edit Form 5 and submit Stage 02
+  assert.equal(canUserEditStageForm(employee, stage2Filling, 'form5'), true);
+  assert.equal(canUserSubmitStageForApproval(employee, stage2Filling), true);
+
+  // Employee submits Stage 02 -> flips to AWAITING_APPROVAL
+  const stage2Submitted = submitStageForApproval(
+    stage2Filling,
+    employee.name,
+    employee.role,
+    'Added affected tooling and control plan changes',
+  );
+  assert.equal(stage2Submitted.stagePhase, 'AWAITING_APPROVAL');
+  assert.equal(isRecordPendingApprovalForUser(cftLeader, stage2Submitted), true);
+  assert.equal(canUserEditStageForm(employee, stage2Submitted, 'form5'), false);
+
+  // CFT approves Stage 02 -> advances to Stage 03 (FEASIBILITY) in FILLING phase
+  const stage3Filling = applyWorkflowDecision(
+    stage2Submitted,
+    'APPROVE',
+    cftLeader.name,
+    cftLeader.role,
+    'Change tracking verified',
+  );
+  assert.equal(stage3Filling.currentStage, 'FEASIBILITY');
+  assert.equal(stage3Filling.stagePhase, 'FILLING');
+  assert.equal(isRecordPendingApprovalForUser(cftLeader, stage3Filling), false);
+  assert.equal(canUserEditStageForm(employee, stage3Filling, 'form2'), true);
+
+  // Stage 04 Risk Analysis approval routes directly to Unit Head INTERNAL_APPROVAL in AWAITING_APPROVAL
+  const stage3Submitted = submitStageForApproval(stage3Filling, employee.name, employee.role);
+  const stage4Filling = applyWorkflowDecision(stage3Submitted, 'APPROVE', cftLeader.name, cftLeader.role, 'Feasible');
+  assert.equal(stage4Filling.currentStage, 'RISK_ANALYSIS');
+  assert.equal(stage4Filling.stagePhase, 'FILLING');
+  const stage4Submitted = submitStageForApproval(stage4Filling, employee.name, employee.role);
+  const internalGate = applyWorkflowDecision(stage4Submitted, 'APPROVE', cftLeader.name, cftLeader.role, 'Risk OK');
+  assert.equal(internalGate.currentStage, 'INTERNAL_APPROVAL');
+  assert.equal(internalGate.stagePhase, 'AWAITING_APPROVAL');
+  assert.equal(isRecordPendingApprovalForUser(plantHead, internalGate), true);
+
+  // Plant Head approves Internal Gate -> advances to Stage 05 TIMING_PLAN in FILLING phase for Employee
+  const stage5Filling = applyWorkflowDecision(internalGate, 'APPROVE', plantHead.name, plantHead.role, 'Unit Head approved');
+  assert.equal(stage5Filling.currentStage, 'TIMING_PLAN');
+  assert.equal(stage5Filling.stagePhase, 'FILLING');
+  assert.equal(isRecordPendingApprovalForUser(cftLeader, stage5Filling), false);
+  assert.equal(canUserEditStageForm(employee, stage5Filling, 'form4'), true);
+
+  // RETURN decision at any gate returns control to Employee (FILLING)
+  const stage5Submitted = submitStageForApproval(stage5Filling, employee.name, employee.role);
+  const returned = applyWorkflowDecision(stage5Submitted, 'RETURN', cftLeader.name, cftLeader.role, 'Update week schedule');
+  assert.equal(returned.stagePhase, 'FILLING');
+  assert.equal(canUserEditStageForm(employee, returned, 'form4'), true);
+});
+
+test('generateChangeRequestNumber formats as PRODUCT_CODE/SEQUENCE/ITERATION and increments per product code', () => {
+  const existing: string[] = [];
+  const first = generateChangeRequestNumber('sa-sk-4410', existing);
+  assert.equal(first, 'SA-SK-4410/001/01');
+
+  existing.push(first);
+  const second = generateChangeRequestNumber('SA-SK-4410', existing);
+  assert.equal(second, 'SA-SK-4410/002/01');
+
+  const otherPart = generateChangeRequestNumber('SA-BD-2208', existing);
+  assert.equal(otherPart, 'SA-BD-2208/001/01');
+
+  const secondIter = generateChangeRequestNumber('SA-SK-4410', existing, 2);
+  assert.equal(secondIter, 'SA-SK-4410/002/02');
+
+  const blank = createEmptyOfficialFormTemplate();
+  assert.equal(blank.form1.pcrfNo, '');
+  assert.equal(blank.form1.customer, '');
+  assert.equal(blank.form5.items.length, 33);
+});
+
+
+

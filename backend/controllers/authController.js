@@ -4,7 +4,7 @@ const { query } = require('../config/db');
 const { signToken } = require('../middleware/authMiddleware');
 
 const USER_SELECT_FIELDS = `
-  u.id, u.employeeId, u.username, u.name, u.email, u.phone, u.role, u.department, u.title,
+  u.id, u.employeeId, u.username, u.name, u.email, u.phone, u.role, u.changeAccess, u.department, u.title,
   u.facility, u.plantLocation, u.bio, u.avatarInitials,
   u.emailNotifications, u.inAppNotifications, u.companyId, u.active, u.updatedAt,
   c.code AS companyCode,
@@ -12,6 +12,11 @@ const USER_SELECT_FIELDS = `
 `;
 
 const VALID_FACILITIES = ['Foundry', 'Machine Shop', 'Quality', 'Corporate'];
+const VALID_CHANGE_ACCESS = ['Process', 'Product', 'Both'];
+
+function normalizeChangeAccess(value) {
+  return VALID_CHANGE_ACCESS.includes(value) ? value : 'Both';
+}
 
 function verifyStoredPassword(plain, stored) {
   if (!plain || !stored) return false;
@@ -36,6 +41,7 @@ function normalizeUserRow(row) {
   return {
     ...row,
     role: resolvedRole,
+    changeAccess: normalizeChangeAccess(row.changeAccess),
     username: row.username || row.employeeId,
     phone: row.phone || '',
     plantLocation: row.plantLocation || '',
@@ -329,6 +335,7 @@ exports.createUser = async (req, res) => {
       email,
       phone,
       role,
+      changeAccess,
       department,
       title,
       facility,
@@ -357,12 +364,13 @@ exports.createUser = async (req, res) => {
       : role === 'COMPANY_USER'
       ? 'COMPANY'
       : role || 'EMPLOYEE';
+    const resolvedChangeAccess = normalizeChangeAccess(changeAccess);
 
     await query(
       `INSERT INTO dbo.Users
-        (id, employeeId, username, name, email, phone, role, department, title, facility, plantLocation, bio, companyId, passwordHash, active)
+        (id, employeeId, username, name, email, phone, role, changeAccess, department, title, facility, plantLocation, bio, companyId, passwordHash, active)
        VALUES
-        (@id, @employeeId, @username, @name, @email, @phone, @role, @department, @title, @facility, @plantLocation, @bio, @companyId, @passwordHash, 1)`,
+        (@id, @employeeId, @username, @name, @email, @phone, @role, @changeAccess, @department, @title, @facility, @plantLocation, @bio, @companyId, @passwordHash, 1)`,
       {
         id,
         employeeId: normalizedId,
@@ -371,6 +379,7 @@ exports.createUser = async (req, res) => {
         email: email?.trim() || `${normalizedId.toLowerCase()}@sakthiauto.com`,
         phone: phone?.trim() || null,
         role: resolvedRole,
+        changeAccess: resolvedChangeAccess,
         department: department?.trim() || (resolvedCompanyId ? 'Customer Portal' : 'Machine Shop'),
         title: title?.trim() || (resolvedCompanyId ? 'Customer Company Representative' : 'Engineer'),
         facility: facility || 'Machine Shop',
@@ -399,7 +408,20 @@ exports.createUser = async (req, res) => {
 exports.updateUser = async (req, res) => {
   try {
     const { id } = req.params;
-    const { name, email, phone, role, department, title, facility, plantLocation, bio, companyId, active } = req.body || {};
+    const {
+      name,
+      email,
+      phone,
+      role,
+      changeAccess,
+      department,
+      title,
+      facility,
+      plantLocation,
+      bio,
+      companyId,
+      active,
+    } = req.body || {};
 
     if (id === req.user?.id) {
       if (active === false) {
@@ -427,6 +449,7 @@ exports.updateUser = async (req, res) => {
            email = COALESCE(@email, email),
            phone = COALESCE(@phone, phone),
            role = COALESCE(@role, role),
+           changeAccess = COALESCE(@changeAccess, changeAccess),
            department = COALESCE(@department, department),
            title = COALESCE(@title, title),
            facility = COALESCE(@facility, facility),
@@ -442,6 +465,7 @@ exports.updateUser = async (req, res) => {
         email: email !== undefined ? email.trim() : null,
         phone: phone !== undefined ? phone.trim() : null,
         role: effectiveRole,
+        changeAccess: changeAccess !== undefined ? normalizeChangeAccess(changeAccess) : null,
         department: department?.trim() || null,
         title: title?.trim() || null,
         facility: facility || null,
