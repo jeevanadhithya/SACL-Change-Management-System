@@ -3,17 +3,14 @@
 -- Master Database Creation & Seed Script (Microsoft SQL Server 2019 / 2022 / 2025)
 -- File: mssql/sacl_database.sql
 --
--- CLEAN REBUILD SCRIPT (ZERO CONFLICTS):
+-- CLEAN REBUILD SCRIPT (ZERO CONFLICTS & ZERO SSMS INTELLISENSE ERRORS):
 --   SECTION 1 : Drop Existing [SACL] Database (with Safe Session Rollback)
 --               & Recreate Fresh [SACL] Database
---   SECTION 2 : All 15 Relational Tables (Companies, Users with Self-Service
---               Profile & JWT RBAC, Departments, Customers, Parts Master,
---               ChangeRequests with 10-Stage Turn-Based Workflow & stagePhase,
---               Form1_PCRF .. Form7_PPAP, Notifications, AuditLogs)
---   SECTION 3 : Performance Indexes
---   SECTION 4 : Management, User Directory & Analytics Views
---   SECTION 5 : Operational Stored Procedures
---   SECTION 6 : Initial Seed Data
+--   SECTION 2 : All 15 Relational Tables (Guarded with IF OBJECT_ID IS NULL)
+--   SECTION 3 : Performance Indexes (Guarded with IF NOT EXISTS on sys.indexes)
+--   SECTION 4 : Management, User Directory & Analytics Views (CREATE OR ALTER)
+--   SECTION 5 : Operational Stored Procedures (CREATE OR ALTER)
+--   SECTION 6 : Initial Seed Data (Idempotent MERGE)
 --                 - 4 OEM Customer Companies (TML-PV, MM-AUTO, MSIL-01, ALL-CV)
 --                 - 8 Core Sakthi Auto Internal Accounts + 4 OEM Portal Accounts
 --                   (Default password for all seeded accounts: password123)
@@ -44,10 +41,11 @@ BEGIN
 END;
 GO
 
-CREATE DATABASE [SACL];
-GO
-
-PRINT N'Fresh database [SACL] created successfully.';
+IF DB_ID(N'SACL') IS NULL
+BEGIN
+  CREATE DATABASE [SACL];
+  PRINT N'Fresh database [SACL] created successfully.';
+END;
 GO
 
 USE [SACL];
@@ -63,332 +61,410 @@ GO
 -- ============================================================================
 
 -- 2.1 Companies / OEM Customer Partners (Admin-managed)
-CREATE TABLE dbo.Companies (
-  id            NVARCHAR(64)  NOT NULL CONSTRAINT PK_Companies PRIMARY KEY,
-  code          NVARCHAR(32)  NOT NULL CONSTRAINT UQ_Companies_Code UNIQUE,
-  name          NVARCHAR(200) NOT NULL,
-  unitName      NVARCHAR(150) NOT NULL,
-  facilityType  NVARCHAR(64)  NOT NULL,
-  location      NVARCHAR(200) NOT NULL,
-  gstOrRegNo    NVARCHAR(80)  NULL,
-  contactEmail  NVARCHAR(150) NULL,
-  active        BIT           NOT NULL CONSTRAINT DF_Companies_Active DEFAULT (1),
-  createdAt     DATETIME2     NOT NULL CONSTRAINT DF_Companies_CreatedAt DEFAULT (SYSUTCDATETIME()),
-  CONSTRAINT CK_Companies_FacilityType CHECK (
-    facilityType IN (N'Machine Shop', N'Foundry', N'Foundry & Machine Shop', N'Corporate')
-  )
-);
+IF OBJECT_ID(N'dbo.Companies', N'U') IS NULL
+BEGIN
+  CREATE TABLE dbo.Companies (
+    id            NVARCHAR(64)  NOT NULL CONSTRAINT PK_Companies PRIMARY KEY,
+    code          NVARCHAR(32)  NOT NULL CONSTRAINT UQ_Companies_Code UNIQUE,
+    name          NVARCHAR(200) NOT NULL,
+    unitName      NVARCHAR(150) NOT NULL,
+    facilityType  NVARCHAR(64)  NOT NULL,
+    location      NVARCHAR(200) NOT NULL,
+    gstOrRegNo    NVARCHAR(80)  NULL,
+    contactEmail  NVARCHAR(150) NULL,
+    active        BIT           NOT NULL CONSTRAINT DF_Companies_Active DEFAULT (1),
+    createdAt     DATETIME2     NOT NULL CONSTRAINT DF_Companies_CreatedAt DEFAULT (SYSUTCDATETIME()),
+    CONSTRAINT CK_Companies_FacilityType CHECK (
+      facilityType IN (N'Machine Shop', N'Foundry', N'Foundry & Machine Shop', N'Corporate')
+    )
+  );
+END;
 GO
 
 -- 2.2 Portal Users, JWT RBAC Roles & Self-Service Profile Customization
-CREATE TABLE dbo.Users (
-  id                  NVARCHAR(64)  NOT NULL CONSTRAINT PK_Users PRIMARY KEY,
-  employeeId          NVARCHAR(32)  NOT NULL CONSTRAINT UQ_Users_EmployeeId UNIQUE,
-  username            NVARCHAR(64)  NULL,
-  name                NVARCHAR(150) NOT NULL,
-  email               NVARCHAR(150) NOT NULL,
-  phone               NVARCHAR(32)  NULL,
-  role                NVARCHAR(32)  NOT NULL,
-  changeAccess        NVARCHAR(32)  NOT NULL CONSTRAINT DF_Users_ChangeAccess DEFAULT (N'Both'),
-  department          NVARCHAR(120) NOT NULL,
-  title               NVARCHAR(150) NOT NULL,
-  facility            NVARCHAR(64)  NOT NULL,
-  plantLocation       NVARCHAR(150) NULL,
-  bio                 NVARCHAR(500) NULL,
-  avatarInitials      NVARCHAR(8)   NULL,
-  emailNotifications  BIT           NOT NULL CONSTRAINT DF_Users_EmailNotif DEFAULT (1),
-  inAppNotifications  BIT           NOT NULL CONSTRAINT DF_Users_InAppNotif DEFAULT (1),
-  companyId           NVARCHAR(64)  NULL CONSTRAINT FK_Users_Companies FOREIGN KEY REFERENCES dbo.Companies(id),
-  passwordHash        NVARCHAR(255) NOT NULL,
-  active              BIT           NOT NULL CONSTRAINT DF_Users_Active DEFAULT (1),
-  createdAt           DATETIME2     NOT NULL CONSTRAINT DF_Users_CreatedAt DEFAULT (SYSUTCDATETIME()),
-  updatedAt           DATETIME2     NOT NULL CONSTRAINT DF_Users_UpdatedAt DEFAULT (SYSUTCDATETIME()),
-  CONSTRAINT CK_Users_Role CHECK (
-    role IN (
-      N'ADMIN',
-      N'EMPLOYEE',
-      N'COMPANY',
-      N'HOD',
-      N'HOF',
-      N'COF',
-      N'CFT',
-      N'CFT_LEADER',
-      N'PLANT_HEAD'
+IF OBJECT_ID(N'dbo.Users', N'U') IS NULL
+BEGIN
+  CREATE TABLE dbo.Users (
+    id                  NVARCHAR(64)  NOT NULL CONSTRAINT PK_Users PRIMARY KEY,
+    employeeId          NVARCHAR(32)  NOT NULL CONSTRAINT UQ_Users_EmployeeId UNIQUE,
+    username            NVARCHAR(64)  NULL,
+    name                NVARCHAR(150) NOT NULL,
+    email               NVARCHAR(150) NOT NULL,
+    phone               NVARCHAR(32)  NULL,
+    role                NVARCHAR(32)  NOT NULL,
+    changeAccess        NVARCHAR(32)  NOT NULL CONSTRAINT DF_Users_ChangeAccess DEFAULT (N'Both'),
+    department          NVARCHAR(120) NOT NULL,
+    title               NVARCHAR(150) NOT NULL,
+    facility            NVARCHAR(64)  NOT NULL,
+    plantLocation       NVARCHAR(150) NULL,
+    bio                 NVARCHAR(500) NULL,
+    avatarInitials      NVARCHAR(8)   NULL,
+    emailNotifications  BIT           NOT NULL CONSTRAINT DF_Users_EmailNotif DEFAULT (1),
+    inAppNotifications  BIT           NOT NULL CONSTRAINT DF_Users_InAppNotif DEFAULT (1),
+    companyId           NVARCHAR(64)  NULL CONSTRAINT FK_Users_Companies FOREIGN KEY REFERENCES dbo.Companies(id),
+    passwordHash        NVARCHAR(255) NOT NULL,
+    active              BIT           NOT NULL CONSTRAINT DF_Users_Active DEFAULT (1),
+    createdAt           DATETIME2     NOT NULL CONSTRAINT DF_Users_CreatedAt DEFAULT (SYSUTCDATETIME()),
+    updatedAt           DATETIME2     NOT NULL CONSTRAINT DF_Users_UpdatedAt DEFAULT (SYSUTCDATETIME()),
+    CONSTRAINT CK_Users_Role CHECK (
+      role IN (
+        N'ADMIN',
+        N'EMPLOYEE',
+        N'COMPANY',
+        N'HOD',
+        N'HOF',
+        N'COF',
+        N'CFT',
+        N'CFT_LEADER',
+        N'PLANT_HEAD'
+      )
+    ),
+    CONSTRAINT CK_Users_ChangeAccess CHECK (
+      changeAccess IN (N'Process', N'Product', N'Both')
+    ),
+    CONSTRAINT CK_Users_Facility CHECK (
+      facility IN (N'Foundry', N'Machine Shop', N'Quality', N'Corporate')
     )
-  ),
-  CONSTRAINT CK_Users_ChangeAccess CHECK (
-    changeAccess IN (N'Process', N'Product', N'Both')
-  ),
-  CONSTRAINT CK_Users_Facility CHECK (
-    facility IN (N'Foundry', N'Machine Shop', N'Quality', N'Corporate')
-  )
-);
+  );
+END;
 GO
 
 -- 2.3 Plant Departments & CFT Units
-CREATE TABLE dbo.Departments (
-  id           NVARCHAR(64)  NOT NULL CONSTRAINT PK_Departments PRIMARY KEY,
-  code         NVARCHAR(32)  NOT NULL CONSTRAINT UQ_Departments_Code UNIQUE,
-  name         NVARCHAR(150) NOT NULL,
-  facility     NVARCHAR(64)  NOT NULL,
-  hodName      NVARCHAR(150) NOT NULL,
-  memberCount  INT           NOT NULL CONSTRAINT DF_Departments_MemberCount DEFAULT (0),
-  createdAt    DATETIME2     NOT NULL CONSTRAINT DF_Departments_CreatedAt DEFAULT (SYSUTCDATETIME()),
-  CONSTRAINT CK_Departments_Facility CHECK (
-    facility IN (N'Foundry', N'Machine Shop', N'Quality', N'Corporate')
-  )
-);
+IF OBJECT_ID(N'dbo.Departments', N'U') IS NULL
+BEGIN
+  CREATE TABLE dbo.Departments (
+    id           NVARCHAR(64)  NOT NULL CONSTRAINT PK_Departments PRIMARY KEY,
+    code         NVARCHAR(32)  NOT NULL CONSTRAINT UQ_Departments_Code UNIQUE,
+    name         NVARCHAR(150) NOT NULL,
+    facility     NVARCHAR(64)  NOT NULL,
+    hodName      NVARCHAR(150) NOT NULL,
+    memberCount  INT           NOT NULL CONSTRAINT DF_Departments_MemberCount DEFAULT (0),
+    createdAt    DATETIME2     NOT NULL CONSTRAINT DF_Departments_CreatedAt DEFAULT (SYSUTCDATETIME()),
+    CONSTRAINT CK_Departments_Facility CHECK (
+      facility IN (N'Foundry', N'Machine Shop', N'Quality', N'Corporate')
+    )
+  );
+END;
 GO
 
 -- 2.4 OEM Customers Master (Optionally Linked to a Company Record)
-CREATE TABLE dbo.Customers (
-  id             NVARCHAR(64)  NOT NULL CONSTRAINT PK_Customers PRIMARY KEY,
-  companyId      NVARCHAR(64)  NULL CONSTRAINT FK_Customers_Companies FOREIGN KEY REFERENCES dbo.Companies(id),
-  code           NVARCHAR(32)  NOT NULL CONSTRAINT UQ_Customers_Code UNIQUE,
-  name           NVARCHAR(200) NOT NULL,
-  location       NVARCHAR(150) NOT NULL CONSTRAINT DF_Customers_Location DEFAULT (N''),
-  contactPerson  NVARCHAR(150) NOT NULL CONSTRAINT DF_Customers_ContactPerson DEFAULT (N''),
-  createdAt      DATETIME2     NOT NULL CONSTRAINT DF_Customers_CreatedAt DEFAULT (SYSUTCDATETIME())
-);
+IF OBJECT_ID(N'dbo.Customers', N'U') IS NULL
+BEGIN
+  CREATE TABLE dbo.Customers (
+    id             NVARCHAR(64)  NOT NULL CONSTRAINT PK_Customers PRIMARY KEY,
+    companyId      NVARCHAR(64)  NULL CONSTRAINT FK_Customers_Companies FOREIGN KEY REFERENCES dbo.Companies(id),
+    code           NVARCHAR(32)  NOT NULL CONSTRAINT UQ_Customers_Code UNIQUE,
+    name           NVARCHAR(200) NOT NULL,
+    location       NVARCHAR(150) NOT NULL CONSTRAINT DF_Customers_Location DEFAULT (N''),
+    contactPerson  NVARCHAR(150) NOT NULL CONSTRAINT DF_Customers_ContactPerson DEFAULT (N''),
+    createdAt      DATETIME2     NOT NULL CONSTRAINT DF_Customers_CreatedAt DEFAULT (SYSUTCDATETIME())
+  );
+END;
 GO
 
 -- 2.5 Company Manufactured Parts Master (Reflected Across PCRF & Forms 1-7)
-CREATE TABLE dbo.Parts (
-  id               NVARCHAR(64)  NOT NULL CONSTRAINT PK_Parts PRIMARY KEY,
-  companyId        NVARCHAR(64)  NULL CONSTRAINT FK_Parts_Companies FOREIGN KEY REFERENCES dbo.Companies(id),
-  companyIdsJson   NVARCHAR(MAX) NULL,
-  partNumber       NVARCHAR(64)  NOT NULL CONSTRAINT UQ_Parts_PartNumber UNIQUE,
-  partName         NVARCHAR(200) NOT NULL,
-  customer         NVARCHAR(200) NOT NULL,
-  facility         NVARCHAR(64)  NOT NULL,
-  currentRevision  NVARCHAR(32)  NOT NULL CONSTRAINT DF_Parts_CurrentRevision DEFAULT (N'Rev 01'),
-  drawingNumber    NVARCHAR(100) NULL,
-  materialGrade    NVARCHAR(120) NULL,
-  processType      NVARCHAR(120) NULL,
-  specifications   NVARCHAR(500) NULL,
-  createdAt        DATETIME2     NOT NULL CONSTRAINT DF_Parts_CreatedAt DEFAULT (SYSUTCDATETIME()),
-  CONSTRAINT CK_Parts_Facility CHECK (
-    facility IN (N'Foundry', N'Machine Shop', N'Foundry & Machine Shop')
-  ),
-  CONSTRAINT CK_Parts_CompanyIdsJson CHECK (
-    companyIdsJson IS NULL OR ISJSON(companyIdsJson) = 1
-  )
-);
+IF OBJECT_ID(N'dbo.Parts', N'U') IS NULL
+BEGIN
+  CREATE TABLE dbo.Parts (
+    id               NVARCHAR(64)  NOT NULL CONSTRAINT PK_Parts PRIMARY KEY,
+    companyId        NVARCHAR(64)  NULL CONSTRAINT FK_Parts_Companies FOREIGN KEY REFERENCES dbo.Companies(id),
+    companyIdsJson   NVARCHAR(MAX) NULL,
+    partNumber       NVARCHAR(64)  NOT NULL CONSTRAINT UQ_Parts_PartNumber UNIQUE,
+    partName         NVARCHAR(200) NOT NULL,
+    customer         NVARCHAR(200) NOT NULL,
+    facility         NVARCHAR(64)  NOT NULL,
+    currentRevision  NVARCHAR(32)  NOT NULL CONSTRAINT DF_Parts_CurrentRevision DEFAULT (N'Rev 01'),
+    drawingNumber    NVARCHAR(100) NULL,
+    materialGrade    NVARCHAR(120) NULL,
+    processType      NVARCHAR(120) NULL,
+    specifications   NVARCHAR(500) NULL,
+    createdAt        DATETIME2     NOT NULL CONSTRAINT DF_Parts_CreatedAt DEFAULT (SYSUTCDATETIME()),
+    CONSTRAINT CK_Parts_Facility CHECK (
+      facility IN (N'Foundry', N'Machine Shop', N'Foundry & Machine Shop')
+    ),
+    CONSTRAINT CK_Parts_CompanyIdsJson CHECK (
+      companyIdsJson IS NULL OR ISJSON(companyIdsJson) = 1
+    )
+  );
+END;
 GO
 
 -- 2.6 Master Change Request Workflow Record (10-Stage Lifecycle + Turn-Based stagePhase)
-CREATE TABLE dbo.ChangeRequests (
-  id                   NVARCHAR(64)  NOT NULL CONSTRAINT PK_ChangeRequests PRIMARY KEY,
-  pcrfNo               NVARCHAR(64)  NOT NULL CONSTRAINT UQ_ChangeRequests_PcrfNo UNIQUE,
-  companyId            NVARCHAR(64)  NULL CONSTRAINT FK_ChangeRequests_Companies FOREIGN KEY REFERENCES dbo.Companies(id),
-  companyName          NVARCHAR(200) NULL,
-  title                NVARCHAR(300) NOT NULL,
-  priority             NVARCHAR(32)  NOT NULL CONSTRAINT DF_ChangeRequests_Priority DEFAULT (N'Normal'),
-  createdBy            NVARCHAR(150) NOT NULL,
-  createdByEmployeeId  NVARCHAR(32)  NOT NULL,
-  dueDate              NVARCHAR(32)  NOT NULL,
-  currentStage         NVARCHAR(40)  NOT NULL CONSTRAINT DF_ChangeRequests_Stage DEFAULT (N'PCRF'),
-  stagePhase           NVARCHAR(32)  NOT NULL CONSTRAINT DF_ChangeRequests_StagePhase DEFAULT (N'AWAITING_APPROVAL'),
-  overallStatus        NVARCHAR(40)  NOT NULL CONSTRAINT DF_ChangeRequests_Status DEFAULT (N'In Review'),
-  workflowJson         NVARCHAR(MAX) NOT NULL,
-  documentsJson        NVARCHAR(MAX) NOT NULL,
-  activityHistoryJson  NVARCHAR(MAX) NOT NULL,
-  createdAt            DATETIME2     NOT NULL CONSTRAINT DF_ChangeRequests_CreatedAt DEFAULT (SYSUTCDATETIME()),
-  updatedAt            DATETIME2     NOT NULL CONSTRAINT DF_ChangeRequests_UpdatedAt DEFAULT (SYSUTCDATETIME()),
-  CONSTRAINT CK_ChangeRequests_Priority CHECK (
-    priority IN (N'Critical', N'High', N'Normal')
-  ),
-  CONSTRAINT CK_ChangeRequests_Stage CHECK (
-    currentStage IN (
-      N'PCRF',
-      N'CHANGE_CHECKLIST',
-      N'FEASIBILITY',
-      N'RISK_ANALYSIS',
-      N'INTERNAL_APPROVAL',
-      N'TIMING_PLAN',
-      N'PTR',
-      N'PPAP',
-      N'CLOSEOUT_SOPS',
-      N'CLOSURE'
-    )
-  ),
-  CONSTRAINT CK_ChangeRequests_StagePhase CHECK (
-    stagePhase IN (N'FILLING', N'AWAITING_APPROVAL')
-  ),
-  CONSTRAINT CK_ChangeRequests_Status CHECK (
-    overallStatus IN (
-      N'Draft',
-      N'In Review',
-      N'Approved',
-      N'In Implementation',
-      N'Returned',
-      N'Rejected',
-      N'Closed'
-    )
-  ),
-  CONSTRAINT CK_ChangeRequests_WorkflowJson CHECK (ISJSON(workflowJson) = 1),
-  CONSTRAINT CK_ChangeRequests_DocumentsJson CHECK (ISJSON(documentsJson) = 1),
-  CONSTRAINT CK_ChangeRequests_HistoryJson CHECK (ISJSON(activityHistoryJson) = 1)
-);
+IF OBJECT_ID(N'dbo.ChangeRequests', N'U') IS NULL
+BEGIN
+  CREATE TABLE dbo.ChangeRequests (
+    id                   NVARCHAR(64)  NOT NULL CONSTRAINT PK_ChangeRequests PRIMARY KEY,
+    pcrfNo               NVARCHAR(64)  NOT NULL CONSTRAINT UQ_ChangeRequests_PcrfNo UNIQUE,
+    companyId            NVARCHAR(64)  NULL CONSTRAINT FK_ChangeRequests_Companies FOREIGN KEY REFERENCES dbo.Companies(id),
+    companyName          NVARCHAR(200) NULL,
+    title                NVARCHAR(300) NOT NULL,
+    priority             NVARCHAR(32)  NOT NULL CONSTRAINT DF_ChangeRequests_Priority DEFAULT (N'Normal'),
+    createdBy            NVARCHAR(150) NOT NULL,
+    createdByEmployeeId  NVARCHAR(32)  NOT NULL,
+    dueDate              NVARCHAR(32)  NOT NULL,
+    currentStage         NVARCHAR(40)  NOT NULL CONSTRAINT DF_ChangeRequests_Stage DEFAULT (N'PCRF'),
+    stagePhase           NVARCHAR(32)  NOT NULL CONSTRAINT DF_ChangeRequests_StagePhase DEFAULT (N'AWAITING_APPROVAL'),
+    overallStatus        NVARCHAR(40)  NOT NULL CONSTRAINT DF_ChangeRequests_Status DEFAULT (N'In Review'),
+    workflowJson         NVARCHAR(MAX) NOT NULL,
+    documentsJson        NVARCHAR(MAX) NOT NULL,
+    activityHistoryJson  NVARCHAR(MAX) NOT NULL,
+    createdAt            DATETIME2     NOT NULL CONSTRAINT DF_ChangeRequests_CreatedAt DEFAULT (SYSUTCDATETIME()),
+    updatedAt            DATETIME2     NOT NULL CONSTRAINT DF_ChangeRequests_UpdatedAt DEFAULT (SYSUTCDATETIME()),
+    CONSTRAINT CK_ChangeRequests_Priority CHECK (
+      priority IN (N'Critical', N'High', N'Normal')
+    ),
+    CONSTRAINT CK_ChangeRequests_Stage CHECK (
+      currentStage IN (
+        N'PCRF',
+        N'CHANGE_CHECKLIST',
+        N'FEASIBILITY',
+        N'RISK_ANALYSIS',
+        N'INTERNAL_APPROVAL',
+        N'TIMING_PLAN',
+        N'PTR',
+        N'PPAP',
+        N'CLOSEOUT_SOPS',
+        N'CLOSURE'
+      )
+    ),
+    CONSTRAINT CK_ChangeRequests_StagePhase CHECK (
+      stagePhase IN (N'FILLING', N'AWAITING_APPROVAL')
+    ),
+    CONSTRAINT CK_ChangeRequests_Status CHECK (
+      overallStatus IN (
+        N'Draft',
+        N'In Review',
+        N'Approved',
+        N'In Implementation',
+        N'Returned',
+        N'Rejected',
+        N'Closed'
+      )
+    ),
+    CONSTRAINT CK_ChangeRequests_WorkflowJson CHECK (ISJSON(workflowJson) = 1),
+    CONSTRAINT CK_ChangeRequests_DocumentsJson CHECK (ISJSON(documentsJson) = 1),
+    CONSTRAINT CK_ChangeRequests_HistoryJson CHECK (ISJSON(activityHistoryJson) = 1)
+  );
+END;
 GO
 
 -- 2.7 Form 1: Process Change Requisition Form (QF/07/MRO-15)
-CREATE TABLE dbo.Form1_PCRF (
-  pcrfId        NVARCHAR(64)  NOT NULL CONSTRAINT PK_Form1_PCRF PRIMARY KEY
-                CONSTRAINT FK_Form1_PCRF_ChangeRequests FOREIGN KEY REFERENCES dbo.ChangeRequests(id) ON DELETE CASCADE,
-  pcrfNo        NVARCHAR(64)  NOT NULL,
-  formDataJson  NVARCHAR(MAX) NOT NULL,
-  updatedAt     DATETIME2     NOT NULL CONSTRAINT DF_Form1_UpdatedAt DEFAULT (SYSUTCDATETIME()),
-  CONSTRAINT CK_Form1_Json CHECK (ISJSON(formDataJson) = 1)
-);
+IF OBJECT_ID(N'dbo.Form1_PCRF', N'U') IS NULL
+BEGIN
+  CREATE TABLE dbo.Form1_PCRF (
+    pcrfId        NVARCHAR(64)  NOT NULL CONSTRAINT PK_Form1_PCRF PRIMARY KEY
+                  CONSTRAINT FK_Form1_PCRF_ChangeRequests FOREIGN KEY REFERENCES dbo.ChangeRequests(id) ON DELETE CASCADE,
+    pcrfNo        NVARCHAR(64)  NOT NULL,
+    formDataJson  NVARCHAR(MAX) NOT NULL,
+    updatedAt     DATETIME2     NOT NULL CONSTRAINT DF_Form1_UpdatedAt DEFAULT (SYSUTCDATETIME()),
+    CONSTRAINT CK_Form1_Json CHECK (ISJSON(formDataJson) = 1)
+  );
+END;
 GO
 
 -- 2.8 Form 2: Feasibility Report for Change Request (QF/07/MRO-02)
-CREATE TABLE dbo.Form2_Feasibility (
-  pcrfId        NVARCHAR(64)  NOT NULL CONSTRAINT PK_Form2_Feasibility PRIMARY KEY
-                CONSTRAINT FK_Form2_ChangeRequests FOREIGN KEY REFERENCES dbo.ChangeRequests(id) ON DELETE CASCADE,
-  conclusion    NVARCHAR(32)  NOT NULL CONSTRAINT DF_Form2_Conclusion DEFAULT (N'PENDING'),
-  formDataJson  NVARCHAR(MAX) NOT NULL,
-  updatedAt     DATETIME2     NOT NULL CONSTRAINT DF_Form2_UpdatedAt DEFAULT (SYSUTCDATETIME()),
-  CONSTRAINT CK_Form2_Json CHECK (ISJSON(formDataJson) = 1)
-);
+IF OBJECT_ID(N'dbo.Form2_Feasibility', N'U') IS NULL
+BEGIN
+  CREATE TABLE dbo.Form2_Feasibility (
+    pcrfId        NVARCHAR(64)  NOT NULL CONSTRAINT PK_Form2_Feasibility PRIMARY KEY
+                  CONSTRAINT FK_Form2_ChangeRequests FOREIGN KEY REFERENCES dbo.ChangeRequests(id) ON DELETE CASCADE,
+    conclusion    NVARCHAR(32)  NOT NULL CONSTRAINT DF_Form2_Conclusion DEFAULT (N'PENDING'),
+    formDataJson  NVARCHAR(MAX) NOT NULL,
+    updatedAt     DATETIME2     NOT NULL CONSTRAINT DF_Form2_UpdatedAt DEFAULT (SYSUTCDATETIME()),
+    CONSTRAINT CK_Form2_Json CHECK (ISJSON(formDataJson) = 1)
+  );
+END;
 GO
 
 -- 2.9 Form 3: Risk Analysis Check Sheet (QF/07/MKT-14)
-CREATE TABLE dbo.Form3_RiskAnalysis (
-  pcrfId            NVARCHAR(64)  NOT NULL CONSTRAINT PK_Form3_RiskAnalysis PRIMARY KEY
-                    CONSTRAINT FK_Form3_ChangeRequests FOREIGN KEY REFERENCES dbo.ChangeRequests(id) ON DELETE CASCADE,
-  overallRiskLevel  NVARCHAR(8)   NOT NULL CONSTRAINT DF_Form3_RiskLevel DEFAULT (N'L'),
-  conclusion        NVARCHAR(32)  NOT NULL CONSTRAINT DF_Form3_Conclusion DEFAULT (N'Pending'),
-  formDataJson      NVARCHAR(MAX) NOT NULL,
-  updatedAt         DATETIME2     NOT NULL CONSTRAINT DF_Form3_UpdatedAt DEFAULT (SYSUTCDATETIME()),
-  CONSTRAINT CK_Form3_RiskLevel CHECK (overallRiskLevel IN (N'H', N'M', N'L')),
-  CONSTRAINT CK_Form3_Json CHECK (ISJSON(formDataJson) = 1)
-);
+IF OBJECT_ID(N'dbo.Form3_RiskAnalysis', N'U') IS NULL
+BEGIN
+  CREATE TABLE dbo.Form3_RiskAnalysis (
+    pcrfId            NVARCHAR(64)  NOT NULL CONSTRAINT PK_Form3_RiskAnalysis PRIMARY KEY
+                      CONSTRAINT FK_Form3_ChangeRequests FOREIGN KEY REFERENCES dbo.ChangeRequests(id) ON DELETE CASCADE,
+    overallRiskLevel  NVARCHAR(8)   NOT NULL CONSTRAINT DF_Form3_RiskLevel DEFAULT (N'L'),
+    conclusion        NVARCHAR(32)  NOT NULL CONSTRAINT DF_Form3_Conclusion DEFAULT (N'Pending'),
+    formDataJson      NVARCHAR(MAX) NOT NULL,
+    updatedAt         DATETIME2     NOT NULL CONSTRAINT DF_Form3_UpdatedAt DEFAULT (SYSUTCDATETIME()),
+    CONSTRAINT CK_Form3_RiskLevel CHECK (overallRiskLevel IN (N'H', N'M', N'L')),
+    CONSTRAINT CK_Form3_Json CHECK (ISJSON(formDataJson) = 1)
+  );
+END;
 GO
 
 -- 2.10 Form 4: Timing Plan (QF/07/MKT-08)
-CREATE TABLE dbo.Form4_TimingPlan (
-  pcrfId          NVARCHAR(64)  NOT NULL CONSTRAINT PK_Form4_TimingPlan PRIMARY KEY
-                  CONSTRAINT FK_Form4_ChangeRequests FOREIGN KEY REFERENCES dbo.ChangeRequests(id) ON DELETE CASCADE,
-  goForNextPhase  NVARCHAR(16)  NOT NULL CONSTRAINT DF_Form4_GoNext DEFAULT (N'Pending'),
-  formDataJson    NVARCHAR(MAX) NOT NULL,
-  updatedAt       DATETIME2     NOT NULL CONSTRAINT DF_Form4_UpdatedAt DEFAULT (SYSUTCDATETIME()),
-  CONSTRAINT CK_Form4_Json CHECK (ISJSON(formDataJson) = 1)
-);
+IF OBJECT_ID(N'dbo.Form4_TimingPlan', N'U') IS NULL
+BEGIN
+  CREATE TABLE dbo.Form4_TimingPlan (
+    pcrfId          NVARCHAR(64)  NOT NULL CONSTRAINT PK_Form4_TimingPlan PRIMARY KEY
+                    CONSTRAINT FK_Form4_ChangeRequests FOREIGN KEY REFERENCES dbo.ChangeRequests(id) ON DELETE CASCADE,
+    goForNextPhase  NVARCHAR(16)  NOT NULL CONSTRAINT DF_Form4_GoNext DEFAULT (N'Pending'),
+    formDataJson    NVARCHAR(MAX) NOT NULL,
+    updatedAt       DATETIME2     NOT NULL CONSTRAINT DF_Form4_UpdatedAt DEFAULT (SYSUTCDATETIME()),
+    CONSTRAINT CK_Form4_Json CHECK (ISJSON(formDataJson) = 1)
+  );
+END;
 GO
 
 -- 2.11 Form 5: Checklist for Managing and Tracking Change (QF/07/MRO-03 - 4 Pages)
-CREATE TABLE dbo.Form5_ChangeChecklist (
-  pcrfId        NVARCHAR(64)  NOT NULL CONSTRAINT PK_Form5_ChangeChecklist PRIMARY KEY
-                CONSTRAINT FK_Form5_ChangeRequests FOREIGN KEY REFERENCES dbo.ChangeRequests(id) ON DELETE CASCADE,
-  formDataJson  NVARCHAR(MAX) NOT NULL,
-  updatedAt     DATETIME2     NOT NULL CONSTRAINT DF_Form5_UpdatedAt DEFAULT (SYSUTCDATETIME()),
-  CONSTRAINT CK_Form5_Json CHECK (ISJSON(formDataJson) = 1)
-);
+IF OBJECT_ID(N'dbo.Form5_ChangeChecklist', N'U') IS NULL
+BEGIN
+  CREATE TABLE dbo.Form5_ChangeChecklist (
+    pcrfId        NVARCHAR(64)  NOT NULL CONSTRAINT PK_Form5_ChangeChecklist PRIMARY KEY
+                  CONSTRAINT FK_Form5_ChangeRequests FOREIGN KEY REFERENCES dbo.ChangeRequests(id) ON DELETE CASCADE,
+    formDataJson  NVARCHAR(MAX) NOT NULL,
+    updatedAt     DATETIME2     NOT NULL CONSTRAINT DF_Form5_UpdatedAt DEFAULT (SYSUTCDATETIME()),
+    CONSTRAINT CK_Form5_Json CHECK (ISJSON(formDataJson) = 1)
+  );
+END;
 GO
 
 -- 2.12 Form 6: PTR Initiation Form (QF/07/MRO-16 - PTR 1 -> PTR 2 -> PTR 3)
-CREATE TABLE dbo.Form6_PTR (
-  pcrfId        NVARCHAR(64)  NOT NULL CONSTRAINT PK_Form6_PTR PRIMARY KEY
-                CONSTRAINT FK_Form6_ChangeRequests FOREIGN KEY REFERENCES dbo.ChangeRequests(id) ON DELETE CASCADE,
-  ptr1Status    NVARCHAR(16)  NOT NULL CONSTRAINT DF_Form6_Ptr1 DEFAULT (N'Pending'),
-  ptr2Status    NVARCHAR(16)  NOT NULL CONSTRAINT DF_Form6_Ptr2 DEFAULT (N'Pending'),
-  ptr3Status    NVARCHAR(16)  NOT NULL CONSTRAINT DF_Form6_Ptr3 DEFAULT (N'Pending'),
-  formDataJson  NVARCHAR(MAX) NOT NULL,
-  updatedAt     DATETIME2     NOT NULL CONSTRAINT DF_Form6_UpdatedAt DEFAULT (SYSUTCDATETIME()),
-  CONSTRAINT CK_Form6_Json CHECK (ISJSON(formDataJson) = 1)
-);
+IF OBJECT_ID(N'dbo.Form6_PTR', N'U') IS NULL
+BEGIN
+  CREATE TABLE dbo.Form6_PTR (
+    pcrfId        NVARCHAR(64)  NOT NULL CONSTRAINT PK_Form6_PTR PRIMARY KEY
+                  CONSTRAINT FK_Form6_ChangeRequests FOREIGN KEY REFERENCES dbo.ChangeRequests(id) ON DELETE CASCADE,
+    ptr1Status    NVARCHAR(16)  NOT NULL CONSTRAINT DF_Form6_Ptr1 DEFAULT (N'Pending'),
+    ptr2Status    NVARCHAR(16)  NOT NULL CONSTRAINT DF_Form6_Ptr2 DEFAULT (N'Pending'),
+    ptr3Status    NVARCHAR(16)  NOT NULL CONSTRAINT DF_Form6_Ptr3 DEFAULT (N'Pending'),
+    formDataJson  NVARCHAR(MAX) NOT NULL,
+    updatedAt     DATETIME2     NOT NULL CONSTRAINT DF_Form6_UpdatedAt DEFAULT (SYSUTCDATETIME()),
+    CONSTRAINT CK_Form6_Json CHECK (ISJSON(formDataJson) = 1)
+  );
+END;
 GO
 
 -- 2.13 Form 7: PPAP Initiation Form cum Production Report (QF/07/MRO-05)
-CREATE TABLE dbo.Form7_PPAP (
-  pcrfId            NVARCHAR(64)  NOT NULL CONSTRAINT PK_Form7_PPAP PRIMARY KEY
-                    CONSTRAINT FK_Form7_ChangeRequests FOREIGN KEY REFERENCES dbo.ChangeRequests(id) ON DELETE CASCADE,
-  submissionStatus  NVARCHAR(16)  NOT NULL CONSTRAINT DF_Form7_Status DEFAULT (N'Pending'),
-  formDataJson      NVARCHAR(MAX) NOT NULL,
-  updatedAt         DATETIME2     NOT NULL CONSTRAINT DF_Form7_UpdatedAt DEFAULT (SYSUTCDATETIME()),
-  CONSTRAINT CK_Form7_Json CHECK (ISJSON(formDataJson) = 1)
-);
+IF OBJECT_ID(N'dbo.Form7_PPAP', N'U') IS NULL
+BEGIN
+  CREATE TABLE dbo.Form7_PPAP (
+    pcrfId            NVARCHAR(64)  NOT NULL CONSTRAINT PK_Form7_PPAP PRIMARY KEY
+                      CONSTRAINT FK_Form7_ChangeRequests FOREIGN KEY REFERENCES dbo.ChangeRequests(id) ON DELETE CASCADE,
+    submissionStatus  NVARCHAR(16)  NOT NULL CONSTRAINT DF_Form7_Status DEFAULT (N'Pending'),
+    formDataJson      NVARCHAR(MAX) NOT NULL,
+    updatedAt         DATETIME2     NOT NULL CONSTRAINT DF_Form7_UpdatedAt DEFAULT (SYSUTCDATETIME()),
+    CONSTRAINT CK_Form7_Json CHECK (ISJSON(formDataJson) = 1)
+  );
+END;
 GO
 
 -- 2.14 Workflow Notifications
-CREATE TABLE dbo.Notifications (
-  id               NVARCHAR(64)  NOT NULL CONSTRAINT PK_Notifications PRIMARY KEY,
-  type             NVARCHAR(64)  NOT NULL,
-  title            NVARCHAR(250) NOT NULL,
-  message          NVARCHAR(MAX) NOT NULL,
-  pcrfId           NVARCHAR(64)  NOT NULL CONSTRAINT FK_Notifications_ChangeRequests FOREIGN KEY REFERENCES dbo.ChangeRequests(id) ON DELETE CASCADE,
-  pcrfNo           NVARCHAR(64)  NOT NULL,
-  targetRolesJson  NVARCHAR(MAX) NOT NULL,
-  isRead           BIT           NOT NULL CONSTRAINT DF_Notifications_IsRead DEFAULT (0),
-  createdAt        DATETIME2     NOT NULL CONSTRAINT DF_Notifications_CreatedAt DEFAULT (SYSUTCDATETIME()),
-  CONSTRAINT CK_Notifications_RolesJson CHECK (ISJSON(targetRolesJson) = 1)
-);
+IF OBJECT_ID(N'dbo.Notifications', N'U') IS NULL
+BEGIN
+  CREATE TABLE dbo.Notifications (
+    id               NVARCHAR(64)  NOT NULL CONSTRAINT PK_Notifications PRIMARY KEY,
+    type             NVARCHAR(64)  NOT NULL,
+    title            NVARCHAR(250) NOT NULL,
+    message          NVARCHAR(MAX) NOT NULL,
+    pcrfId           NVARCHAR(64)  NOT NULL CONSTRAINT FK_Notifications_ChangeRequests FOREIGN KEY REFERENCES dbo.ChangeRequests(id) ON DELETE CASCADE,
+    pcrfNo           NVARCHAR(64)  NOT NULL,
+    targetRolesJson  NVARCHAR(MAX) NOT NULL,
+    isRead           BIT           NOT NULL CONSTRAINT DF_Notifications_IsRead DEFAULT (0),
+    createdAt        DATETIME2     NOT NULL CONSTRAINT DF_Notifications_CreatedAt DEFAULT (SYSUTCDATETIME()),
+    CONSTRAINT CK_Notifications_RolesJson CHECK (ISJSON(targetRolesJson) = 1)
+  );
+END;
 GO
 
 -- 2.15 Immutable Audit Trail Logs
-CREATE TABLE dbo.AuditLogs (
-  id          NVARCHAR(64)  NOT NULL CONSTRAINT PK_AuditLogs PRIMARY KEY,
-  timestamp   DATETIME2     NOT NULL CONSTRAINT DF_AuditLogs_Timestamp DEFAULT (SYSUTCDATETIME()),
-  actorId     NVARCHAR(64)  NOT NULL CONSTRAINT DF_AuditLogs_ActorId DEFAULT (N'SYSTEM'),
-  actorName   NVARCHAR(150) NOT NULL,
-  actorRole   NVARCHAR(32)  NOT NULL,
-  entityType  NVARCHAR(64)  NOT NULL CONSTRAINT DF_AuditLogs_EntityType DEFAULT (N'PCRF'),
-  entityId    NVARCHAR(64)  NOT NULL,
-  action      NVARCHAR(64)  NOT NULL,
-  details     NVARCHAR(MAX) NOT NULL
-);
+IF OBJECT_ID(N'dbo.AuditLogs', N'U') IS NULL
+BEGIN
+  CREATE TABLE dbo.AuditLogs (
+    id          NVARCHAR(64)  NOT NULL CONSTRAINT PK_AuditLogs PRIMARY KEY,
+    timestamp   DATETIME2     NOT NULL CONSTRAINT DF_AuditLogs_Timestamp DEFAULT (SYSUTCDATETIME()),
+    actorId     NVARCHAR(64)  NOT NULL CONSTRAINT DF_AuditLogs_ActorId DEFAULT (N'SYSTEM'),
+    actorName   NVARCHAR(150) NOT NULL,
+    actorRole   NVARCHAR(32)  NOT NULL,
+    entityType  NVARCHAR(64)  NOT NULL CONSTRAINT DF_AuditLogs_EntityType DEFAULT (N'PCRF'),
+    entityId    NVARCHAR(64)  NOT NULL,
+    action      NVARCHAR(64)  NOT NULL,
+    details     NVARCHAR(MAX) NOT NULL
+  );
+END;
 GO
 
 -- ============================================================================
--- SECTION 3: PERFORMANCE INDEXES
+-- SECTION 3: PERFORMANCE INDEXES (GUARDED FOR ZERO SSMS INTELLISENSE ERRORS)
 -- ============================================================================
-CREATE NONCLUSTERED INDEX IX_Users_Role_Active
-  ON dbo.Users (role, active)
-  INCLUDE (employeeId, username, name, department, facility, changeAccess);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Users_Role_Active' AND object_id = OBJECT_ID(N'dbo.Users'))
+BEGIN
+  CREATE NONCLUSTERED INDEX IX_Users_Role_Active
+    ON dbo.Users (role, active)
+    INCLUDE (employeeId, username, name, department, facility, changeAccess);
+END;
 GO
 
-CREATE NONCLUSTERED INDEX IX_Users_CompanyId
-  ON dbo.Users (companyId, active)
-  INCLUDE (employeeId, username, name, role);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Users_CompanyId' AND object_id = OBJECT_ID(N'dbo.Users'))
+BEGIN
+  CREATE NONCLUSTERED INDEX IX_Users_CompanyId
+    ON dbo.Users (companyId, active)
+    INCLUDE (employeeId, username, name, role);
+END;
 GO
 
-CREATE NONCLUSTERED INDEX IX_Customers_CompanyId
-  ON dbo.Customers (companyId, code);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Customers_CompanyId' AND object_id = OBJECT_ID(N'dbo.Customers'))
+BEGIN
+  CREATE NONCLUSTERED INDEX IX_Customers_CompanyId
+    ON dbo.Customers (companyId, code);
+END;
 GO
 
-CREATE NONCLUSTERED INDEX IX_Parts_CompanyId
-  ON dbo.Parts (companyId, partNumber);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Parts_CompanyId' AND object_id = OBJECT_ID(N'dbo.Parts'))
+BEGIN
+  CREATE NONCLUSTERED INDEX IX_Parts_CompanyId
+    ON dbo.Parts (companyId, partNumber);
+END;
 GO
 
-CREATE NONCLUSTERED INDEX IX_ChangeRequests_Stage_Phase_Status
-  ON dbo.ChangeRequests (currentStage, stagePhase, overallStatus, updatedAt DESC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ChangeRequests_Stage_Phase_Status' AND object_id = OBJECT_ID(N'dbo.ChangeRequests'))
+BEGIN
+  CREATE NONCLUSTERED INDEX IX_ChangeRequests_Stage_Phase_Status
+    ON dbo.ChangeRequests (currentStage, stagePhase, overallStatus, updatedAt DESC);
+END;
 GO
 
-CREATE NONCLUSTERED INDEX IX_ChangeRequests_CompanyId
-  ON dbo.ChangeRequests (companyId, createdAt DESC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ChangeRequests_CompanyId' AND object_id = OBJECT_ID(N'dbo.ChangeRequests'))
+BEGIN
+  CREATE NONCLUSTERED INDEX IX_ChangeRequests_CompanyId
+    ON dbo.ChangeRequests (companyId, createdAt DESC);
+END;
 GO
 
-CREATE NONCLUSTERED INDEX IX_Form3_RiskLevel
-  ON dbo.Form3_RiskAnalysis (overallRiskLevel, conclusion);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Form3_RiskLevel' AND object_id = OBJECT_ID(N'dbo.Form3_RiskAnalysis'))
+BEGIN
+  CREATE NONCLUSTERED INDEX IX_Form3_RiskLevel
+    ON dbo.Form3_RiskAnalysis (overallRiskLevel, conclusion);
+END;
 GO
 
-CREATE NONCLUSTERED INDEX IX_Form7_SubmissionStatus
-  ON dbo.Form7_PPAP (submissionStatus);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Form7_SubmissionStatus' AND object_id = OBJECT_ID(N'dbo.Form7_PPAP'))
+BEGIN
+  CREATE NONCLUSTERED INDEX IX_Form7_SubmissionStatus
+    ON dbo.Form7_PPAP (submissionStatus);
+END;
 GO
 
-CREATE NONCLUSTERED INDEX IX_Notifications_CreatedAt
-  ON dbo.Notifications (createdAt DESC, isRead);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Notifications_CreatedAt' AND object_id = OBJECT_ID(N'dbo.Notifications'))
+BEGIN
+  CREATE NONCLUSTERED INDEX IX_Notifications_CreatedAt
+    ON dbo.Notifications (createdAt DESC, isRead);
+END;
 GO
 
-CREATE NONCLUSTERED INDEX IX_Notifications_PcrfId
-  ON dbo.Notifications (pcrfId, createdAt DESC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Notifications_PcrfId' AND object_id = OBJECT_ID(N'dbo.Notifications'))
+BEGIN
+  CREATE NONCLUSTERED INDEX IX_Notifications_PcrfId
+    ON dbo.Notifications (pcrfId, createdAt DESC);
+END;
 GO
 
-CREATE NONCLUSTERED INDEX IX_AuditLogs_Timestamp
-  ON dbo.AuditLogs (timestamp DESC)
-  INCLUDE (actorId, actorName, actorRole, entityType, action, entityId);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AuditLogs_Timestamp' AND object_id = OBJECT_ID(N'dbo.AuditLogs'))
+BEGIN
+  CREATE NONCLUSTERED INDEX IX_AuditLogs_Timestamp
+    ON dbo.AuditLogs (timestamp DESC)
+    INCLUDE (actorId, actorName, actorRole, entityType, action, entityId);
+END;
 GO
 
 -- ============================================================================
@@ -645,19 +721,12 @@ GO
 
 -- ============================================================================
 -- SECTION 6: SEED DATA — SAKTHI AUTO USERS, OEM CUSTOMER COMPANIES & PARTS
--- Provisions:
---   1. 4 OEM Customer Companies supplied by Sakthi Auto (TML-PV, MM-AUTO, MSIL-01, ALL-CV)
---   2. 8 Core Sakthi Auto Internal Accounts (EMP101, HOD201, HOF301, COF302,
---      CFT401, CFTL01, PH001, ADM001 | Password: password123)
---   3. 4 Customer Portal Accounts with JWT role COMPANY (TATA_PORTAL, MAHINDRA_PORTAL,
---      MARUTI_PORTAL, ASHOK_PORTAL | Password: password123)
---   4. 5 Core Departments & CFT Units (MSH, FND, QA, NPD, TLG)
---   5. 4 Components Manufactured by Sakthi Auto for OEM Customer Companies
+-- Uses idempotent MERGE so partial re-runs never raise duplicate key errors.
 -- ============================================================================
 
 -- 6.1 Seed OEM Customer Companies
-INSERT INTO dbo.Companies (id, code, name, unitName, facilityType, location, gstOrRegNo, contactEmail, active)
-VALUES
+MERGE dbo.Companies AS target
+USING (VALUES
   (
     N'comp-tml', N'TML-PV', N'Tata Motors Ltd.', N'Passenger Vehicles Division',
     N'Foundry & Machine Shop', N'Pune, Maharashtra', N'27AAACT2727Q1ZW', N'sqa.tata@tatamotors.com', 1
@@ -673,17 +742,26 @@ VALUES
   (
     N'comp-all', N'ALL-CV', N'Ashok Leyland Ltd.', N'Commercial Vehicles Division',
     N'Machine Shop', N'Ennore / Hosur, Tamil Nadu', N'33AAACA4651L1Z6', N'sqa.leyland@ashokleyland.com', 1
-  );
+  )
+) AS src (id, code, name, unitName, facilityType, location, gstOrRegNo, contactEmail, active)
+ON target.id = src.id OR UPPER(target.code) = UPPER(src.code)
+WHEN MATCHED THEN
+  UPDATE SET
+    target.name         = src.name,
+    target.unitName     = src.unitName,
+    target.facilityType = src.facilityType,
+    target.location     = src.location,
+    target.gstOrRegNo   = COALESCE(target.gstOrRegNo, src.gstOrRegNo),
+    target.contactEmail = COALESCE(target.contactEmail, src.contactEmail),
+    target.active       = src.active
+WHEN NOT MATCHED THEN
+  INSERT (id, code, name, unitName, facilityType, location, gstOrRegNo, contactEmail, active)
+  VALUES (src.id, src.code, src.name, src.unitName, src.facilityType, src.location, src.gstOrRegNo, src.contactEmail, src.active);
 GO
 
 -- 6.2 Seed 8 Internal Sakthi Auto Users + 4 Customer Company Portal Users
-INSERT INTO dbo.Users (
-  id, employeeId, username, name, email, phone,
-  role, changeAccess, department, title, facility,
-  plantLocation, bio, avatarInitials,
-  emailNotifications, inAppNotifications, companyId, passwordHash, active
-)
-VALUES
+MERGE dbo.Users AS target
+USING (VALUES
   (
     N'u-emp', N'EMP101', N'EMP101', N'R. Karthik', N'karthik.r@sakthiauto.com', N'+91 4259 234101',
     N'EMPLOYEE', N'Both', N'Machine Shop', N'Senior Process Engineer', N'Machine Shop',
@@ -791,25 +869,63 @@ VALUES
     N'VS', 1, 1, N'comp-all',
     N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
     1
+  )
+) AS src (
+  id, employeeId, username, name, email, phone,
+  role, changeAccess, department, title, facility,
+  plantLocation, bio, avatarInitials,
+  emailNotifications, inAppNotifications, companyId, passwordHash, active
+)
+ON UPPER(target.employeeId) = UPPER(src.employeeId)
+WHEN MATCHED THEN
+  UPDATE SET
+    target.username       = COALESCE(target.username, src.username),
+    target.role           = src.role,
+    target.changeAccess   = COALESCE(target.changeAccess, src.changeAccess),
+    target.companyId      = COALESCE(src.companyId, target.companyId),
+    target.phone          = COALESCE(target.phone, src.phone),
+    target.plantLocation  = COALESCE(target.plantLocation, src.plantLocation),
+    target.bio            = COALESCE(target.bio, src.bio),
+    target.avatarInitials = COALESCE(target.avatarInitials, src.avatarInitials)
+WHEN NOT MATCHED THEN
+  INSERT (
+    id, employeeId, username, name, email, phone,
+    role, changeAccess, department, title, facility,
+    plantLocation, bio, avatarInitials,
+    emailNotifications, inAppNotifications, companyId, passwordHash, active
+  )
+  VALUES (
+    src.id, src.employeeId, src.username, src.name, src.email, src.phone,
+    src.role, src.changeAccess, src.department, src.title, src.facility,
+    src.plantLocation, src.bio, src.avatarInitials,
+    src.emailNotifications, src.inAppNotifications, src.companyId, src.passwordHash, src.active
   );
 GO
 
 -- 6.3 Seed Sakthi Auto Departments & CFT Units
-INSERT INTO dbo.Departments (id, code, name, facility, hodName, memberCount)
-VALUES
+MERGE dbo.Departments AS target
+USING (VALUES
   (N'dept-msh', N'MSH', N'Machine Shop',                  N'Machine Shop', N'S. Muruganandam', 42),
   (N'dept-fnd', N'FND', N'Foundry Operations',            N'Foundry',      N'K. Natarajan',    58),
   (N'dept-qa',  N'QA',  N'Quality Assurance & Metrology', N'Quality',      N'P. Anitha',       19),
   (N'dept-npd', N'NPD', N'New Product Development & CFT', N'Corporate',    N'D. Prakash Raj',  14),
-  (N'dept-tlg', N'TLG', N'Tooling, Jigs & Fixtures',      N'Machine Shop', N'R. Karthik',      16);
+  (N'dept-tlg', N'TLG', N'Tooling, Jigs & Fixtures',      N'Machine Shop', N'R. Karthik',      16)
+) AS src (id, code, name, facility, hodName, memberCount)
+ON target.id = src.id OR UPPER(target.code) = UPPER(src.code)
+WHEN MATCHED THEN
+  UPDATE SET
+    target.name        = src.name,
+    target.facility    = src.facility,
+    target.hodName     = src.hodName,
+    target.memberCount = src.memberCount
+WHEN NOT MATCHED THEN
+  INSERT (id, code, name, facility, hodName, memberCount)
+  VALUES (src.id, src.code, src.name, src.facility, src.hodName, src.memberCount);
 GO
 
 -- 6.4 Seed Components Manufactured by Sakthi Auto for OEM Customer Companies
-INSERT INTO dbo.Parts (
-  id, companyId, companyIdsJson, partNumber, partName, customer,
-  facility, currentRevision, drawingNumber, materialGrade, processType, specifications
-)
-VALUES
+MERGE dbo.Parts AS target
+USING (VALUES
   (
     N'part-sk-4410', N'comp-tml', N'["comp-tml"]',
     N'SA-SK-4410', N'Steering Knuckle LH', N'Tata Motors Ltd.',
@@ -837,6 +953,32 @@ VALUES
     N'Machine Shop', N'Rev 04', N'DRG-ALL-3305-D',
     N'SG 450/10 Ductile Iron', N'Horizontal Boring & CMM 100% Inspection',
     N'Cross Bore Concentricity ≤ 0.020mm, Flange Flatness 0.03mm'
+  )
+) AS src (
+  id, companyId, companyIdsJson, partNumber, partName, customer,
+  facility, currentRevision, drawingNumber, materialGrade, processType, specifications
+)
+ON target.id = src.id OR UPPER(target.partNumber) = UPPER(src.partNumber)
+WHEN MATCHED THEN
+  UPDATE SET
+    target.companyId       = src.companyId,
+    target.companyIdsJson  = src.companyIdsJson,
+    target.partName        = src.partName,
+    target.customer        = src.customer,
+    target.facility        = src.facility,
+    target.currentRevision = src.currentRevision,
+    target.drawingNumber   = src.drawingNumber,
+    target.materialGrade   = src.materialGrade,
+    target.processType     = src.processType,
+    target.specifications  = src.specifications
+WHEN NOT MATCHED THEN
+  INSERT (
+    id, companyId, companyIdsJson, partNumber, partName, customer,
+    facility, currentRevision, drawingNumber, materialGrade, processType, specifications
+  )
+  VALUES (
+    src.id, src.companyId, src.companyIdsJson, src.partNumber, src.partName, src.customer,
+    src.facility, src.currentRevision, src.drawingNumber, src.materialGrade, src.processType, src.specifications
   );
 GO
 
