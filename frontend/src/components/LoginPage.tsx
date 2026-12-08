@@ -12,6 +12,7 @@ import {
 import { api, type PortalAccountOption } from '../api/client';
 import type { UserAccount, UserRole } from '../types/pcms';
 import { notifyError } from '../utils/notify';
+import { AppTooltip } from './ui/Tooltip';
 
 interface LoginPageProps {
   onLoginSuccess: (user: UserAccount) => void;
@@ -100,11 +101,11 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
         style={{
           backgroundColor: '#121417',
           backgroundImage:
-            'radial-gradient(circle at 18% 16%, rgba(242, 140, 0, 0.22) 0%, rgba(29, 32, 37, 0.96) 46%, #121417 100%)',
+            'radial-gradient(circle at 14% 20%, rgba(242, 140, 0, 0.26) 0%, rgba(28, 26, 23, 0.94) 44%, #121417 100%)',
         }}
       >
         <div className="flex flex-col items-center text-center max-w-sm z-10">
-          <div className="bg-white rounded-xl px-6 py-4 shadow-2xl mb-6 flex items-center justify-center">
+          <div className="bg-white rounded-xl px-7 py-4 shadow-2xl mb-6 flex items-center justify-center">
             {!logoLoadError ? (
               <img
                 src="/assets/aistudio/logo_981ee04d.png"
@@ -139,45 +140,44 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
           <p className="text-[#F28C00] text-xs sm:text-[13px] leading-4 font-bold tracking-[0.2em] uppercase mt-2">
             COMPONENT LIMITED
           </p>
-          <p className="text-neutral-400 text-xs leading-4 font-medium mt-2">
+          <p className="text-neutral-400 text-xs leading-4 font-medium mt-2.5">
             Manufacturing Change Management System
           </p>
 
           <div
             aria-hidden="true"
-            className="w-12 h-1 rounded-full bg-[#F28C00] mt-6"
-            style={{ boxShadow: '0 0 18px rgba(242, 140, 0, 0.8)' }}
+            className="w-10 h-1 rounded-full bg-[#F28C00] mt-6"
           />
         </div>
       </section>
 
-      {/* Right Login Panel */}
+      {/* Right Sign-In Canvas — Pure White Original Theme */}
       <section
         aria-label="Account Sign In"
-        className="lg:w-1/2 w-full flex-1 flex flex-col items-center justify-center px-6 sm:px-12 py-8 bg-white overflow-y-auto"
+        className="lg:w-1/2 w-full flex-1 flex flex-col items-center justify-center px-6 sm:px-12 py-10 bg-white overflow-y-auto"
       >
-        <div className="w-full max-w-[416px]">
-          <div className="mb-6">
-            <h2 className="text-xl sm:text-2xl font-bold tracking-[0.01em] text-[#0F172A] leading-8">
+        <div className="w-full max-w-[440px]">
+          <div className="mb-7">
+            <h2 className="text-2xl font-bold tracking-tight text-[#111318] leading-8">
               Sign In
             </h2>
-            <p className="text-[11px] leading-4 font-semibold tracking-[0.1em] text-[#526075] uppercase mt-1">
-              Enter your Username or Employee ID
+            <p className="text-[11px] leading-4 font-semibold tracking-[0.06em] uppercase text-[#5C6470] mt-1.5">
+              ENTER YOUR USERNAME OR EMPLOYEE ID
             </p>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+          <form onSubmit={handleSubmit} className="space-y-5" noValidate>
             <div>
               <label
                 htmlFor="login-employee-id"
-                className="block text-[11px] leading-4 font-bold tracking-[0.06em] text-[#334155] uppercase mb-1.5"
+                className="block text-[11px] leading-4 font-bold tracking-[0.06em] uppercase text-[#111318] mb-2"
               >
                 USERNAME / EMPLOYEE ID
               </label>
               <div className="relative flex items-center">
                 <User
                   aria-hidden="true"
-                  className="w-4 h-4 text-[#94A3B8] absolute left-3.5 pointer-events-none"
+                  className="w-4 h-4 text-[#98A2B3] absolute left-3.5 pointer-events-none"
                 />
                 <input
                   id="login-employee-id"
@@ -188,7 +188,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                   onChange={(e) => setEmployeeId(e.target.value)}
                   placeholder="Enter Username or Employee ID"
                   autoComplete="username"
-                  className="w-full h-10 pl-10 pr-4 bg-white border border-[#D5DAE1] rounded-md text-[13px] text-[#111318] placeholder:text-[#8A94A6] hover:border-[#98A2B3] focus:outline-none focus:border-[#F28C00] focus:ring-2 focus:ring-[#F28C00]/15 transition-colors"
+                  className="w-full h-11 pl-10 pr-4 text-[13.5px] text-[#111318] bg-white border border-[#D4D8E0] rounded-lg placeholder:text-[#98A2B3] hover:border-[#98A2B3] focus:outline-none focus:border-[#F28C00] focus:ring-2 focus:ring-[#F28C00]/15 transition-colors"
                 />
               </div>
             </div>
@@ -196,14 +196,14 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
             <div>
               <label
                 htmlFor="login-password"
-                className="block text-[11px] leading-4 font-bold tracking-[0.06em] text-[#1D2025] uppercase mb-1.5"
+                className="block text-[11px] leading-4 font-bold tracking-[0.06em] uppercase text-[#111318] mb-2"
               >
                 PASSWORD
               </label>
               <div className="relative flex items-center">
                 <Lock
                   aria-hidden="true"
-                  className="w-4 h-4 text-[#8A94A6] absolute left-3.5 pointer-events-none"
+                  className="w-4 h-4 text-[#98A2B3] absolute left-3.5 pointer-events-none"
                 />
                 <input
                   id="login-password"
@@ -214,24 +214,26 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
                   autoComplete="current-password"
-                  className="w-full h-10 pl-10 pr-10 bg-white border border-[#D5DAE1] rounded-md text-[13px] text-[#111318] placeholder:text-[#8A94A6] hover:border-[#98A2B3] focus:outline-none focus:border-[#F28C00] focus:ring-2 focus:ring-[#F28C00]/15 transition-colors"
+                  className="w-full h-11 pl-10 pr-11 text-[13.5px] text-[#111318] bg-white border border-[#D4D8E0] rounded-lg placeholder:text-[#98A2B3] hover:border-[#98A2B3] focus:outline-none focus:border-[#F28C00] focus:ring-2 focus:ring-[#F28C00]/15 transition-colors"
                 />
-                <button
-                  type="button"
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute right-1 w-8 h-8 rounded-md flex items-center justify-center text-[#8A94A6] hover:text-[#111318] transition-colors cursor-pointer"
-                >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
+                <AppTooltip content={showPassword ? 'Hide password' : 'Show password'} side="top">
+                  <button
+                    type="button"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="absolute right-2 w-8 h-8 rounded-md flex items-center justify-center text-[#6B7280] hover:text-[#111318] hover:bg-[#F4F5F7] transition-colors cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </AppTooltip>
               </div>
             </div>
 
-            <div className="pt-2">
+            <div className="pt-1">
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full h-10 px-6 rounded-md bg-[#F28C00] hover:bg-[#D97700] disabled:opacity-55 text-white font-semibold text-xs tracking-[0.08em] uppercase flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                className="w-full h-11 rounded-lg bg-[#F28C00] hover:bg-[#D97700] disabled:opacity-55 text-white text-xs font-bold tracking-[0.08em] uppercase inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <span>{loading ? 'SIGNING IN...' : 'SIGN IN'}</span>
                 <ArrowRight aria-hidden="true" className="w-4 h-4" />
@@ -240,12 +242,12 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
           </form>
 
           {/* Database-Backed Role-Based Portal Access */}
-          <div className="mt-6 pt-4 border-t border-[#E4E7EC]">
+          <div className="mt-7 pt-6 border-t border-[#E4E7EC]">
             <button
               type="button"
               aria-expanded={rolePanelOpen}
               onClick={() => setRolePanelOpen((open) => !open)}
-              className="w-full h-8 flex items-center justify-between text-left text-[13px] leading-5 font-semibold text-[#344054] hover:text-[#111318] transition-colors cursor-pointer"
+              className="w-full py-1 flex items-center justify-between text-left text-[13px] leading-5 font-semibold text-[#111318] hover:text-[#D97700] transition-colors cursor-pointer"
             >
               <span>Role-Based Portal Access</span>
               {rolePanelOpen ? (
@@ -256,23 +258,23 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
             </button>
 
             {rolePanelOpen && (
-              <div className="mt-2 space-y-2">
-                <p className="text-[11px] leading-4 text-[#5C6470]">
+              <div className="mt-3 space-y-3">
+                <p className="text-[11.5px] leading-4 text-[#5C6470]">
                   Select an account to sign in (Default password:{' '}
                   <span className="font-mono font-semibold text-[#111318]">password123</span>):
                 </p>
 
                 {accountsLoading ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {Array.from({ length: 8 }).map((_, idx) => (
                       <div
                         key={idx}
-                        className="h-12 rounded-lg border border-[#E4E7EC] bg-[#F4F5F7] animate-pulse"
+                        className="h-14 rounded-lg border border-[#E4E7EC] bg-[#F8F9FB] animate-pulse"
                       />
                     ))}
                   </div>
                 ) : accountsError ? (
-                  <div className="px-4 py-2 rounded-lg border border-red-200 bg-red-50 flex items-center justify-between gap-2">
+                  <div className="px-4 py-2.5 rounded-lg border border-red-200 bg-red-50 flex items-center justify-between gap-2">
                     <span className="text-xs text-red-700 font-medium">{accountsError}</span>
                     <button
                       type="button"
@@ -291,7 +293,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                   <div
                     role="list"
                     aria-label="Database portal accounts"
-                    className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[256px] overflow-y-auto no-scrollbar"
+                    className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[268px] overflow-y-auto no-scrollbar pr-0.5"
                   >
                     {portalAccounts.map((acc) => {
                       const loginCode = acc.username || acc.employeeId;
@@ -304,17 +306,17 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                           key={acc.id}
                           type="button"
                           onClick={() => handleSelectPortalAccount(acc)}
-                          className={`w-full min-h-[48px] text-left px-3.5 py-2 rounded-md border flex flex-col justify-center transition-colors cursor-pointer ${
+                          className={`w-full min-h-[54px] text-left px-3.5 py-2.5 rounded-lg border flex flex-col justify-center transition-colors cursor-pointer ${
                             isSelected
-                              ? 'border-[#F28C00] bg-[#FFF6EB] ring-1 ring-[#F28C00]/25'
-                              : 'border-[#E4E7EC] bg-white hover:border-[#F28C00]/70 hover:bg-[#F8F9FB]'
+                              ? 'border-[#F28C00] bg-[#FFF6EB]'
+                              : 'border-[#E4E7EC] bg-white hover:border-[#F28C00]/70 hover:bg-[#FAFAFB]'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-xs leading-4 font-bold text-[#111318] truncate">
                               {roleLabel}
                             </span>
-                            <span className="text-[11px] leading-4 font-mono font-semibold text-[#D97700] shrink-0">
+                            <span className="text-[11px] leading-4 font-mono font-semibold text-[#F28C00] shrink-0">
                               {loginCode}
                             </span>
                           </div>

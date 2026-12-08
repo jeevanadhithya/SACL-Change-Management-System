@@ -35,6 +35,7 @@ import {
 } from '../utils/workflow';
 import { notifyError, notifySuccess } from '../utils/notify';
 import { StatusText } from './ui/StatusBadge';
+import { AppTooltip } from './ui/Tooltip';
 import { ProcessChangeRequisitionForm } from './forms/ProcessChangeRequisitionForm';
 import { FeasibilityReportForChangeRequest } from './forms/FeasibilityReportForChangeRequest';
 import { RiskAnalysisCheckSheet } from './forms/RiskAnalysisCheckSheet';
@@ -76,18 +77,14 @@ interface ChangeRequestDetailsProps {
   onOpenPrintModal: (formKey: PrintFormSelection) => void;
 }
 
-const TABS: Array<{ key: DetailsTabKey; label: string }> = [
-  { key: 'overview', label: 'Overview' },
-  { key: 'form1', label: '01 PCRF' },
-  { key: 'form5', label: '02 Tracking' },
-  { key: 'form2', label: '03 Feasibility' },
-  { key: 'form3', label: '04 Risk' },
-  { key: 'form4', label: '05 Timing' },
-  { key: 'form6', label: '06 PTR' },
-  { key: 'form7', label: '07 PPAP' },
-  { key: 'approval', label: 'Approval' },
-  { key: 'documents', label: 'Documents' },
-  { key: 'history', label: 'History' },
+const BASE_FORM_TABS: Array<{ key: DetailsTabKey; label: string; fullTitle: string }> = [
+  { key: 'form1', label: '01 PCRF', fullTitle: 'Process Change Requisition Form (QF/07/MRO-15)' },
+  { key: 'form5', label: '02 Tracking', fullTitle: 'Checklist for Managing & Tracking Change (QF/07/MRO-03)' },
+  { key: 'form2', label: '03 Feasibility', fullTitle: 'Feasibility Report for Change Request (QF/07/MRO-02)' },
+  { key: 'form3', label: '04 Risk', fullTitle: 'Risk Analysis Check Sheet (QF/07/MKT-14)' },
+  { key: 'form4', label: '05 Timing', fullTitle: 'Timing Plan — APQP Phase I (QF/07/MKT-08)' },
+  { key: 'form6', label: '06 PTR', fullTitle: 'PTR Initiation Form (QF/07/MRO-16)' },
+  { key: 'form7', label: '07 PPAP', fullTitle: 'PPAP Initiation & Production Report (QF/07/MRO-05)' },
 ];
 
 export function ChangeRequestDetails({
@@ -183,6 +180,50 @@ export function ChangeRequestDetails({
   ];
   const currentFormIdx = FORM_SEQUENCE.indexOf(activeTab);
 
+  const isActiveStageClosedOrRejected =
+    record.overallStatus === 'Closed' || record.overallStatus === 'Rejected';
+  const isUnderReview =
+    !isActiveStageClosedOrRejected && effectivePhase === 'AWAITING_APPROVAL';
+
+  // Position the Review & Approve tab directly adjacent to the form currently under review
+  const orderedTabs: Array<{
+    key: DetailsTabKey;
+    label: string;
+    fullTitle?: string;
+    highlight?: boolean;
+  }> = (() => {
+    const approvalTab = {
+      key: 'approval' as DetailsTabKey,
+      label: isUnderReview ? 'Review & Approve' : 'Approval',
+      highlight: isUnderReview && canApproveCurrent,
+    };
+    const result: Array<{
+      key: DetailsTabKey;
+      label: string;
+      fullTitle?: string;
+      highlight?: boolean;
+    }> = [{ key: 'overview', label: 'Overview' }];
+    let insertedApproval = false;
+    for (const tab of BASE_FORM_TABS) {
+      result.push(tab);
+      if (recommendedTab === tab.key) {
+        result.push(approvalTab);
+        insertedApproval = true;
+      }
+    }
+    if (!insertedApproval) {
+      result.push(approvalTab);
+    }
+    result.push({ key: 'documents', label: 'Documents' });
+    result.push({ key: 'history', label: 'History' });
+    return result;
+  })();
+
+  const showInlineReviewPanel =
+    isUnderReview &&
+    recommendedTab !== 'approval' &&
+    activeTab === recommendedTab;
+
   function isFormEditable(formKey: FormIdentifier): boolean {
     return canUserEditStageForm(
       { role: user.role, employeeId: user.employeeId, companyId: user.companyId },
@@ -236,8 +277,207 @@ export function ChangeRequestDetails({
     }
   }
 
-  const isActiveStageClosedOrRejected =
-    record.overallStatus === 'Closed' || record.overallStatus === 'Rejected';
+  function jumpToReviewPanel() {
+    if (activeTab === recommendedTab && showInlineReviewPanel) {
+      const el = document.getElementById('inline-review-approve-panel');
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+    }
+    setActiveTab('approval');
+  }
+
+  function renderReviewAndApprovePanel(panelId?: string) {
+    return (
+      <div id={panelId} className="surface-card p-6 space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E2E6EE] pb-4">
+          <div className="space-y-1">
+            <h3 className="text-base font-bold text-[#0F172A]">{decisionCopy.gateTitle}</h3>
+            <p className="text-xs text-[#526075]">{decisionCopy.gateDescription}</p>
+          </div>
+          <StatusText status={record.overallStatus} />
+        </div>
+
+        {/* Stage 1 Facility Routing Status */}
+        {record.currentStage === 'PCRF' && (
+          <div className="border border-[#E2E6EE] rounded-lg divide-y divide-[#E2E6EE]">
+            <div className="px-4 py-3 bg-[#F8FAFC] flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#0F172A]">
+                <ShieldCheck className="w-4 h-4 text-[#F28C00]" />
+                <span>Facility Scope: {record.form1.facilityScope}</span>
+              </div>
+              <span className="text-xs text-[#526075]">
+                {requiredTracks.length === 2
+                  ? 'Both Foundry and Machine Shop approvals required'
+                  : `${requiredTracks[0]} CFT approval required`}
+              </span>
+            </div>
+            <div
+              className={`grid grid-cols-1 ${
+                requiredTracks.length > 1 ? 'md:grid-cols-2 md:divide-x' : ''
+              } divide-y md:divide-y-0 divide-[#E2E6EE] text-xs`}
+            >
+              {requiredTracks.map((track) => {
+                const st = getFacilityApprovalStatus(record.form1, track);
+                const signName =
+                  track === 'Foundry'
+                    ? record.form1.cftLeaderFoundrySign
+                    : record.form1.cftLeaderMachineShopSign;
+                const signDate =
+                  track === 'Foundry'
+                    ? record.form1.cftLeaderFoundryDate
+                    : record.form1.cftLeaderMachineShopDate;
+                const commentText =
+                  track === 'Foundry'
+                    ? record.form1.cftCommentsFoundry
+                    : record.form1.cftCommentsMachineShop;
+                return (
+                  <div key={track} className="p-4 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[#111318]">{track} CFT</span>
+                      <StatusText status={st} />
+                    </div>
+                    <p className="text-[11px] font-mono text-[#334155]">
+                      {signName ? `${signName}${signDate ? ` · ${signDate}` : ''}` : 'Pending'}
+                    </p>
+                    {commentText && (
+                      <p className="text-[11px] text-[#5C6470]">{commentText}</p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {effectivePhase === 'FILLING' && !isActiveStageClosedOrRejected ? (
+          <div className="p-5 rounded-lg bg-[#F8FAFC] border border-[#E2E6EE] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1 text-xs">
+              <p className="font-bold text-[#0F172A]">
+                Awaiting Form Submission from Initiator
+              </p>
+              <p className="text-[#526075]">
+                {currentStageMeta?.label} is currently open for form entry. Approval controls
+                will become active once the form is submitted.
+              </p>
+            </div>
+            {canSubmitStage && (
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab(recommendedTab)}
+                  className="btn-secondary"
+                >
+                  Open Form
+                </button>
+                <button
+                  type="button"
+                  disabled={submittingStage}
+                  onClick={handleStageSubmit}
+                  className="btn-primary"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>{submittingStage ? 'Submitting...' : 'Submit for Approval'}</span>
+                </button>
+              </div>
+            )}
+          </div>
+        ) : canApproveCurrent ? (
+          <div className="space-y-4">
+            {record.currentStage === 'PCRF' && approvableTracks.length > 0 && (
+              <div className="space-y-2">
+                <span className="field-label">Facility Approval Track</span>
+                <div className="flex flex-wrap gap-2">
+                  {approvableTracks.map((track) => (
+                    <button
+                      key={track}
+                      type="button"
+                      onClick={() => setSelectedFacilityTrack(track)}
+                      className={`h-9 px-4 rounded-md text-xs font-semibold border cursor-pointer transition-colors ${
+                        (selectedFacilityTrack || approvableTracks[0]) === track
+                          ? 'bg-[#121417] text-white border-[#121417]'
+                          : 'bg-white text-[#111318] border-[#D4D8E0] hover:border-[#121417]'
+                      }`}
+                    >
+                      {track} CFT
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div>
+              <label className="field-label">
+                {record.currentStage === 'PCRF'
+                  ? `${selectedFacilityTrack || approvableTracks[0] || 'CFT'} Review Comments`
+                  : 'Review Comments'}
+              </label>
+              <textarea
+                rows={3}
+                value={decisionComments}
+                onChange={(e) => setDecisionComments(e.target.value)}
+                placeholder="Enter technical review remarks or reasons for return/rejection..."
+                className="field-textarea"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                disabled={submittingDecision}
+                onClick={() => handleDecisionSubmit('APPROVE')}
+                className="btn-primary"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>
+                  {record.currentStage === 'PCRF' && (selectedFacilityTrack || approvableTracks[0])
+                    ? `Approve ${selectedFacilityTrack || approvableTracks[0]} CFT`
+                    : decisionCopy.approveLabel}
+                </span>
+              </button>
+              {decisionCopy.allowReturn && decisionCopy.returnLabel && (
+                <button
+                  type="button"
+                  disabled={submittingDecision}
+                  onClick={() => handleDecisionSubmit('RETURN')}
+                  className="btn-secondary"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>{decisionCopy.returnLabel}</span>
+                </button>
+              )}
+              {decisionCopy.allowReject && decisionCopy.rejectLabel && (
+                <button
+                  type="button"
+                  disabled={submittingDecision}
+                  onClick={() => handleDecisionSubmit('REJECT')}
+                  className="inline-flex items-center justify-center gap-2 h-[38px] px-4 rounded-md border border-[#B91C1C] text-[#B91C1C] hover:bg-red-50 text-[13px] font-semibold cursor-pointer disabled:opacity-55 transition-colors"
+                >
+                  <XCircle className="w-4 h-4" />
+                  <span>{decisionCopy.rejectLabel}</span>
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="p-4 rounded-lg bg-[#F8FAFC] border border-[#E2E6EE] text-xs text-[#526075]">
+            {isActiveStageClosedOrRejected ? (
+              <span>This change request is {record.overallStatus}.</span>
+            ) : record.currentStage === 'PCRF' && roleCanApproveStage && approvableTracks.length === 0 ? (
+              <span>
+                Your facility track approval has been recorded. Awaiting {pendingTracks.join(', ')} CFT.
+              </span>
+            ) : (
+              <span>
+                Awaiting decision from <strong className="text-[#0F172A]">{currentApproverLabel}</strong>.
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5">
@@ -303,7 +543,7 @@ export function ChangeRequestDetails({
                 className="btn-primary"
               >
                 <Printer className="w-4 h-4" />
-                <span>Print Complete Change Process Report</span>
+                <span>Print Full Report</span>
               </button>
             ) : (
               <button
@@ -312,14 +552,14 @@ export function ChangeRequestDetails({
                 className="btn-secondary"
               >
                 <Eye className="w-4 h-4" />
-                <span>Preview Print Format</span>
+                <span>Print Preview</span>
               </button>
             )}
           </div>
         </div>
 
-        {/* Clean 10-Step Workflow Progress Bar */}
-        <div className="pt-5 border-t border-[#E2E6EE]">
+        {/* 10-Stage Horizontal Stepper */}
+        <div className="pt-5 border-t border-[#E4E7EC]">
           <div className="grid grid-cols-2 sm:grid-cols-5 xl:grid-cols-10 gap-2">
             {WORKFLOW_STAGE_ORDER.map((meta, idx) => {
               const st = record.workflow.find((w) => w.key === meta.key) || {
@@ -332,65 +572,73 @@ export function ChangeRequestDetails({
               const isRejected = st.status === 'REJECTED';
               const isReturned = st.status === 'RETURNED';
               const targetTab = stageToTabMap[meta.key] || 'overview';
+              const stageStatusLabel = isCompleted
+                ? 'Completed'
+                : isCurrent
+                  ? effectivePhase === 'FILLING'
+                    ? 'Filling'
+                    : 'In Review'
+                  : isRejected
+                    ? 'Rejected'
+                    : isReturned
+                      ? 'Returned'
+                      : 'Pending';
               return (
-                <button
+                <AppTooltip
                   key={meta.key}
-                  type="button"
-                  onClick={() => setActiveTab(targetTab)}
-                  title={meta.label}
-                  className={`flex flex-col text-left group cursor-pointer rounded-md p-2 transition-colors min-w-0 ${
-                    isCurrent ? 'bg-[#FFF6EB]' : 'hover:bg-[#F8FAFC]'
-                  }`}
+                  content={`Stage ${meta.stageNumber}: ${meta.label}`}
+                  description={meta.formCode ? `${meta.formCode} · ${stageStatusLabel}` : stageStatusLabel}
+                  side="top"
                 >
-                  <div className="flex items-center gap-1.5 mb-2 w-full">
-                    <span
-                      className={`w-6 h-6 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 tabular-nums ${
-                        isCompleted
-                          ? 'bg-emerald-600 text-white'
-                          : isCurrent
-                            ? 'bg-[#F28C00] text-white'
-                            : isRejected
-                              ? 'bg-red-600 text-white'
-                              : isReturned
-                                ? 'bg-amber-600 text-white'
-                                : 'bg-[#F1F3F6] text-[#5C6470]'
-                      }`}
-                    >
-                      {meta.stageNumber}
-                    </span>
-                    {idx < WORKFLOW_STAGE_ORDER.length - 1 && (
-                      <div
-                        className={`h-[2px] flex-1 ${
-                          isCompleted ? 'bg-emerald-600' : 'bg-[#E4E7EC]'
-                        }`}
-                      />
-                    )}
-                  </div>
-                  <p
-                    className={`text-[11px] font-semibold leading-4 truncate ${
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab(targetTab)}
+                    className={`flex flex-col text-left group cursor-pointer rounded-lg p-2 transition-colors min-w-0 ${
                       isCurrent
-                        ? 'text-[#111318]'
-                        : isCompleted
-                          ? 'text-[#111318]'
-                          : 'text-[#5C6470]'
-                    } group-hover:text-[#D97700]`}
+                        ? 'bg-[#FFF6EB] border border-[#F28C00]/40'
+                        : 'hover:bg-[#F8F9FB] border border-transparent'
+                    }`}
                   >
-                    {meta.shortLabel}
-                  </p>
-                  <p className="text-[10px] mt-0.5 font-medium text-[#64748B]">
-                    {isCompleted
-                      ? 'Completed'
-                      : isCurrent
-                        ? effectivePhase === 'FILLING'
-                          ? 'Filling'
-                          : 'In Review'
-                        : isRejected
-                          ? 'Rejected'
-                          : isReturned
-                            ? 'Returned'
-                            : 'Pending'}
-                  </p>
-                </button>
+                    <div className="flex items-center gap-1.5 mb-2 w-full">
+                      <span
+                        className={`w-6 h-6 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 tabular-nums ${
+                          isCompleted
+                            ? 'bg-emerald-600 text-white'
+                            : isCurrent
+                              ? 'bg-[#F28C00] text-white'
+                              : isRejected
+                                ? 'bg-red-600 text-white'
+                                : isReturned
+                                  ? 'bg-amber-600 text-white'
+                                  : 'bg-[#ECEEF2] text-[#5C6470]'
+                        }`}
+                      >
+                        {meta.stageNumber}
+                      </span>
+                      {idx < WORKFLOW_STAGE_ORDER.length - 1 && (
+                        <div
+                          className={`h-[2px] flex-1 rounded-full ${
+                            isCompleted ? 'bg-emerald-600' : 'bg-[#E5E7EB]'
+                          }`}
+                        />
+                      )}
+                    </div>
+                    <p
+                      className={`text-[11.5px] font-semibold leading-4 truncate ${
+                        isCurrent
+                          ? 'text-[#D97700]'
+                          : isCompleted
+                            ? 'text-[#111318]'
+                            : 'text-[#5C6470]'
+                      } group-hover:text-[#D97700]`}
+                    >
+                      {meta.shortLabel}
+                    </p>
+                    <p className="text-[10.5px] mt-0.5 font-medium text-[#6B7280]">
+                      {stageStatusLabel}
+                    </p>
+                  </button>
+                </AppTooltip>
               );
             })}
           </div>
@@ -465,7 +713,7 @@ export function ChangeRequestDetails({
             {canApproveCurrent && activeTab !== 'approval' && (
               <button
                 type="button"
-                onClick={() => setActiveTab('approval')}
+                onClick={jumpToReviewPanel}
                 className="btn-primary"
               >
                 <CheckCircle2 className="w-4 h-4" />
@@ -476,25 +724,37 @@ export function ChangeRequestDetails({
         </div>
       )}
 
-      {/* Executive Underlined Tab Strip (Never Clips) */}
-      <div className="border-b border-[#E2E6EE] bg-white rounded-t-lg px-2 flex items-center gap-1 overflow-x-auto no-scrollbar">
-        {TABS.map((t) => {
-          const isActive = activeTab === t.key;
-          return (
-            <button
-              key={t.key}
-              type="button"
-              onClick={() => setActiveTab(t.key)}
-              className={`h-11 px-3 text-xs whitespace-nowrap shrink-0 cursor-pointer border-b-2 transition-colors ${
-                isActive
-                  ? 'border-[#F28C00] text-[#111318] font-semibold'
-                  : 'border-transparent text-[#5C6470] hover:text-[#111318] font-medium'
-              }`}
-            >
-              {t.label}
-            </button>
-          );
-        })}
+      {/* Clean Tabs Strip (Review & Approve placed directly beside the form under review) */}
+      <div className="surface-card p-1.5 overflow-hidden">
+        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+          {orderedTabs.map((t) => {
+            const isActive = activeTab === t.key;
+            return (
+              <AppTooltip
+                key={t.key}
+                content={t.fullTitle || t.label}
+                side="bottom"
+                disabled={!t.fullTitle}
+              >
+                <button
+                  type="button"
+                  onClick={() => setActiveTab(t.key)}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    isActive
+                      ? t.key === 'approval' && t.highlight
+                        ? 'bg-[#F28C00] text-white'
+                        : 'bg-[#121417] text-white'
+                      : t.key === 'approval' && t.highlight
+                        ? 'bg-[#FFF6EB] text-[#D97700] border border-[#F28C00]/40 hover:bg-[#F28C00] hover:text-white'
+                        : 'text-[#5C6470] hover:text-[#111318] hover:bg-[#F4F5F7]'
+                  }`}
+                >
+                  <span>{t.label}</span>
+                </button>
+              </AppTooltip>
+            );
+          })}
+        </div>
       </div>
 
       {/* Tab Body */}
@@ -784,194 +1044,10 @@ export function ChangeRequestDetails({
         </div>
       )}
 
-      {activeTab === 'approval' && (
-        <div className="surface-card p-6 space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E2E6EE] pb-4">
-            <div className="space-y-1">
-              <h3 className="text-base font-bold text-[#0F172A]">{decisionCopy.gateTitle}</h3>
-              <p className="text-xs text-[#526075]">{decisionCopy.gateDescription}</p>
-            </div>
-            <StatusText status={record.overallStatus} />
-          </div>
+      {/* Inline Review & Approve Panel directly beneath the active form currently under review */}
+      {showInlineReviewPanel && renderReviewAndApprovePanel('inline-review-approve-panel')}
 
-          {/* Stage 1 Facility Routing Status */}
-          {record.currentStage === 'PCRF' && (
-            <div className="border border-[#E2E6EE] rounded-lg divide-y divide-[#E2E6EE]">
-              <div className="px-4 py-3 bg-[#F8FAFC] flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-semibold text-[#0F172A]">
-                  <ShieldCheck className="w-4 h-4 text-[#F28C00]" />
-                  <span>Facility Scope: {record.form1.facilityScope}</span>
-                </div>
-                <span className="text-xs text-[#526075]">
-                  {requiredTracks.length === 2
-                    ? 'Both Foundry and Machine Shop approvals required'
-                    : `${requiredTracks[0]} CFT approval required`}
-                </span>
-              </div>
-              <div
-                className={`grid grid-cols-1 ${
-                  requiredTracks.length > 1 ? 'md:grid-cols-2 md:divide-x' : ''
-                } divide-y md:divide-y-0 divide-[#E2E6EE] text-xs`}
-              >
-                {requiredTracks.map((track) => {
-                  const st = getFacilityApprovalStatus(record.form1, track);
-                  const signName =
-                    track === 'Foundry'
-                      ? record.form1.cftLeaderFoundrySign
-                      : record.form1.cftLeaderMachineShopSign;
-                  const signDate =
-                    track === 'Foundry'
-                      ? record.form1.cftLeaderFoundryDate
-                      : record.form1.cftLeaderMachineShopDate;
-                  const commentText =
-                    track === 'Foundry'
-                      ? record.form1.cftCommentsFoundry
-                      : record.form1.cftCommentsMachineShop;
-                  return (
-                    <div key={track} className="p-4 space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-[#111318]">{track} CFT</span>
-                        <StatusText status={st} />
-                      </div>
-                      <p className="text-[11px] font-mono text-[#334155]">
-                        {signName ? `${signName}${signDate ? ` · ${signDate}` : ''}` : 'Pending'}
-                      </p>
-                      {commentText && (
-                        <p className="text-[11px] text-[#5C6470]">{commentText}</p>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {effectivePhase === 'FILLING' && !isActiveStageClosedOrRejected ? (
-            <div className="p-5 rounded-lg bg-[#F8FAFC] border border-[#E2E6EE] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="space-y-1 text-xs">
-                <p className="font-bold text-[#0F172A]">
-                  Awaiting Form Submission from Initiator
-                </p>
-                <p className="text-[#526075]">
-                  {currentStageMeta?.label} is currently open for form entry. Approval controls
-                  will become active once the form is submitted.
-                </p>
-              </div>
-              {canSubmitStage && (
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab(recommendedTab)}
-                    className="btn-secondary"
-                  >
-                    Open Form
-                  </button>
-                  <button
-                    type="button"
-                    disabled={submittingStage}
-                    onClick={handleStageSubmit}
-                    className="btn-primary"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    <span>{submittingStage ? 'Submitting...' : 'Submit for Approval'}</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          ) : canApproveCurrent ? (
-            <div className="space-y-4">
-              {record.currentStage === 'PCRF' && approvableTracks.length > 0 && (
-                <div className="space-y-2">
-                  <span className="field-label">Facility Approval Track</span>
-                  <div className="flex flex-wrap gap-2">
-                    {approvableTracks.map((track) => (
-                      <button
-                        key={track}
-                        type="button"
-                        onClick={() => setSelectedFacilityTrack(track)}
-                        className={`h-9 px-4 rounded-md text-xs font-semibold border cursor-pointer transition-colors ${
-                          (selectedFacilityTrack || approvableTracks[0]) === track
-                            ? 'bg-[#121417] text-white border-[#121417]'
-                            : 'bg-white text-[#111318] border-[#D4D8E0] hover:border-[#121417]'
-                        }`}
-                      >
-                        {track} CFT
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div>
-                <label className="field-label">
-                  {record.currentStage === 'PCRF'
-                    ? `${selectedFacilityTrack || approvableTracks[0] || 'CFT'} Review Comments`
-                    : 'Review Comments'}
-                </label>
-                <textarea
-                  rows={3}
-                  value={decisionComments}
-                  onChange={(e) => setDecisionComments(e.target.value)}
-                  placeholder="Enter technical review remarks or reasons for return/rejection..."
-                  className="field-textarea"
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  disabled={submittingDecision}
-                  onClick={() => handleDecisionSubmit('APPROVE')}
-                  className="btn-primary"
-                >
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>
-                    {record.currentStage === 'PCRF' && (selectedFacilityTrack || approvableTracks[0])
-                      ? `Approve ${selectedFacilityTrack || approvableTracks[0]} CFT`
-                      : decisionCopy.approveLabel}
-                  </span>
-                </button>
-                {decisionCopy.allowReturn && decisionCopy.returnLabel && (
-                  <button
-                    type="button"
-                    disabled={submittingDecision}
-                    onClick={() => handleDecisionSubmit('RETURN')}
-                    className="btn-secondary"
-                  >
-                    <RotateCcw className="w-4 h-4" />
-                    <span>{decisionCopy.returnLabel}</span>
-                  </button>
-                )}
-                {decisionCopy.allowReject && decisionCopy.rejectLabel && (
-                  <button
-                    type="button"
-                    disabled={submittingDecision}
-                    onClick={() => handleDecisionSubmit('REJECT')}
-                    className="inline-flex items-center justify-center gap-2 h-[38px] px-4 rounded-md border border-[#B91C1C] text-[#B91C1C] hover:bg-red-50 text-[13px] font-semibold cursor-pointer disabled:opacity-55 transition-colors"
-                  >
-                    <XCircle className="w-4 h-4" />
-                    <span>{decisionCopy.rejectLabel}</span>
-                  </button>
-                )}
-              </div>
-            </div>
-          ) : (
-            <div className="p-4 rounded-lg bg-[#F8FAFC] border border-[#E2E6EE] text-xs text-[#526075]">
-              {isActiveStageClosedOrRejected ? (
-                <span>This change request is {record.overallStatus}.</span>
-              ) : record.currentStage === 'PCRF' && roleCanApproveStage && approvableTracks.length === 0 ? (
-                <span>
-                  Your facility track approval has been recorded. Awaiting {pendingTracks.join(', ')} CFT.
-                </span>
-              ) : (
-                <span>
-                  Awaiting decision from <strong className="text-[#0F172A]">{currentApproverLabel}</strong>.
-                </span>
-              )}
-            </div>
-          )}
-        </div>
-      )}
+      {activeTab === 'approval' && renderReviewAndApprovePanel()}
 
       {activeTab === 'documents' && (
         <div className="surface-card p-6 space-y-5">
@@ -993,7 +1069,7 @@ export function ChangeRequestDetails({
                 className="btn-primary shrink-0"
               >
                 <Printer className="w-4 h-4" />
-                <span>Print Complete Change Process Report</span>
+                <span>Print Full Report</span>
               </button>
             ) : (
               <button
@@ -1002,7 +1078,7 @@ export function ChangeRequestDetails({
                 className="btn-secondary shrink-0"
               >
                 <Eye className="w-4 h-4" />
-                <span>Preview Print Format</span>
+                <span>Print Preview</span>
               </button>
             )}
           </div>

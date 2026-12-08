@@ -38,6 +38,7 @@ import {
   type PrintFormSelection,
 } from './print/OfficialFormsPrintTemplates';
 import { RoleDisplayLabel, StatusText } from './ui/StatusBadge';
+import { AppTooltip, NotificationHoverCard } from './ui/Tooltip';
 import { notifyError, notifySuccess } from '../utils/notify';
 import {
   createEmptyOfficialFormTemplate,
@@ -146,23 +147,24 @@ export function ConsultancyFormsHub({
   // Individual Form View when "View Form" is clicked
   if (openedForm) {
     const activeCard = FORM_CARDS.find((c) => c.formKey === openedForm) || FORM_CARDS[0];
-    const isLandscape = openedForm === 'form4' || openedForm === 'form5';
 
     return (
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div className="flex items-start gap-3">
-            <button
-              type="button"
-              onClick={() => setOpenedForm(null)}
-              aria-label="Back to All Quality & Change Forms"
-              className="w-9 h-9 rounded-md border border-[#D4D8E0] bg-white hover:bg-[#F8FAFC] hover:border-[#121417] text-[#111318] flex items-center justify-center transition-colors cursor-pointer shrink-0"
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </button>
+            <AppTooltip content="Back to Quality Forms" side="bottom">
+              <button
+                type="button"
+                onClick={() => setOpenedForm(null)}
+                aria-label="Back to Quality Forms"
+                className="w-9 h-9 rounded-md border border-[#D4D8E0] bg-white hover:bg-[#F8FAFC] hover:border-[#121417] text-[#111318] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+            </AppTooltip>
             <div className="space-y-0.5">
               <p className="text-[11px] font-mono font-bold uppercase tracking-[0.08em] text-[#D97700]">
-                Form {activeCard.stageNo} · {activeCard.code} · Empty Official Template
+                Form {activeCard.stageNo} · {activeCard.code}
               </p>
               <h2 className="text-2xl leading-8 font-bold text-[#111318] tracking-tight">
                 {activeCard.title}
@@ -185,27 +187,19 @@ export function ConsultancyFormsHub({
               className="btn-primary"
             >
               <Printer className="w-4 h-4" />
-              <span>Print / Fullscreen Preview</span>
+              <span>Print Preview</span>
             </button>
           </div>
         </div>
 
-        {/* Full-Size Official Blank Form Preview */}
+        {/* Full-Size Official Blank Form A4 Sheet Preview */}
         <div className="surface-card overflow-hidden">
-          <div className="bg-[#F4F5F7] p-4 sm:p-6 overflow-x-auto">
-            <div
-              className={`bg-white mx-auto shadow-md border border-[#CBD5E1] p-6 ${
-                isLandscape
-                  ? 'w-fit min-w-[960px] max-w-[1160px]'
-                  : 'w-full min-w-[740px] max-w-[880px]'
-              }`}
-            >
-              <OfficialFormRenderer
-                record={blankTemplate}
-                formKey={openedForm}
-                isBlankTemplate
-              />
-            </div>
+          <div className="bg-white p-5 sm:p-8 overflow-x-auto [&_.official-paper-sheet]:shadow-sm [&_.official-paper-sheet]:border [&_.official-paper-sheet]:border-[#E4E7EC]">
+            <OfficialFormRenderer
+              record={blankTemplate}
+              formKey={openedForm}
+              isBlankTemplate
+            />
           </div>
         </div>
       </div>
@@ -216,14 +210,9 @@ export function ConsultancyFormsHub({
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div className="space-y-1">
-          <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#D97700]">
-            Official Blank Templates · Admin Preview
-          </p>
-          <h2 className="text-2xl leading-8 font-bold text-[#111318] tracking-tight">
-            Quality &amp; Change Forms
-          </h2>
-        </div>
+        <h2 className="text-[28px] leading-[34px] font-bold text-[#111318] tracking-tight">
+          Quality Forms
+        </h2>
 
         <button
           type="button"
@@ -231,7 +220,7 @@ export function ConsultancyFormsHub({
           className="btn-primary shrink-0"
         >
           <Printer className="w-4 h-4" />
-          <span>Preview All 7 Blank Forms</span>
+          <span>Preview All Forms</span>
         </button>
       </div>
 
@@ -240,7 +229,7 @@ export function ConsultancyFormsHub({
         {FORM_CARDS.map((card) => (
           <div
             key={card.formKey}
-            className="surface-card p-6 flex flex-col justify-between gap-5 hover:border-[#F28C00]/60 transition-colors"
+            className="surface-card p-6 flex flex-col justify-between gap-5 hover:border-[#F28C00] transition-colors"
           >
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
@@ -268,15 +257,16 @@ export function ConsultancyFormsHub({
                 <Eye className="w-3.5 h-3.5" />
                 <span>View Form</span>
               </button>
-              <button
-                type="button"
-                onClick={() => onPreviewBlankForm(card.formKey)}
-                aria-label={`Print preview ${card.title}`}
-                title="Fullscreen Print Preview"
-                className="btn-secondary h-9 px-3 text-xs shrink-0"
-              >
-                <Maximize2 className="w-3.5 h-3.5" />
-              </button>
+              <AppTooltip content="Fullscreen Print Preview" side="top">
+                <button
+                  type="button"
+                  onClick={() => onPreviewBlankForm(card.formKey)}
+                  aria-label={`Fullscreen Print Preview: ${card.title}`}
+                  className="btn-secondary h-9 px-3 text-xs shrink-0"
+                >
+                  <Maximize2 className="w-3.5 h-3.5" />
+                </button>
+              </AppTooltip>
             </div>
           </div>
         ))}
@@ -313,7 +303,7 @@ export function MyTasksPage({
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <h2 className="text-2xl leading-8 font-bold text-[#0F172A] tracking-tight">
+        <h2 className="text-[28px] leading-[34px] font-bold text-[#0F172A] tracking-tight">
           My Tasks &amp; Milestones
         </h2>
         <div className="surface-card flex items-center gap-1 p-1 w-fit">
@@ -412,7 +402,7 @@ export function NotificationsPage({
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <h2 className="text-2xl leading-8 font-extrabold text-[#111318] tracking-tight">
+        <h2 className="text-[28px] leading-[34px] font-bold text-[#111318] tracking-tight">
           Notifications
         </h2>
         <button
@@ -442,16 +432,26 @@ export function NotificationsPage({
                 n.read ? 'bg-white' : 'bg-[#FFF6EB]/60'
               }`}
             >
-              <div className="flex items-start gap-4">
-                <Bell className={`w-4 h-4 mt-1 shrink-0 ${n.read ? 'text-[#8A94A6]' : 'text-[#F28C00]'}`} />
-                <div className="space-y-1">
-                  <p className="text-sm font-bold text-[#111318]">{n.title}</p>
-                  <p className="text-xs text-[#5C6470]">{n.message}</p>
-                  <p className="text-[11px] font-mono text-[#8A94A6] tabular-nums">
-                    {n.type} · {new Date(n.createdAt).toLocaleString()}
-                  </p>
+              <NotificationHoverCard notification={n} side="top" align="start">
+                <div className="flex items-start gap-4 min-w-0 flex-1 cursor-default">
+                  <Bell className={`w-4 h-4 mt-1 shrink-0 ${n.read ? 'text-[#8A94A6]' : 'text-[#F28C00]'}`} />
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <p className="text-sm font-bold text-[#111318] leading-snug break-words">
+                        {n.title}
+                      </p>
+                      {!n.read && (
+                        <span className="text-[10px] font-bold uppercase text-[#D97700]">
+                          New
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] font-mono text-[#5C6470] tabular-nums">
+                      {n.pcrfNo} · {new Date(n.createdAt).toLocaleString()}
+                    </p>
+                  </div>
                 </div>
-              </div>
+              </NotificationHoverCard>
               <div className="flex items-center gap-2 shrink-0">
                 {!n.read && (
                   <button
@@ -490,7 +490,7 @@ export function DocumentCenterPage({
 }) {
   return (
     <div className="space-y-6">
-      <h2 className="text-2xl leading-8 font-extrabold text-[#111318] tracking-tight">
+      <h2 className="text-[28px] leading-[34px] font-bold text-[#111318] tracking-tight">
         Document Center
       </h2>
 
@@ -522,7 +522,7 @@ export function DocumentCenterPage({
                       className="btn-primary"
                     >
                       <Printer className="w-4 h-4" />
-                      <span>Print Complete Report</span>
+                      <span>Print Full Report</span>
                     </button>
                   ) : (
                     <button
@@ -531,20 +531,27 @@ export function DocumentCenterPage({
                       className="btn-secondary"
                     >
                       <Eye className="w-4 h-4" />
-                      <span>Preview Print Format</span>
+                      <span>Print Preview</span>
                     </button>
                   )}
                 </div>
               </div>
               <div className="flex flex-wrap gap-2 text-xs text-[#5C6470]">
                 {FORM_CARDS.map((fc) => (
-                  <span
+                  <AppTooltip
                     key={fc.formKey}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#F8F9FB] border border-[#E4E7EC] font-mono text-[11px] text-[#344054]"
+                    content={`Form ${fc.stageNo}: ${fc.title}`}
+                    side="top"
                   >
-                    <FileText className="w-3.5 h-3.5 text-[#F28C00]" />
-                    <span>{fc.code}</span>
-                  </span>
+                    <button
+                      type="button"
+                      onClick={() => onPrintForm(p.id, fc.formKey)}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#F8F9FB] border border-[#E4E7EC] hover:border-[#F28C00] hover:text-[#111318] font-mono text-[11px] text-[#344054] transition-colors cursor-pointer"
+                    >
+                      <FileText className="w-3.5 h-3.5 text-[#F28C00]" />
+                      <span>{fc.code}</span>
+                    </button>
+                  </AppTooltip>
                 ))}
               </div>
             </div>
@@ -569,8 +576,8 @@ export function ReportsAnalyticsPage({ pcrfs }: { pcrfs: ChangeRequestRecord[] }
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <h2 className="text-2xl leading-8 font-extrabold text-[#111318] tracking-tight">
-          Reports &amp; Analytics
+        <h2 className="text-[28px] leading-[34px] font-bold text-[#111318] tracking-tight">
+          Reports
         </h2>
         <select
           aria-label="Filter analytics by department"
@@ -590,25 +597,25 @@ export function ReportsAnalyticsPage({ pcrfs }: { pcrfs: ChangeRequestRecord[] }
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="surface-card p-6">
           <p className="text-xs font-medium text-[#5C6470]">Filtered PCRFs</p>
-          <p className="text-[32px] leading-10 font-extrabold text-[#111318] mt-2 tabular-nums tracking-tight">
+          <p className="kpi-value text-[#111318] mt-2">
             {filtered.length}
           </p>
         </div>
         <div className="surface-card p-6">
           <p className="text-xs font-medium text-[#5C6470]">PTR 1+ Passed</p>
-          <p className="text-[32px] leading-10 font-extrabold text-[#D97700] mt-2 tabular-nums tracking-tight">
+          <p className="kpi-value text-[#D97700] mt-2">
             {ptrCompleted}
           </p>
         </div>
         <div className="surface-card p-6">
           <p className="text-xs font-medium text-[#5C6470]">PPAP Submitted</p>
-          <p className="text-[32px] leading-10 font-extrabold text-[#111318] mt-2 tabular-nums tracking-tight">
+          <p className="kpi-value text-[#111318] mt-2">
             {ppapCompleted}
           </p>
         </div>
         <div className="surface-card p-6">
           <p className="text-xs font-medium text-[#5C6470]">Closure Rate</p>
-          <p className="text-[32px] leading-10 font-extrabold text-emerald-700 mt-2 tabular-nums tracking-tight">
+          <p className="kpi-value text-emerald-700 mt-2">
             {filtered.length ? Math.round((closed / filtered.length) * 100) : 0}%
           </p>
         </div>
@@ -766,14 +773,14 @@ export function UsersRolesPage({
 
   return (
     <div className="space-y-6">
-      <h2 className="text-2xl leading-8 font-extrabold text-[#111318] tracking-tight">
+      <h2 className="text-[28px] leading-[34px] font-bold text-[#111318] tracking-tight">
         Users &amp; Roles
       </h2>
 
       <form onSubmit={handleAdd} className="surface-card p-6 space-y-6">
         <div className="flex items-center gap-2 pb-4 border-b border-[#E4E7EC]">
           <UserPlus className="w-4 h-4 text-[#F28C00]" />
-          <h3 className="text-sm font-bold text-[#111318]">Create Individual User / Company Account</h3>
+          <h3 className="text-sm font-bold text-[#111318]">Add User Account</h3>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -842,14 +849,16 @@ export function UsersRolesPage({
                 placeholder="Min 4 characters"
                 className="field-input !pr-10"
               />
-              <button
-                type="button"
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                onClick={() => setShowPassword((prev) => !prev)}
-                className="absolute right-2 w-8 h-8 flex items-center justify-center text-[#5C6470] hover:text-[#111318] cursor-pointer"
-              >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
+              <AppTooltip content={showPassword ? 'Hide password' : 'Show password'} side="top">
+                <button
+                  type="button"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="absolute right-2 w-8 h-8 flex items-center justify-center text-[#5C6470] hover:text-[#111318] cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </AppTooltip>
             </div>
           </div>
           <div>
@@ -1061,18 +1070,23 @@ export function UsersRolesPage({
                                   placeholder="Enter new password"
                                   className="field-input !pr-10"
                                 />
-                                <button
-                                  type="button"
-                                  aria-label={showResetPassword ? 'Hide reset password' : 'Show reset password'}
-                                  onClick={() => setShowResetPassword((p) => !p)}
-                                  className="absolute right-2 w-8 h-8 flex items-center justify-center text-[#5C6470] hover:text-[#111318] cursor-pointer"
+                                <AppTooltip
+                                  content={showResetPassword ? 'Hide password' : 'Show password'}
+                                  side="top"
                                 >
-                                  {showResetPassword ? (
-                                    <EyeOff className="w-4 h-4" />
-                                  ) : (
-                                    <Eye className="w-4 h-4" />
-                                  )}
-                                </button>
+                                  <button
+                                    type="button"
+                                    aria-label={showResetPassword ? 'Hide reset password' : 'Show reset password'}
+                                    onClick={() => setShowResetPassword((p) => !p)}
+                                    className="absolute right-2 w-8 h-8 flex items-center justify-center text-[#5C6470] hover:text-[#111318] cursor-pointer"
+                                  >
+                                    {showResetPassword ? (
+                                      <EyeOff className="w-4 h-4" />
+                                    ) : (
+                                      <Eye className="w-4 h-4" />
+                                    )}
+                                  </button>
+                                </AppTooltip>
                               </div>
                             </div>
                             <div className="flex-1 min-w-[200px]">
@@ -1167,14 +1181,9 @@ export function CompaniesPage({
     <div className="space-y-6">
       {/* Page Header with Top-Right Add Company CTA */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div className="space-y-1">
-          <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#D97700]">
-            Enterprise Directory
-          </p>
-          <h2 className="text-2xl leading-8 font-extrabold text-[#111318] tracking-tight">
-            Companies
-          </h2>
-        </div>
+        <h2 className="text-[28px] leading-[34px] font-bold text-[#111318] tracking-tight">
+          Companies
+        </h2>
 
         <button
           type="button"
@@ -1193,7 +1202,7 @@ export function CompaniesPage({
             <span>Registered Companies</span>
             <Landmark className="w-4 h-4 text-[#F28C00]" />
           </div>
-          <p className="text-[32px] leading-10 font-extrabold text-[#111318] mt-3 tabular-nums tracking-tight">
+          <p className="kpi-value text-[#111318] mt-3">
             {companies.length}
           </p>
         </div>
@@ -1202,7 +1211,7 @@ export function CompaniesPage({
             <span>Company Accounts &amp; Users</span>
             <Users className="w-4 h-4 text-[#111318]" />
           </div>
-          <p className="text-[32px] leading-10 font-extrabold text-[#D97700] mt-3 tabular-nums tracking-tight">
+          <p className="kpi-value text-[#D97700] mt-3">
             {companyScopedUsersCount}
           </p>
         </div>
@@ -1211,7 +1220,7 @@ export function CompaniesPage({
             <span>Manufactured Parts</span>
             <Package className="w-4 h-4 text-emerald-600" />
           </div>
-          <p className="text-[32px] leading-10 font-extrabold text-emerald-700 mt-3 tabular-nums tracking-tight">
+          <p className="kpi-value text-emerald-700 mt-3">
             {parts.length}
           </p>
         </div>
@@ -1316,7 +1325,7 @@ export function CompaniesPage({
                           className="btn-compact bg-[#121417] text-white hover:bg-[#F28C00]"
                         >
                           <Eye className="w-3.5 h-3.5" />
-                          <span>Manage Company</span>
+                          <span>Manage</span>
                         </button>
                       </td>
                     </tr>
@@ -1425,23 +1434,20 @@ export function AddCompanyPage({
     <div className="w-full space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <button
-            type="button"
-            onClick={onCancel}
-            aria-label="Back to Companies Directory"
-            className="w-9 h-9 rounded-md border border-[#D4D8E0] bg-white hover:bg-[#F8FAFC] hover:border-[#121417] text-[#111318] flex items-center justify-center transition-colors cursor-pointer shrink-0"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          <div className="space-y-0.5">
-            <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#D97700]">
-              Customer Company Onboarding
-            </p>
-            <h2 className="text-2xl leading-8 font-bold text-[#111318] tracking-tight">
-              Add Customer Company
-            </h2>
-          </div>
+        <div className="flex items-center gap-3">
+          <AppTooltip content="Back to Companies" side="bottom">
+            <button
+              type="button"
+              onClick={onCancel}
+              aria-label="Back to Companies"
+              className="w-9 h-9 rounded-md border border-[#D4D8E0] bg-white hover:bg-[#F8FAFC] hover:border-[#121417] text-[#111318] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+          </AppTooltip>
+          <h2 className="text-2xl leading-8 font-bold text-[#111318] tracking-tight">
+            Add Customer Company
+          </h2>
         </div>
 
         <button
@@ -1618,14 +1624,19 @@ export function AddCompanyPage({
                     placeholder="Set company password"
                     className="field-input !pr-10"
                   />
-                  <button
-                    type="button"
-                    aria-label={showInitPassword ? 'Hide initial password' : 'Show initial password'}
-                    onClick={() => setShowInitPassword((prev) => !prev)}
-                    className="absolute right-2 w-8 h-8 flex items-center justify-center text-[#526075] hover:text-[#0F172A] cursor-pointer"
+                  <AppTooltip
+                    content={showInitPassword ? 'Hide password' : 'Show password'}
+                    side="top"
                   >
-                    {showInitPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
+                    <button
+                      type="button"
+                      aria-label={showInitPassword ? 'Hide initial password' : 'Show initial password'}
+                      onClick={() => setShowInitPassword((prev) => !prev)}
+                      className="absolute right-2 w-8 h-8 flex items-center justify-center text-[#526075] hover:text-[#0F172A] cursor-pointer"
+                    >
+                      {showInitPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </AppTooltip>
                 </div>
               </div>
               <div>
@@ -1801,7 +1812,7 @@ export function DepartmentsPage({
 
   return (
     <div className="space-y-6">
-      <h2 className="text-2xl font-bold text-[#111318] tracking-tight">Departments &amp; CFT Units</h2>
+      <h2 className="text-[28px] leading-[34px] font-bold text-[#111318] tracking-tight">Departments</h2>
 
       {canManage && (
         <form onSubmit={handleAddDepartment} className="surface-card p-6 space-y-6">
@@ -2012,7 +2023,7 @@ export function CustomersPartsPage({
 
   return (
     <div className="space-y-6">
-      <h2 className="text-2xl font-bold text-[#111318] tracking-tight">Customers &amp; Parts Master</h2>
+      <h2 className="text-[28px] leading-[34px] font-bold text-[#111318] tracking-tight">Customers &amp; Parts Master</h2>
 
       {canManage && onCreateCustomer && onCreatePart && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -2261,7 +2272,7 @@ export function CustomersPartsPage({
 export function AuditLogsPage({ auditLogs }: { auditLogs: AuditLogItem[] }) {
   return (
     <div className="space-y-6">
-      <h2 className="text-2xl font-bold text-[#111318] tracking-tight">System Audit Logs</h2>
+      <h2 className="text-[28px] leading-[34px] font-bold text-[#111318] tracking-tight">System Audit Logs</h2>
       <div className="surface-card overflow-hidden">
         <div className="overflow-x-auto no-scrollbar">
           <table className="w-full text-left border-collapse text-xs">

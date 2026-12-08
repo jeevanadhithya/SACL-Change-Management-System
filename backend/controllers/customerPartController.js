@@ -3,7 +3,14 @@ const { query } = require('../config/db');
 exports.getCustomers = async (req, res) => {
   try {
     if (req.user?.role === 'COMPANY') {
-      return res.json({ customers: [] });
+      if (!req.user.companyId) {
+        return res.json({ customers: [] });
+      }
+      const scoped = await query(
+        `SELECT * FROM dbo.Customers WHERE companyId = @companyId ORDER BY name ASC`,
+        { companyId: req.user.companyId },
+      );
+      return res.json({ customers: scoped.recordset });
     }
     const result = await query(`SELECT * FROM dbo.Customers ORDER BY name ASC`);
     return res.json({ customers: result.recordset });
@@ -21,11 +28,13 @@ exports.createCustomer = async (req, res) => {
     }
 
     const id = `cust-${Date.now()}`;
+    const resolvedCompanyId = companyId ? String(companyId).trim() : null;
     await query(
-      `INSERT INTO dbo.Customers (id, code, name, location, contactPerson)
-       VALUES (@id, @code, @name, @location, @contactPerson)`,
+      `INSERT INTO dbo.Customers (id, companyId, code, name, location, contactPerson)
+       VALUES (@id, @companyId, @code, @name, @location, @contactPerson)`,
       {
         id,
+        companyId: resolvedCompanyId,
         code: code.trim().toUpperCase(),
         name: name.trim(),
         location: location || '',
@@ -36,7 +45,7 @@ exports.createCustomer = async (req, res) => {
     return res.status(201).json({
       customer: {
         id,
-        companyId: companyId || null,
+        companyId: resolvedCompanyId,
         code: code.trim().toUpperCase(),
         name: name.trim(),
         location: location || '',

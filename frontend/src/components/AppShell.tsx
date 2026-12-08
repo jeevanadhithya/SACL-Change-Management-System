@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Bell,
   Building2,
@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import type { NotificationItem, UserAccount, UserRole } from '../types/pcms';
 import { RoleDisplayLabel } from './ui/StatusBadge';
+import { AppTooltip, NotificationHoverCard } from './ui/Tooltip';
 
 export type NavSectionKey =
   | 'dashboard'
@@ -67,7 +68,7 @@ const NAV_ITEMS: NavItemConfig[] = [
   },
   {
     key: 'create-pcrf',
-    label: 'Initiate Process Change Requisition',
+    label: 'New Change Request',
     icon: PlusCircle,
     roles: ['ADMIN', 'EMPLOYEE', 'COMPANY', 'HOD', 'HOF', 'COF', 'CFT_LEADER'],
     group: 'Core',
@@ -88,7 +89,7 @@ const NAV_ITEMS: NavItemConfig[] = [
   },
   {
     key: 'forms-hub',
-    label: 'Quality & Change Forms',
+    label: 'Quality Forms',
     icon: ClipboardCheck,
     roles: ['ADMIN'],
     group: 'Engineering & Forms',
@@ -102,7 +103,7 @@ const NAV_ITEMS: NavItemConfig[] = [
   },
   {
     key: 'reports',
-    label: 'Reports & Analytics',
+    label: 'Reports',
     icon: BarChart3,
     roles: ['ADMIN', 'HOF', 'COF', 'HOD', 'CFT_LEADER', 'PLANT_HEAD'],
     group: 'Engineering & Forms',
@@ -137,7 +138,7 @@ const NAV_ITEMS: NavItemConfig[] = [
   },
   {
     key: 'departments',
-    label: 'Departments & CFT',
+    label: 'Departments',
     icon: Building2,
     roles: ['ADMIN', 'COF', 'PLANT_HEAD'],
     group: 'Administration',
@@ -167,6 +168,21 @@ interface AppShellProps {
   children: React.ReactNode;
 }
 
+function formatShortTime(iso: string): string {
+  try {
+    const date = new Date(iso);
+    const diffMs = Date.now() - date.getTime();
+    const diffMins = Math.floor(diffMs / 60000);
+    if (diffMins < 1) return 'Just now';
+    if (diffMins < 60) return `${diffMins}m ago`;
+    const diffHours = Math.floor(diffMins / 60);
+    if (diffHours < 24) return `${diffHours}h ago`;
+    return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  } catch {
+    return '';
+  }
+}
+
 export function AppShell({
   user,
   activeNav,
@@ -186,6 +202,27 @@ export function AppShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [logoLoadError, setLogoLoadError] = useState(false);
+  const notifContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!notifOpen) return;
+    function handleOutsideClick(e: MouseEvent) {
+      if (notifContainerRef.current && !notifContainerRef.current.contains(e.target as Node)) {
+        setNotifOpen(false);
+      }
+    }
+    function handleEscape(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setNotifOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [notifOpen]);
 
   const visibleItems = NAV_ITEMS.filter((item) => item.roles.includes(user.role));
   const groups: Array<'Core' | 'Engineering & Forms' | 'Administration'> = [
@@ -203,90 +240,99 @@ export function AppShell({
     const isNarrow = collapsed && !isMobile;
     return (
       <div className="flex flex-col h-full bg-[#121417] text-white select-none border-r border-white/[0.08]">
-        {/* Logo & Brand */}
+        {/* Brand Header */}
         <div className="h-20 px-4 flex items-center justify-between gap-2 border-b border-white/[0.08] shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              onSelectNav('dashboard');
-              setMobileOpen(false);
-            }}
-            className="flex items-center gap-3 min-w-0 text-left cursor-pointer"
-          >
-            <div className="w-10 h-10 rounded-lg bg-white flex items-center justify-center shrink-0 p-1 shadow-xs">
-              {!logoLoadError ? (
-                <img
-                  src="/assets/aistudio/SakthiLogo_37b22494.png"
-                  alt="Sakthi Auto Trident"
-                  className="w-full h-full object-contain"
-                  referrerPolicy="no-referrer"
-                  onError={() => setLogoLoadError(true)}
-                />
-              ) : (
-                <svg viewBox="0 0 36 36" className="w-7 h-7" aria-label="Sakthi Auto Trident">
-                  <path
-                    d="M18 4v26M10 9c0 6 3 9 8 9s8-3 8-9M10 9l-2 2M26 9l2 2M18 4l-2 3h4l-2-3zM14 30h8"
-                    fill="none"
-                    stroke="#F28C00"
-                    strokeWidth="2.8"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              )}
-            </div>
-            {!isNarrow && (
-              <div className="min-w-0">
-                <p className="text-[13px] leading-4 font-extrabold tracking-[0.06em] text-white whitespace-nowrap">
-                  SAKTHI AUTO
-                </p>
-                <p className="text-[10px] leading-4 font-bold tracking-[0.08em] text-neutral-400 uppercase whitespace-nowrap">
-                  COMPONENT LIMITED
-                </p>
-                <p className="text-[11px] leading-4 font-semibold text-[#F28C00] whitespace-nowrap">
-                  Change Management
-                </p>
-              </div>
-            )}
-          </button>
-          {!isMobile && (
+          <AppTooltip content="Dashboard" side="right" disabled={!isNarrow}>
             <button
               type="button"
-              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              onClick={() => setCollapsed((c) => !c)}
-              className="w-8 h-8 rounded-lg flex items-center justify-center text-neutral-400 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer shrink-0"
+              onClick={() => {
+                onSelectNav('dashboard');
+                setMobileOpen(false);
+              }}
+              className="flex items-center gap-3 min-w-0 text-left cursor-pointer"
             >
-              {collapsed ? (
-                <ChevronRight className="w-4 h-4" />
-              ) : (
-                <ChevronLeft className="w-4 h-4" />
+              <div className="w-10 h-10 rounded-lg bg-white flex items-center justify-center shrink-0 p-1.5">
+                {!logoLoadError ? (
+                  <img
+                    src="/assets/aistudio/SakthiLogo_37b22494.png"
+                    alt="Sakthi Auto Trident"
+                    className="w-full h-full object-contain"
+                    referrerPolicy="no-referrer"
+                    onError={() => setLogoLoadError(true)}
+                  />
+                ) : (
+                  <svg viewBox="0 0 36 36" className="w-7 h-7" aria-label="Sakthi Auto Trident">
+                    <path
+                      d="M18 4v26M10 9c0 6 3 9 8 9s8-3 8-9M10 9l-2 2M26 9l2 2M18 4l-2 3h4l-2-3zM14 30h8"
+                      fill="none"
+                      stroke="#F28C00"
+                      strokeWidth="2.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                )}
+              </div>
+              {!isNarrow && (
+                <div className="min-w-0">
+                  <p className="text-[13px] leading-4 font-extrabold tracking-[0.06em] text-white whitespace-nowrap">
+                    SAKTHI AUTO
+                  </p>
+                  <p className="text-[10px] leading-4 font-semibold tracking-[0.09em] text-neutral-400 uppercase whitespace-nowrap">
+                    COMPONENT LIMITED
+                  </p>
+                  <p className="text-[11px] leading-4 font-semibold text-[#F28C00] whitespace-nowrap">
+                    Change Management
+                  </p>
+                </div>
               )}
             </button>
+          </AppTooltip>
+          {!isMobile && (
+            <AppTooltip
+              content={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              side="right"
+            >
+              <button
+                type="button"
+                aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                onClick={() => setCollapsed((c) => !c)}
+                className="w-8 h-8 rounded-full flex items-center justify-center text-neutral-400 hover:text-white hover:bg-white/[0.1] transition-colors cursor-pointer shrink-0"
+              >
+                {collapsed ? (
+                  <ChevronRight className="w-4 h-4" />
+                ) : (
+                  <ChevronLeft className="w-4 h-4" />
+                )}
+              </button>
+            </AppTooltip>
           )}
           {isMobile && (
-            <button
-              type="button"
-              aria-label="Close navigation menu"
-              onClick={() => setMobileOpen(false)}
-              className="w-8 h-8 rounded-lg flex items-center justify-center text-neutral-400 hover:text-white hover:bg-white/[0.08]"
-            >
-              <X className="w-5 h-5" />
-            </button>
+            <AppTooltip content="Close menu" side="left">
+              <button
+                type="button"
+                aria-label="Close navigation menu"
+                onClick={() => setMobileOpen(false)}
+                className="w-8 h-8 rounded-full flex items-center justify-center text-neutral-400 hover:text-white hover:bg-white/[0.1] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </AppTooltip>
           )}
         </div>
 
-        {/* Navigation Links (16px horizontal padding, 24px vertical rhythm) */}
+        {/* Navigation List */}
         <nav
           aria-label="Primary Sidebar"
-          className="flex-1 overflow-y-auto no-scrollbar px-4 py-6 space-y-6"
+          className="flex-1 overflow-y-auto no-scrollbar px-3 py-5 space-y-5"
         >
-          {groups.map((group) => {
+          {groups.map((group, groupIndex) => {
             const groupItems = visibleItems.filter((item) => item.group === group);
             if (groupItems.length === 0) return null;
             return (
-              <div key={group}>
+              <div key={group} className={groupIndex > 0 ? 'pt-4 border-t border-white/[0.07]' : ''}>
                 {!isNarrow && (
-                  <p className="px-3 mb-2 text-[10px] leading-4 font-bold tracking-[0.1em] text-neutral-500 uppercase">
+                  <p className="px-3 mb-2 text-[10.5px] leading-4 font-bold tracking-[0.1em] text-neutral-500 uppercase">
                     {group}
                   </p>
                 )}
@@ -297,28 +343,46 @@ export function AppShell({
                       activeNav === item.key ||
                       (item.key === 'companies' && activeNav === 'add-company');
                     return (
-                      <button
+                      <AppTooltip
                         key={item.key}
-                        type="button"
-                        onClick={() => {
-                          onSelectNav(item.key);
-                          setMobileOpen(false);
-                        }}
-                        title={isNarrow ? item.label : undefined}
-                        className={`w-full min-h-9 py-2 flex items-center gap-3 px-3 rounded-md text-[13px] leading-snug font-medium text-left transition-colors cursor-pointer ${
-                          isActive
-                            ? 'bg-[#F28C00] text-white font-semibold shadow-xs'
-                            : 'text-neutral-300 hover:text-white hover:bg-[#1D2025]'
-                        } ${isNarrow ? 'justify-center px-0' : ''}`}
+                        content={item.label}
+                        side="right"
+                        sideOffset={10}
+                        disabled={!isNarrow}
                       >
-                        <Icon className="w-4 h-4 shrink-0" />
-                        {!isNarrow && <span className="leading-snug">{item.label}</span>}
-                        {!isNarrow && item.key === 'notifications' && unreadCount > 0 && (
-                          <span className="ml-auto text-[11px] leading-4 font-mono font-bold text-[#F28C00] bg-[#1D2025] px-2 py-0.5 rounded tabular-nums shrink-0">
-                            {unreadCount}
-                          </span>
-                        )}
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSelectNav(item.key);
+                            setMobileOpen(false);
+                          }}
+                          className={`w-full min-h-[40px] py-2 flex items-center gap-3 px-3 rounded-md text-[13px] leading-5 text-left transition-colors cursor-pointer ${
+                            isActive
+                              ? 'bg-[#F28C00] text-white font-semibold'
+                              : 'text-neutral-300 font-medium hover:text-white hover:bg-white/[0.07]'
+                          } ${isNarrow ? 'justify-center px-0' : ''}`}
+                        >
+                          <Icon
+                            className={`w-[18px] h-[18px] shrink-0 ${
+                              isActive ? 'text-white' : 'text-neutral-400'
+                            }`}
+                          />
+                          {!isNarrow && (
+                            <span className="truncate whitespace-nowrap">{item.label}</span>
+                          )}
+                          {!isNarrow && item.key === 'notifications' && unreadCount > 0 && (
+                            <span
+                              className={`ml-auto text-[11px] leading-4 font-mono font-bold px-2 py-0.5 rounded-full tabular-nums shrink-0 ${
+                                isActive
+                                  ? 'bg-white text-[#D97700]'
+                                  : 'bg-[#F28C00]/20 text-[#F28C00]'
+                              }`}
+                            >
+                              {unreadCount}
+                            </span>
+                          )}
+                        </button>
+                      </AppTooltip>
                     );
                   })}
                 </div>
@@ -327,65 +391,68 @@ export function AppShell({
           })}
         </nav>
 
-        {/* Bottom User Profile & Logout */}
-        <div className="p-4 border-t border-white/[0.08] bg-[#0D0F12] shrink-0">
+        {/* Account Footer */}
+        <div className="p-3.5 border-t border-white/[0.08] bg-[#0D0F12] shrink-0">
           <div className={`flex items-center gap-2 ${isNarrow ? 'justify-center' : ''}`}>
-            <button
-              type="button"
-              aria-label="Open My Profile"
-              title="My Profile"
-              onClick={() => {
-                onSelectNav('profile');
-                setMobileOpen(false);
-              }}
-              className={`flex items-center gap-3 min-w-0 flex-1 text-left rounded-md p-1 -m-1 transition-colors cursor-pointer ${
-                activeNav === 'profile' ? 'bg-white/10' : 'hover:bg-white/[0.06]'
-              } ${isNarrow ? 'justify-center flex-none' : ''}`}
-            >
-              <div className="w-9 h-9 rounded-md bg-[#1D2025] border border-white/10 flex items-center justify-center text-xs font-bold text-[#F28C00] shrink-0 font-mono">
-                {user.avatarInitials ||
-                  user.name
-                    .split(' ')
-                    .map((p) => p[0])
-                    .join('')
-                    .slice(0, 2)
-                    .toUpperCase()}
-              </div>
-              {!isNarrow && (
-                <div className="min-w-0 flex-1">
-                  <p className="text-[13px] leading-5 font-semibold text-white truncate">
-                    {user.name}
-                  </p>
-                  <p className="text-[11px] leading-4 text-neutral-400 truncate">
-                    {user.companyCode
-                      ? `${user.companyCode} · Company`
-                      : `${user.username || user.employeeId} · ${RoleDisplayLabel(user.role)}`}
-                  </p>
-                </div>
-              )}
-            </button>
-            {!isNarrow && (
+            <AppTooltip content="My Profile" side="right" disabled={!isNarrow}>
               <button
                 type="button"
-                aria-label="Logout"
-                onClick={onLogout}
-                title="Sign out"
-                className="w-8 h-8 rounded-md flex items-center justify-center text-neutral-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+                aria-label="Open My Profile"
+                onClick={() => {
+                  onSelectNav('profile');
+                  setMobileOpen(false);
+                }}
+                className={`flex items-center gap-3 min-w-0 flex-1 text-left rounded-lg p-1.5 -m-1 transition-colors cursor-pointer ${
+                  activeNav === 'profile' ? 'bg-white/12' : 'hover:bg-white/[0.07]'
+                } ${isNarrow ? 'justify-center flex-none' : ''}`}
               >
-                <LogOut className="w-4 h-4" />
+                <div className="w-9 h-9 rounded-full bg-[#1D2025] border border-[#F28C00]/40 flex items-center justify-center text-xs font-bold text-[#F28C00] shrink-0 font-mono shadow-xs">
+                  {user.avatarInitials ||
+                    user.name
+                      .split(' ')
+                      .map((p) => p[0])
+                      .join('')
+                      .slice(0, 2)
+                      .toUpperCase()}
+                </div>
+                {!isNarrow && (
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13px] leading-5 font-semibold text-white truncate">
+                      {user.name}
+                    </p>
+                    <p className="text-[11px] leading-4 text-neutral-400 truncate">
+                      {user.companyCode
+                        ? `${user.companyCode} · Company`
+                        : `${user.username || user.employeeId} · ${RoleDisplayLabel(user.role)}`}
+                    </p>
+                  </div>
+                )}
               </button>
+            </AppTooltip>
+            {!isNarrow && (
+              <AppTooltip content="Sign out" side="top">
+                <button
+                  type="button"
+                  aria-label="Sign out"
+                  onClick={onLogout}
+                  className="w-9 h-9 rounded-full flex items-center justify-center text-neutral-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+                >
+                  <LogOut className="w-4 h-4" />
+                </button>
+              </AppTooltip>
             )}
           </div>
           {isNarrow && (
-            <button
-              type="button"
-              aria-label="Logout"
-              onClick={onLogout}
-              title="Sign out"
-              className="mt-2 w-full h-8 flex items-center justify-center rounded-md text-neutral-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
+            <AppTooltip content="Sign out" side="right">
+              <button
+                type="button"
+                aria-label="Sign out"
+                onClick={onLogout}
+                className="mt-2 w-full h-9 flex items-center justify-center rounded-full text-neutral-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </AppTooltip>
           )}
         </div>
       </div>
@@ -394,10 +461,10 @@ export function AppShell({
 
   return (
     <div className="min-h-screen flex bg-[#F8F9FB] text-[#111318]">
-      {/* Desktop Sidebar (272px = 34×8 / 72px = 9×8) */}
+      {/* Desktop Sidebar (260px / 72px) */}
       <aside
         className={`hidden lg:block shrink-0 transition-all duration-200 no-print ${
-          collapsed ? 'w-[72px]' : 'w-[272px]'
+          collapsed ? 'w-[72px]' : 'w-[260px]'
         }`}
       >
         <div className="sticky top-0 h-screen">{renderSidebarContent(false)}</div>
@@ -407,7 +474,7 @@ export function AppShell({
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex no-print">
           <div
-            className="fixed inset-0 bg-black/60 backdrop-blur-[1px]"
+            className="fixed inset-0 bg-black/50"
             onClick={() => setMobileOpen(false)}
           />
           <div className="relative w-72 max-w-[85vw] h-full z-10">
@@ -418,104 +485,151 @@ export function AppShell({
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Bar */}
-        <header className="h-16 bg-white border-b border-[#E4E7EC] px-6 lg:px-8 flex items-center justify-between gap-6 sticky top-0 z-30 no-print">
-          <div className="flex items-center gap-4 min-w-0 flex-1">
-            <button
-              type="button"
-              aria-label="Open navigation menu"
-              onClick={() => setMobileOpen(true)}
-              className="lg:hidden w-9 h-9 rounded-md border border-[#D5DAE1] text-[#111318] hover:bg-[#F8F9FB] flex items-center justify-center shrink-0"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
+        {/* Top Header */}
+        <header className="h-16 bg-white border-b border-[#E4E7EC] px-6 lg:px-8 flex items-center justify-between gap-4 sticky top-0 z-30 no-print">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <AppTooltip content="Menu" side="bottom">
+              <button
+                type="button"
+                aria-label="Open navigation menu"
+                onClick={() => setMobileOpen(true)}
+                className="lg:hidden w-9 h-9 rounded-md text-[#111318] hover:bg-[#F4F5F7] flex items-center justify-center shrink-0 cursor-pointer"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
+            </AppTooltip>
             <div className="min-w-0 flex-1">
-              <h1 className="text-[15px] leading-6 font-bold text-[#111318] truncate">
-                {pageTitle}
-              </h1>
+              {breadcrumbs.length > 1 && (
+                <div className="flex items-center gap-1.5 text-[11px] leading-4 text-[#5C6470] font-medium truncate">
+                  {breadcrumbs.slice(0, -1).map((crumb, idx) => (
+                    <React.Fragment key={`${crumb}-${idx}`}>
+                      {idx > 0 && <span aria-hidden="true">/</span>}
+                      <span>{crumb}</span>
+                    </React.Fragment>
+                  ))}
+                </div>
+              )}
+              <AppTooltip
+                content={pageTitle}
+                side="bottom"
+                align="start"
+                disabled={pageTitle.length < 30}
+              >
+                <h1 className="text-[15px] leading-6 font-bold text-[#111318] truncate">
+                  {pageTitle}
+                </h1>
+              </AppTooltip>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-4 shrink-0">
-            {/* Global Search */}
-            <div className="relative hidden md:flex items-center w-72">
-              <Search className="w-4 h-4 text-[#8A94A6] absolute left-3 pointer-events-none" />
+          <div className="flex items-center gap-3 shrink-0">
+            {/* Search Field */}
+            <div className="relative hidden md:flex items-center w-60 lg:w-64">
+              <Search className="w-4 h-4 text-[#98A2B3] absolute left-3 pointer-events-none" />
               <input
                 type="search"
                 aria-label="Search PCRF, part number, or customer"
                 value={searchQuery}
                 onChange={(e) => onSearchChange(e.target.value)}
                 placeholder="Search PCRF, part, customer..."
-                className="w-full h-9 pl-9 pr-3 text-sm bg-[#F4F5F7] border border-[#E4E7EC] rounded-md text-[#111318] placeholder:text-[#8A94A6] focus:outline-none focus:bg-white focus:border-[#F28C00] focus:ring-2 focus:ring-[#F28C00]/15 transition-colors"
+                className="w-full h-9 pl-9 pr-3 text-xs bg-[#F8F9FB] border border-[#E4E7EC] rounded-md text-[#111318] placeholder:text-[#98A2B3] focus:outline-none focus:bg-white focus:border-[#F28C00] focus:ring-2 focus:ring-[#F28C00]/15 transition-colors"
               />
             </div>
 
             {/* Notifications Dropdown */}
-            <div className="relative">
-              <button
-                type="button"
-                aria-label="Notifications"
-                onClick={() => setNotifOpen((o) => !o)}
-                className="relative w-9 h-9 rounded-md border border-[#E4E7EC] bg-white hover:bg-[#F8F9FB] hover:border-[#D5DAE1] text-[#111318] flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <Bell className="w-4 h-4" />
-                {unreadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#F28C00] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
-                    {unreadCount}
-                  </span>
-                )}
-              </button>
+            <div className="relative" ref={notifContainerRef}>
+              <AppTooltip content="Notifications" side="bottom" disabled={notifOpen}>
+                <button
+                  type="button"
+                  aria-label="Notifications"
+                  aria-expanded={notifOpen}
+                  onClick={() => setNotifOpen((o) => !o)}
+                  className={`relative w-9 h-9 rounded-md border flex items-center justify-center transition-colors cursor-pointer ${
+                    notifOpen
+                      ? 'border-[#F28C00] bg-[#FFF6EB] text-[#D97700]'
+                      : 'border-[#E4E7EC] bg-white hover:bg-[#F8F9FB] text-[#111318]'
+                  }`}
+                >
+                  <Bell className="w-4 h-4" />
+                  {unreadCount > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#F28C00] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                      {unreadCount}
+                    </span>
+                  )}
+                </button>
+              </AppTooltip>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white border border-[#E4E7EC] rounded-lg shadow-[0_12px_32px_rgba(16,24,40,0.12)] z-40 overflow-hidden">
-                  <div className="px-5 py-3.5 border-b border-[#E4E7EC] flex items-center justify-between">
-                    <span className="text-sm font-bold text-[#111318]">Notifications</span>
-                    <button
-                      type="button"
-                      onClick={onMarkAllRead}
-                      className="text-xs font-semibold text-[#D97700] hover:underline cursor-pointer"
-                    >
-                      Mark all read
-                    </button>
+                <div className="fixed sm:absolute right-4 sm:right-0 top-[68px] sm:top-full sm:mt-2 w-[calc(100vw-2rem)] sm:w-[360px] max-w-[380px] bg-white border border-[#D4D8E0] rounded-lg shadow-xl z-50 overflow-hidden">
+                  <div className="px-4 py-3 border-b border-[#EAECF0] flex items-center justify-between gap-2 bg-white">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-bold text-[#111318]">Notifications</span>
+                      {unreadCount > 0 && (
+                        <span className="text-[11px] font-mono font-semibold text-[#D97700] tabular-nums">
+                          {unreadCount} unread
+                        </span>
+                      )}
+                    </div>
+                    {unreadCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={onMarkAllRead}
+                        className="text-xs font-semibold text-[#D97700] hover:underline cursor-pointer whitespace-nowrap"
+                      >
+                        Mark all read
+                      </button>
+                    )}
                   </div>
-                  <div className="max-h-80 overflow-y-auto no-scrollbar divide-y divide-[#E4E7EC]">
+
+                  <div className="max-h-[340px] overflow-y-auto divide-y divide-[#EAECF0]">
                     {roleNotifs.length === 0 ? (
                       <div className="px-5 py-8 text-center text-xs text-[#5C6470]">
                         No notifications yet.
                       </div>
                     ) : (
-                      roleNotifs.slice(0, 6).map((n) => (
-                        <button
+                      roleNotifs.slice(0, 8).map((n) => (
+                        <NotificationHoverCard
                           key={n.id}
-                          type="button"
-                          onClick={() => {
-                            onMarkNotificationRead(n.id);
-                            onOpenPCRF(n.pcrfId);
-                            setNotifOpen(false);
-                          }}
-                          className={`w-full text-left px-5 py-3.5 hover:bg-[#F8F9FB] transition-colors cursor-pointer ${
-                            n.read ? 'bg-white' : 'bg-[#FFF6EB]/70'
-                          }`}
+                          notification={n}
+                          side="left"
+                          align="start"
                         >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs leading-4 font-semibold text-[#111318] truncate">
-                              {n.title}
-                            </span>
-                            {!n.read && (
-                              <span className="text-[10px] font-bold text-[#D97700] shrink-0">
-                                NEW
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onMarkNotificationRead(n.id);
+                              onOpenPCRF(n.pcrfId);
+                              setNotifOpen(false);
+                            }}
+                            className={`w-full text-left px-4 py-3 hover:bg-[#F8F9FB] transition-colors cursor-pointer block ${
+                              n.read ? 'bg-white' : 'bg-[#FFF6EB]/75'
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-3">
+                              <span className="text-xs leading-4 font-bold text-[#111318] break-words">
+                                {n.title}
                               </span>
-                            )}
-                          </div>
-                          <p className="text-xs leading-5 text-[#5C6470] mt-1 line-clamp-2">
-                            {n.message}
-                          </p>
-                          <p className="text-[11px] font-mono text-[#8A94A6] mt-1">{n.pcrfNo}</p>
-                        </button>
+                              {!n.read && (
+                                <span className="text-[10px] font-bold text-[#D97700] uppercase shrink-0 mt-0.5">
+                                  New
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center justify-between gap-2 mt-1.5 text-[11px] text-[#667085]">
+                              <span className="font-mono font-semibold text-[#344054]">
+                                {n.pcrfNo}
+                              </span>
+                              <span className="tabular-nums whitespace-nowrap">
+                                {formatShortTime(n.createdAt)}
+                              </span>
+                            </div>
+                          </button>
+                        </NotificationHoverCard>
                       ))
                     )}
                   </div>
-                  <div className="px-5 py-3 bg-[#F8F9FB] border-t border-[#E4E7EC] text-center">
+
+                  <div className="px-4 py-2.5 bg-[#FAFAFB] border-t border-[#EAECF0] text-center">
                     <button
                       type="button"
                       onClick={() => {
@@ -531,27 +645,28 @@ export function AppShell({
               )}
             </div>
 
-            {/* Role & Company Indicator */}
-            <button
-              type="button"
-              onClick={() => onSelectNav('profile')}
-              title="Open My Profile"
-              className="hidden sm:flex items-center gap-2 pl-4 h-9 border-l border-[#E4E7EC] hover:opacity-80 transition-opacity text-left cursor-pointer"
-            >
-              <ShieldCheck className="w-4 h-4 text-[#F28C00] shrink-0" />
-              <div>
-                <span className="block text-xs leading-4 font-semibold text-[#111318] whitespace-nowrap">
-                  {user.role === 'COMPANY' && user.companyName
-                    ? user.companyName
-                    : RoleDisplayLabel(user.role)}
-                </span>
-                {user.companyCode && (
-                  <span className="block text-[10px] leading-4 font-mono font-semibold text-[#5C6470] whitespace-nowrap">
-                    {user.companyCode}
+            {/* Account Profile Trigger */}
+            <AppTooltip content="My Profile" side="bottom" align="end">
+              <button
+                type="button"
+                onClick={() => onSelectNav('profile')}
+                className="hidden sm:flex items-center gap-2 pl-3 border-l border-[#E4E7EC] hover:opacity-80 transition-opacity text-left cursor-pointer"
+              >
+                <ShieldCheck className="w-4 h-4 text-[#F28C00] shrink-0" />
+                <div>
+                  <span className="block text-xs leading-4 font-semibold text-[#111318] whitespace-nowrap">
+                    {user.role === 'COMPANY' && user.companyName
+                      ? user.companyName
+                      : RoleDisplayLabel(user.role)}
                   </span>
-                )}
-              </div>
-            </button>
+                  {user.companyCode && (
+                    <span className="block text-[10px] leading-4 font-mono font-semibold text-[#5C6470] whitespace-nowrap">
+                      {user.companyCode}
+                    </span>
+                  )}
+                </div>
+              </button>
+            </AppTooltip>
           </div>
         </header>
 

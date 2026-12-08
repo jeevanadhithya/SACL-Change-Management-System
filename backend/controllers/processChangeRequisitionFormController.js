@@ -1,5 +1,10 @@
 const { query } = require('../config/db');
-const { hydrateChangeRequest, syncDownstreamFromPCRF } = require('../utils/formSync');
+const {
+  canUserEditStageForm,
+  hydrateChangeRequest,
+  syncDownstreamFromPCRF,
+} = require('../utils/formSync');
+const { recordAuditLog } = require('./auditLogController');
 
 async function fetchFullPCRF(pcrfId) {
   const baseRes = await query(
@@ -230,9 +235,9 @@ exports.createPCRF = async (req, res) => {
 
     await query(
       `INSERT INTO dbo.ChangeRequests
-        (id, pcrfNo, companyId, companyName, title, priority, createdBy, createdByEmployeeId, dueDate, currentStage, overallStatus, workflowJson, documentsJson, activityHistoryJson)
+        (id, pcrfNo, companyId, companyName, title, priority, createdBy, createdByEmployeeId, dueDate, currentStage, stagePhase, overallStatus, workflowJson, documentsJson, activityHistoryJson)
        VALUES
-        (@id, @pcrfNo, @companyId, @companyName, @title, @priority, @createdBy, @createdByEmployeeId, @dueDate, 'PCRF', 'In Review', @workflowJson, @documentsJson, @activityHistoryJson)`,
+        (@id, @pcrfNo, @companyId, @companyName, @title, @priority, @createdBy, @createdByEmployeeId, @dueDate, N'PCRF', N'AWAITING_APPROVAL', N'In Review', @workflowJson, @documentsJson, @activityHistoryJson)`,
       {
         id,
         pcrfNo,
@@ -244,16 +249,16 @@ exports.createPCRF = async (req, res) => {
         createdByEmployeeId: actorEmpId,
         dueDate: body.dueDate || today,
         workflowJson: JSON.stringify([
-          { key: 'PCRF', label: '01 Change Initiation', status: 'IN_PROGRESS' },
-          { key: 'CHANGE_CHECKLIST', label: '02 Change Tracking', status: 'PENDING' },
-          { key: 'FEASIBILITY', label: '03 Feasibility Report', status: 'PENDING' },
-          { key: 'RISK_ANALYSIS', label: '04 Risk Analysis', status: 'PENDING' },
-          { key: 'INTERNAL_APPROVAL', label: 'Unit Head Internal Approval', status: 'PENDING' },
-          { key: 'TIMING_PLAN', label: '05 Timing Plan', status: 'PENDING' },
-          { key: 'PTR', label: '06 PTR Initiation', status: 'PENDING' },
-          { key: 'PPAP', label: '07 PPAP Initiation', status: 'PENDING' },
-          { key: 'CLOSEOUT_SOPS', label: 'Close-Out: Update SOPs & Controls', status: 'PENDING' },
-          { key: 'CLOSURE', label: 'Close-Out: Close & Record Impact', status: 'PENDING' },
+          { key: 'PCRF', label: 'Change Initiation', formCode: 'QF/07/MRO-15', status: 'IN_PROGRESS' },
+          { key: 'CHANGE_CHECKLIST', label: 'Change Tracking', formCode: 'QF/07/MRO-03', status: 'PENDING' },
+          { key: 'FEASIBILITY', label: 'Feasibility Report', formCode: 'QF/07/MRO-02', status: 'PENDING' },
+          { key: 'RISK_ANALYSIS', label: 'Risk Analysis', formCode: 'QF/07/MKT-14', status: 'PENDING' },
+          { key: 'INTERNAL_APPROVAL', label: 'Unit Head Approval', formCode: 'QF/07/MRO-15', status: 'PENDING' },
+          { key: 'TIMING_PLAN', label: 'Timing Plan', formCode: 'QF/07/MKT-08', status: 'PENDING' },
+          { key: 'PTR', label: 'PTR Initiation', formCode: 'QF/07/MRO-16', status: 'PENDING' },
+          { key: 'PPAP', label: 'PPAP Initiation', formCode: 'QF/07/MRO-05', status: 'PENDING' },
+          { key: 'CLOSEOUT_SOPS', label: 'SOP & Control Update', formCode: 'QF/07/MRO-03', status: 'PENDING' },
+          { key: 'CLOSURE', label: 'Final Closure', status: 'PENDING' },
         ]),
         documentsJson: JSON.stringify([]),
         activityHistoryJson: JSON.stringify([
@@ -263,12 +268,14 @@ exports.createPCRF = async (req, res) => {
             actorName,
             actorRole,
             action: `Raised Change Request ${pcrfNo}`,
-            stage: 'Process Change Requisition',
+            stage: 'Change Initiation',
             comments: body.reasonForChange,
           },
         ]),
       },
     );
+
+    const requestTitle = body.title || `${body.partName} — ${body.particulars || 'Process Change'}`;
 
     await Promise.all([
       query(`INSERT INTO dbo.Form1_PCRF (pcrfId, pcrfNo, formDataJson) VALUES (@id, @pcrfNo, @json)`, {
@@ -276,15 +283,15 @@ exports.createPCRF = async (req, res) => {
         pcrfNo,
         json: JSON.stringify(form1),
       }),
-      query(`INSERT INTO dbo.Form2_Feasibility (pcrfId, conclusion, formDataJson) VALUES (@id, 'PENDING', @json)`, {
+      query(`INSERT INTO dbo.Form2_Feasibility (pcrfId, conclusion, formDataJson) VALUES (@id, N'PENDING', @json)`, {
         id,
         json: JSON.stringify(synced.form2),
       }),
-      query(`INSERT INTO dbo.Form3_RiskAnalysis (pcrfId, overallRiskLevel, conclusion, formDataJson) VALUES (@id, 'L', 'Pending', @json)`, {
+      query(`INSERT INTO dbo.Form3_RiskAnalysis (pcrfId, overallRiskLevel, conclusion, formDataJson) VALUES (@id, N'L', N'Pending', @json)`, {
         id,
         json: JSON.stringify(synced.form3),
       }),
-      query(`INSERT INTO dbo.Form4_TimingPlan (pcrfId, goForNextPhase, formDataJson) VALUES (@id, 'Pending', @json)`, {
+      query(`INSERT INTO dbo.Form4_TimingPlan (pcrfId, goForNextPhase, formDataJson) VALUES (@id, N'Pending', @json)`, {
         id,
         json: JSON.stringify(synced.form4),
       }),
@@ -292,13 +299,33 @@ exports.createPCRF = async (req, res) => {
         id,
         json: JSON.stringify(synced.form5),
       }),
-      query(`INSERT INTO dbo.Form6_PTR (pcrfId, ptr1Status, ptr2Status, ptr3Status, formDataJson) VALUES (@id, 'Pending', 'Pending', 'Pending', @json)`, {
+      query(`INSERT INTO dbo.Form6_PTR (pcrfId, ptr1Status, ptr2Status, ptr3Status, formDataJson) VALUES (@id, N'Pending', N'Pending', N'Pending', @json)`, {
         id,
         json: JSON.stringify(synced.form6),
       }),
-      query(`INSERT INTO dbo.Form7_PPAP (pcrfId, submissionStatus, formDataJson) VALUES (@id, 'Pending', @json)`, {
+      query(`INSERT INTO dbo.Form7_PPAP (pcrfId, submissionStatus, formDataJson) VALUES (@id, N'Pending', @json)`, {
         id,
         json: JSON.stringify(synced.form7),
+      }),
+      query(
+        `INSERT INTO dbo.Notifications (id, type, title, message, pcrfId, pcrfNo, targetRolesJson, isRead)
+         VALUES (@notifId, N'New Change Request', N'New Change Request Raised', @message, @pcrfId, @pcrfNo, @targetRolesJson, 0)`,
+        {
+          notifId: `notif-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          message: `${actorName} raised ${requestTitle} (${resolvedChangeType} · ${resolvedFacilityScope}) for ${resolvedCustomer}.`,
+          pcrfId: id,
+          pcrfNo,
+          targetRolesJson: JSON.stringify(['HOD', 'HOF', 'COF', 'CFT', 'CFT_LEADER', 'ADMIN', 'COMPANY']),
+        },
+      ),
+      recordAuditLog({
+        actorId: actorEmpId,
+        actorName,
+        actorRole,
+        entityType: 'PCRF',
+        entityId: pcrfNo,
+        action: 'CREATED_PCRF',
+        details: `Created interconnected Change Request ${pcrfNo} for ${body.partName}.`,
       }),
     ]);
 
@@ -314,17 +341,23 @@ exports.saveProcessChangeRequisitionForm = async (req, res) => {
   try {
     const { id } = req.params;
     const { data } = req.body || {};
+    if (!data) {
+      return res.status(400).json({ error: 'Process Change Requisition Form payload is required.' });
+    }
     const existing = await fetchFullPCRF(id);
     if (!existing) {
       return res.status(404).json({ error: 'Change request not found.' });
     }
-    if (req.user?.role === 'EMPLOYEE') {
-      return res.status(403).json({
-        error: 'Employees can initiate change requisitions and track status, but cannot modify review forms after initiation.',
-      });
-    }
     if (req.user?.role === 'COMPANY' && existing.companyId !== req.user.companyId) {
       return res.status(403).json({ error: 'You are only permitted to update your own company records.' });
+    }
+    if (!canUserEditStageForm(req.user, existing, 'form1')) {
+      return res.status(403).json({
+        error:
+          req.user?.role === 'EMPLOYEE'
+            ? 'This form is currently locked while awaiting approval or belongs to another stage.'
+            : 'You do not have permission to edit this form in its current stage.',
+      });
     }
 
     const synced = syncDownstreamFromPCRF(data, existing);
@@ -332,36 +365,36 @@ exports.saveProcessChangeRequisitionForm = async (req, res) => {
     await Promise.all([
       query(
         `UPDATE dbo.Form1_PCRF SET formDataJson = @json, updatedAt = SYSUTCDATETIME() WHERE pcrfId = @id`,
-        { id, json: JSON.stringify(data) },
+        { id: existing.id, json: JSON.stringify(data) },
       ),
-      query(`UPDATE dbo.Form2_Feasibility SET formDataJson = @json WHERE pcrfId = @id`, {
-        id,
+      query(`UPDATE dbo.Form2_Feasibility SET formDataJson = @json, updatedAt = SYSUTCDATETIME() WHERE pcrfId = @id`, {
+        id: existing.id,
         json: JSON.stringify(synced.form2),
       }),
-      query(`UPDATE dbo.Form3_RiskAnalysis SET formDataJson = @json WHERE pcrfId = @id`, {
-        id,
+      query(`UPDATE dbo.Form3_RiskAnalysis SET formDataJson = @json, updatedAt = SYSUTCDATETIME() WHERE pcrfId = @id`, {
+        id: existing.id,
         json: JSON.stringify(synced.form3),
       }),
-      query(`UPDATE dbo.Form4_TimingPlan SET formDataJson = @json WHERE pcrfId = @id`, {
-        id,
+      query(`UPDATE dbo.Form4_TimingPlan SET formDataJson = @json, updatedAt = SYSUTCDATETIME() WHERE pcrfId = @id`, {
+        id: existing.id,
         json: JSON.stringify(synced.form4),
       }),
-      query(`UPDATE dbo.Form5_ChangeChecklist SET formDataJson = @json WHERE pcrfId = @id`, {
-        id,
+      query(`UPDATE dbo.Form5_ChangeChecklist SET formDataJson = @json, updatedAt = SYSUTCDATETIME() WHERE pcrfId = @id`, {
+        id: existing.id,
         json: JSON.stringify(synced.form5),
       }),
-      query(`UPDATE dbo.Form6_PTR SET formDataJson = @json WHERE pcrfId = @id`, {
-        id,
+      query(`UPDATE dbo.Form6_PTR SET formDataJson = @json, updatedAt = SYSUTCDATETIME() WHERE pcrfId = @id`, {
+        id: existing.id,
         json: JSON.stringify(synced.form6),
       }),
-      query(`UPDATE dbo.Form7_PPAP SET formDataJson = @json WHERE pcrfId = @id`, {
-        id,
+      query(`UPDATE dbo.Form7_PPAP SET formDataJson = @json, updatedAt = SYSUTCDATETIME() WHERE pcrfId = @id`, {
+        id: existing.id,
         json: JSON.stringify(synced.form7),
       }),
-      query(`UPDATE dbo.ChangeRequests SET updatedAt = SYSUTCDATETIME() WHERE id = @id`, { id }),
+      query(`UPDATE dbo.ChangeRequests SET updatedAt = SYSUTCDATETIME() WHERE id = @id`, { id: existing.id }),
     ]);
 
-    const updated = await fetchFullPCRF(id);
+    const updated = await fetchFullPCRF(existing.id);
     return res.json({ pcrf: updated });
   } catch (err) {
     console.error('processChangeRequisitionFormController.saveProcessChangeRequisitionForm error:', err);

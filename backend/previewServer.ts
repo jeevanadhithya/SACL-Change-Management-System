@@ -1576,8 +1576,8 @@ async function startServer() {
       db.notifications.unshift({
         id: `notif-${Date.now()}`,
         type: 'New Change Request',
-        title: `Process Change Requisition Initiated — ${pcrfNo}`,
-        message: `${actorName} initiated ${newRecord.title} (${resolvedChangeType} · ${newRecord.form1.facilityScope}) for ${newRecord.form1.customer}.`,
+        title: `New Change Request Raised`,
+        message: `${actorName} raised ${newRecord.title} (${resolvedChangeType} · ${newRecord.form1.facilityScope}) for ${newRecord.form1.customer}.`,
         pcrfId: newRecord.id,
         pcrfNo,
         targetRoles: ['HOD', 'HOF', 'COF', 'CFT', 'CFT_LEADER', 'ADMIN', 'COMPANY'],
@@ -1701,7 +1701,7 @@ async function startServer() {
     db.notifications.unshift({
       id: `notif-${Date.now()}`,
       type: 'Approval Required',
-      title: `${existing.pcrfNo} — ${stageLabel} Ready for Approval`,
+      title: `${stageLabel} Ready for Approval`,
       message: `${auth.name} submitted ${stageLabel} for ${approverLabel} review.`,
       pcrfId: existing.id,
       pcrfNo: existing.pcrfNo,
@@ -1802,12 +1802,14 @@ async function startServer() {
               ? 'Request Rejected'
               : 'Returned for Correction',
       title: returnedToInitiator
-        ? `${existing.pcrfNo} — Action Required: ${nextStageMeta?.label || transitioned.currentStage}`
-        : `${existing.pcrfNo} — ${
-            decision === 'APPROVE' ? 'Stage Approved' : decision === 'REJECT' ? 'Rejected' : 'Returned'
-          }`,
+        ? `Next Stage Ready: ${nextStageMeta?.label || transitioned.currentStage}`
+        : decision === 'APPROVE'
+          ? 'Stage Approved'
+          : decision === 'REJECT'
+            ? 'Request Rejected'
+            : 'Returned for Revision',
       message: returnedToInitiator
-        ? `${actorName} approved the previous stage. Control has returned to the initiator to complete ${nextStageMeta?.label || transitioned.currentStage} and submit for approval.`
+        ? `${actorName} approved the previous stage. Complete ${nextStageMeta?.label || transitioned.currentStage} and submit for approval.`
         : `${actorName} (${actorRole}): ${comments || 'Decision recorded.'}`,
       pcrfId: existing.id,
       pcrfNo: existing.pcrfNo,

@@ -114,7 +114,8 @@ router.put('/pcrfs/:id/forms/:formKey', verifyToken, (req, res, next) => {
   return handler(req, res, next);
 });
 
-// Workflow Decisions, Analytics, Notifications & Audit Logs
+// Workflow Stage Submission, Decisions, Analytics, Notifications & Audit Logs
+router.post('/pcrfs/:id/submit-stage', verifyToken, workflowController.submitStage);
 router.post('/pcrfs/:id/decision', verifyToken, workflowController.submitDecision);
 router.get('/analytics', verifyToken, workflowController.getAnalyticsSummary);
 router.get('/notifications', verifyToken, notificationController.getNotifications);

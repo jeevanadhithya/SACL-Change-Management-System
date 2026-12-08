@@ -19,7 +19,8 @@ import {
   isRecordPendingApprovalForUser,
   WORKFLOW_STAGE_ORDER,
 } from '../utils/workflow';
-import { RoleDisplayLabel, StatusText } from './ui/StatusBadge';
+import { StatusText } from './ui/StatusBadge';
+import { AppTooltip } from './ui/Tooltip';
 import type { NavSectionKey } from './AppShell';
 
 interface RoleDashboardProps {
@@ -88,15 +89,15 @@ export function RoleDashboard({
   }));
 
   const roleHeadline: Record<string, string> = {
-    ADMIN: 'Administrator Control Tower',
-    HOF: 'Head of Foundry (HOF) Workspace',
-    COF: 'Chief of Facility (COF) Operations',
-    HOD: 'Head of Department (HOD) Dashboard',
-    EMPLOYEE: 'My Change Requests',
-    COMPANY: user.companyName ? `${user.companyName} — Portal` : 'Customer Company Portal',
-    CFT: 'CFT Engineering Workspace',
-    CFT_LEADER: 'CFT Leader — Change Control',
-    PLANT_HEAD: 'Plant Head Executive Dashboard',
+    ADMIN: 'Admin Dashboard',
+    HOF: 'Foundry Dashboard',
+    COF: 'Facility Dashboard',
+    HOD: 'Department Dashboard',
+    EMPLOYEE: 'My Dashboard',
+    COMPANY: user.companyName || 'Company Dashboard',
+    CFT: 'CFT Dashboard',
+    CFT_LEADER: 'CFT Leader Dashboard',
+    PLANT_HEAD: 'Plant Head Dashboard',
   };
 
   const isRequisitionerOnly = user.role === 'EMPLOYEE' || user.role === 'COMPANY';
@@ -107,15 +108,16 @@ export function RoleDashboard({
   return (
     <div className="space-y-8">
       {/* Role Header + Primary Action */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
-          <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#D97700]">
-            {RoleDisplayLabel(user.role)} · {user.department}
-            {user.role === 'EMPLOYEE' ? ` · Access: ${getChangeAccessLabel(user.changeAccess)}` : ''}
-          </p>
-          <h2 className="text-2xl leading-8 font-bold text-[#111318] tracking-tight">
+          <h2 className="text-[28px] leading-[34px] font-bold text-[#111318] tracking-tight">
             {headTitle}
           </h2>
+          {user.role === 'EMPLOYEE' && (
+            <p className="text-xs text-[#5C6470]">
+              Change Access: {getChangeAccessLabel(user.changeAccess)}
+            </p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-3 shrink-0">
@@ -125,7 +127,7 @@ export function RoleDashboard({
               onClick={() => onNavigate('approvals')}
               className="btn-secondary"
             >
-              Approval Center ({pendingApproval})
+              Approvals ({pendingApproval})
             </button>
           )}
           {canCreatePCRF && (
@@ -135,36 +137,36 @@ export function RoleDashboard({
               className="btn-primary"
             >
               <Plus className="w-4 h-4" />
-              <span>Initiate Process Change Requisition</span>
+              <span>New Change Request</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* Role-Tailored KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="surface-card p-6">
-          <div className="flex items-center justify-between text-xs font-medium text-[#526075]">
-            <span>
+      {/* KPI Summary Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-5">
+        <div className="surface-card p-5">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs font-semibold text-[#5C6470] leading-4">
               {user.role === 'COMPANY'
                 ? 'Company Requests'
                 : user.role === 'EMPLOYEE'
                   ? 'My Total Requests'
                   : 'Total Change Requests'}
             </span>
-            <FileText className="w-4 h-4 text-[#111318] shrink-0" />
+            <FileText className="w-4 h-4 text-[#5C6470] shrink-0" />
           </div>
-          <p className="text-[32px] leading-10 font-bold text-[#111318] mt-4 tabular-nums tracking-tight">
+          <p className="kpi-value text-[#111318] mt-3">
             {user.role === 'EMPLOYEE' ? myRequests.length : total}
           </p>
-          <p className="text-xs text-[#5C6470] mt-2 tabular-nums">
+          <p className="text-xs text-[#5C6470] mt-1 tabular-nums">
             {openCount} open across plant
           </p>
         </div>
 
-        <div className="surface-card p-6">
-          <div className="flex items-center justify-between text-xs font-medium text-[#5C6470]">
-            <span>
+        <div className="surface-card p-5">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs font-semibold text-[#5C6470] leading-4">
               {user.role === 'EMPLOYEE'
                 ? 'Ready for My Form Entry'
                 : user.role === 'COMPANY'
@@ -173,42 +175,48 @@ export function RoleDashboard({
             </span>
             <Clock className="w-4 h-4 text-[#F28C00] shrink-0" />
           </div>
-          <p className="text-[32px] leading-10 font-bold text-[#D97700] mt-4 tabular-nums tracking-tight">
+          <p className="kpi-value text-[#D97700] mt-3">
             {user.role === 'COMPANY'
               ? pcrfs.filter((r) => r.overallStatus !== 'Closed').length
               : user.role === 'EMPLOYEE'
                 ? myPendingForms.length
                 : pendingApproval}
           </p>
-          <p className="text-xs text-[#526075] mt-2">
+          <p className="text-xs text-[#5C6470] mt-1">
             {user.role === 'EMPLOYEE'
               ? `${myRequests.filter((r) => r.overallStatus !== 'Closed').length} active in workflow`
               : 'Submitted & awaiting decision'}
           </p>
         </div>
 
-        <div className="surface-card p-6">
-          <div className="flex items-center justify-between text-xs font-medium text-[#526075]">
-            <span>Critical / High Risk</span>
-            <AlertTriangle className="w-4 h-4 text-[#B91C1C] shrink-0" />
+        <div className="surface-card p-5">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs font-semibold text-[#5C6470] leading-4">
+              Critical / High Risk
+            </span>
+            <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
           </div>
-          <p className="text-[32px] leading-10 font-bold text-[#0F172A] mt-4 tabular-nums tracking-tight">
+          <p className="kpi-value text-[#111318] mt-3">
             {criticalCount}
           </p>
-          <p className="text-xs text-[#526075] mt-2 tabular-nums">
+          <p className="text-xs text-[#5C6470] mt-1 tabular-nums">
             {processCount} Process · {productCount} Product · {bothCount} Both
           </p>
         </div>
 
-        <div className="surface-card p-6">
-          <div className="flex items-center justify-between text-xs font-medium text-[#526075]">
-            <span>Completed &amp; Closed</span>
-            <CheckCircle2 className="w-4 h-4 text-[#156F5C] shrink-0" />
+        <div className="surface-card p-5">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs font-semibold text-[#5C6470] leading-4">
+              Completed &amp; Closed
+            </span>
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
           </div>
-          <p className="text-[32px] leading-10 font-bold text-[#156F5C] mt-4 tabular-nums tracking-tight">
+          <p className="kpi-value text-emerald-700 mt-3">
             {closedCount}
           </p>
-          <p className="text-xs text-[#526075] mt-2">PPAP &amp; PSW dispatched</p>
+          <AppTooltip content="Production Part Approval Process & Part Submission Warrant" side="bottom">
+            <p className="text-xs text-[#5C6470] mt-1 w-fit">PPAP &amp; PSW approved</p>
+          </AppTooltip>
         </div>
       </div>
 
@@ -222,7 +230,7 @@ export function RoleDashboard({
               </div>
               <div className="min-w-0">
                 <h3 className="text-sm font-bold text-[#111318]">
-                  Customer Companies (OEM Partners)
+                  Customer Companies
                 </h3>
               </div>
             </div>
@@ -280,7 +288,7 @@ export function RoleDashboard({
                           }}
                           className="btn-compact border border-[#D4D8E0] bg-white hover:border-[#121417] text-[#111318]"
                         >
-                          Manage Company
+                          Manage
                         </button>
                       </td>
                     </tr>
@@ -297,13 +305,13 @@ export function RoleDashboard({
         {/* Workflow Stage Distribution */}
         <div className="lg:col-span-2 surface-card p-6 space-y-5">
           <div className="flex items-center justify-between gap-4">
-            <h3 className="text-sm font-bold text-[#0F172A]">Active Requests by Workflow Stage</h3>
+            <h3 className="text-sm font-bold text-[#0F172A]">Requests by Stage</h3>
             <button
               type="button"
               onClick={() => onNavigate('pcrfs')}
               className="text-xs font-semibold text-[#D97700] hover:underline cursor-pointer"
             >
-              View All Change Requests →
+              View All →
             </button>
           </div>
           <div className="space-y-3.5">
@@ -379,7 +387,7 @@ export function RoleDashboard({
               {user.role === 'COMPANY'
                 ? 'Company Change Requests'
                 : user.role === 'EMPLOYEE'
-                  ? 'My Change Requests & Active Form Tasks'
+                  ? 'My Change Requests'
                   : 'Pending Approval Queue'}
             </h3>
           </div>
@@ -388,7 +396,7 @@ export function RoleDashboard({
             onClick={() => onNavigate('pcrfs')}
             className="text-xs font-semibold text-[#D97700] hover:underline cursor-pointer"
           >
-            View All PCRFs
+            View All
           </button>
         </div>
 

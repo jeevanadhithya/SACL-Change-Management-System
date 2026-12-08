@@ -1,31 +1,16 @@
 const { query } = require('../config/db');
+const {
+  STAGE_APPROVER_ROLES,
+  STAGE_LABELS,
+  STAGE_ORDER,
+  canUserApproveFacilityTrack,
+  canUserSubmitStageForApproval,
+  doesStageRequireInitiatorInput,
+  getEffectiveStagePhase,
+  getStageApproverLabel,
+} = require('../utils/formSync');
+const { recordAuditLog } = require('./auditLogController');
 const { fetchFullPCRF } = require('./processChangeRequisitionFormController');
-
-const STAGE_ORDER = [
-  'PCRF',
-  'CHANGE_CHECKLIST',
-  'FEASIBILITY',
-  'RISK_ANALYSIS',
-  'INTERNAL_APPROVAL',
-  'TIMING_PLAN',
-  'PTR',
-  'PPAP',
-  'CLOSEOUT_SOPS',
-  'CLOSURE',
-];
-
-const STAGE_LABELS = {
-  PCRF: '01 Change Initiation',
-  CHANGE_CHECKLIST: '02 Change Tracking',
-  FEASIBILITY: '03 Feasibility Report',
-  RISK_ANALYSIS: '04 Risk Analysis',
-  INTERNAL_APPROVAL: 'Unit Head Internal Approval',
-  TIMING_PLAN: '05 Timing Plan',
-  PTR: '06 PTR Initiation',
-  PPAP: '07 PPAP Initiation',
-  CLOSEOUT_SOPS: 'Close-Out: Update SOPs & Controls',
-  CLOSURE: 'Close-Out: Close & Record Impact',
-};
 
 function normalizeMasterPart(row) {
   if (!row) return null;
@@ -93,19 +78,6 @@ exports.getMasterData = async (req, res) => {
   }
 };
 
-const STAGE_APPROVER_ROLES = {
-  PCRF: ['HOD', 'HOF', 'COF', 'CFT', 'CFT_LEADER', 'ADMIN'],
-  CHANGE_CHECKLIST: ['CFT', 'CFT_LEADER', 'HOD', 'COF', 'ADMIN'],
-  FEASIBILITY: ['CFT', 'CFT_LEADER', 'COF', 'ADMIN'],
-  RISK_ANALYSIS: ['CFT', 'CFT_LEADER', 'ADMIN'],
-  INTERNAL_APPROVAL: ['PLANT_HEAD', 'HOF', 'COF', 'ADMIN'],
-  TIMING_PLAN: ['CFT_LEADER', 'PLANT_HEAD', 'COF', 'ADMIN'],
-  PTR: ['CFT', 'CFT_LEADER', 'HOD', 'ADMIN'],
-  PPAP: ['CFT_LEADER', 'PLANT_HEAD', 'HOF', 'CFT', 'ADMIN'],
-  CLOSEOUT_SOPS: ['CFT', 'CFT_LEADER', 'HOD', 'PLANT_HEAD', 'ADMIN'],
-  CLOSURE: ['PLANT_HEAD', 'CFT_LEADER', 'ADMIN'],
-};
-
 function getRequiredTracks(scope) {
   if (scope === 'Foundry') return ['Foundry'];
   if (scope === 'Machine Shop') return ['Machine Shop'];
@@ -143,12 +115,143 @@ function stampCftMember(signatures, actorName, date) {
   return next;
 }
 
+async function createWorkflowNotification({ type, title, message, pcrfId, pcrfNo, targetRoles }) {
+  try {
+    await query(
+      `INSERT INTO dbo.Notifications (id, type, title, message, pcrfId, pcrfNo, targetRolesJson, isRead)
+       VALUES (@id, @type, @title, @message, @pcrfId, @pcrfNo, @targetRolesJson, 0)`,
+      {
+        id: `notif-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        type,
+        title,
+        message,
+        pcrfId,
+        pcrfNo,
+        targetRolesJson: JSON.stringify(targetRoles || []),
+      },
+    );
+  } catch (err) {
+    console.warn('workflowController.createWorkflowNotification non-fatal error:', err.message);
+  }
+}
+
+exports.submitStage = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const trimmedComments = String(req.body?.comments || '').trim();
+    const existing = await fetchFullPCRF(id);
+    if (!existing) {
+      return res.status(404).json({ error: 'Change request not found.' });
+    }
+
+    if (req.user?.role === 'COMPANY' && (!req.user.companyId || existing.companyId !== req.user.companyId)) {
+      return res.status(403).json({ error: 'Access denied to another company change request.' });
+    }
+
+    if (!canUserSubmitStageForApproval(req.user, existing)) {
+      return res.status(400).json({
+        error:
+          getEffectiveStagePhase(existing) === 'AWAITING_APPROVAL'
+            ? 'This stage has already been submitted and is awaiting approval.'
+            : 'You are not authorized to submit this stage for approval.',
+      });
+    }
+
+    const now = new Date().toISOString().slice(0, 10);
+    const actorName = req.user?.name || 'Initiator';
+    const actorRole = req.user?.role || 'EMPLOYEE';
+    const actorEmpId = req.user?.employeeId || 'SYSTEM';
+    const stageLabel = STAGE_LABELS[existing.currentStage] || existing.currentStage;
+    const approverLabel = getStageApproverLabel(existing.currentStage, existing.form1?.facilityScope);
+
+    const updatedWorkflow = (existing.workflow || []).map((st) =>
+      st.key === existing.currentStage
+        ? {
+            ...st,
+            status: 'IN_PROGRESS',
+            updatedAt: now,
+            updatedBy: actorName,
+            comments: trimmedComments || `Submitted to ${approverLabel} for approval`,
+          }
+        : st,
+    );
+
+    const stageIdx = STAGE_ORDER.indexOf(existing.currentStage);
+    const nextOverallStatus =
+      existing.overallStatus === 'Returned' || existing.overallStatus === 'Draft'
+        ? stageIdx >= 5
+          ? 'In Implementation'
+          : 'In Review'
+        : existing.overallStatus;
+
+    const updatedHistory = [
+      {
+        id: `act-${Date.now()}`,
+        timestamp: new Date().toISOString(),
+        actorName,
+        actorRole,
+        action: `Submitted ${stageLabel} for ${approverLabel} approval`,
+        stage: stageLabel,
+        comments: trimmedComments || `${stageLabel} completed and submitted for review.`,
+      },
+      ...(existing.activityHistory || []),
+    ];
+
+    await query(
+      `UPDATE dbo.ChangeRequests
+       SET stagePhase = N'AWAITING_APPROVAL',
+           overallStatus = @nextOverallStatus,
+           workflowJson = @workflowJson,
+           activityHistoryJson = @activityHistoryJson,
+           updatedAt = SYSUTCDATETIME()
+       WHERE id = @id`,
+      {
+        id: existing.id,
+        nextOverallStatus,
+        workflowJson: JSON.stringify(updatedWorkflow),
+        activityHistoryJson: JSON.stringify(updatedHistory),
+      },
+    );
+
+    await Promise.all([
+      createWorkflowNotification({
+        type: 'Approval Required',
+        title: `${stageLabel} Ready for Approval`,
+        message: `${actorName} submitted ${stageLabel} for ${approverLabel} review.`,
+        pcrfId: existing.id,
+        pcrfNo: existing.pcrfNo,
+        targetRoles: ['HOD', 'HOF', 'COF', 'CFT', 'CFT_LEADER', 'PLANT_HEAD', 'ADMIN'],
+      }),
+      recordAuditLog({
+        actorId: actorEmpId,
+        actorName,
+        actorRole,
+        entityType: 'Workflow',
+        entityId: existing.pcrfNo,
+        action: 'STAGE_SUBMITTED_FOR_APPROVAL',
+        details: `Submitted ${stageLabel} for ${approverLabel} approval.${trimmedComments ? ` ${trimmedComments}` : ''}`,
+      }),
+    ]);
+
+    const updated = await fetchFullPCRF(existing.id);
+    return res.json({ pcrf: updated });
+  } catch (err) {
+    console.error('workflowController.submitStage error:', err);
+    return res.status(500).json({ error: 'Unable to submit stage for approval.' });
+  }
+};
+
 exports.submitDecision = async (req, res) => {
   try {
     const { id } = req.params;
     const { decision, comments, facilityTrack } = req.body || {};
+    if (!['APPROVE', 'REJECT', 'RETURN'].includes(decision)) {
+      return res.status(400).json({ error: 'Decision must be APPROVE, REJECT, or RETURN.' });
+    }
+
     const actorName = req.user?.name || 'Approver';
     const actorRole = req.user?.role || 'EMPLOYEE';
+    const actorEmpId = req.user?.employeeId || 'SYSTEM';
     const trimmedComments = String(comments || '').trim();
 
     const existing = await fetchFullPCRF(id);
@@ -156,10 +259,30 @@ exports.submitDecision = async (req, res) => {
       return res.status(404).json({ error: 'Change request not found.' });
     }
 
+    if (getEffectiveStagePhase(existing) !== 'AWAITING_APPROVAL') {
+      return res.status(400).json({
+        error:
+          'This stage is currently with the initiator for form entry and has not been submitted for approval yet.',
+      });
+    }
+
     const allowedForStage = STAGE_APPROVER_ROLES[existing.currentStage] || ['ADMIN'];
     if (!allowedForStage.includes(actorRole)) {
       return res.status(403).json({
         error: `Role ${actorRole} is not authorized to approve or reject stage ${existing.currentStage}.`,
+      });
+    }
+
+    if (
+      existing.currentStage === 'PCRF' &&
+      facilityTrack &&
+      !canUserApproveFacilityTrack(
+        { role: actorRole, facility: req.user?.facility },
+        facilityTrack,
+      )
+    ) {
+      return res.status(403).json({
+        error: `Your role (${actorRole}) is not authorized to approve the ${facilityTrack} CFT track.`,
       });
     }
 
@@ -253,6 +376,7 @@ exports.submitDecision = async (req, res) => {
             query(
               `UPDATE dbo.ChangeRequests
                SET currentStage = N'PCRF',
+                   stagePhase = N'AWAITING_APPROVAL',
                    overallStatus = N'In Review',
                    workflowJson = @workflowJson,
                    activityHistoryJson = @activityHistoryJson,
@@ -264,11 +388,28 @@ exports.submitDecision = async (req, res) => {
                 activityHistoryJson: JSON.stringify(partialHistory),
               },
             ),
+            createWorkflowNotification({
+              type: 'Approval Required',
+              title: `${targetTrack} CFT Approved — Awaiting ${waitingLabel}`,
+              message: `${actorName} approved ${targetTrack} CFT review. Awaiting ${waitingLabel} CFT approval.`,
+              pcrfId: existing.id,
+              pcrfNo: existing.pcrfNo,
+              targetRoles: ['HOD', 'HOF', 'COF', 'CFT', 'CFT_LEADER', 'ADMIN', 'COMPANY'],
+            }),
+            recordAuditLog({
+              actorId: actorEmpId,
+              actorName,
+              actorRole,
+              entityType: 'Workflow',
+              entityId: existing.pcrfNo,
+              action: 'WORKFLOW_PARTIAL_APPROVE',
+              details: `${targetTrack} CFT approved Form 1. Awaiting ${waitingLabel} CFT approval.`,
+            }),
           ]);
           const updatedPartial = await fetchFullPCRF(existing.id);
           return res.json({ pcrf: updatedPartial });
         }
-        actionLabel = `${requiredTracks.join(' & ')} CFT Approved 01 Change Initiation`;
+        actionLabel = `${requiredTracks.join(' & ')} CFT Approved Change Initiation`;
       } else if (decision === 'REJECT') {
         if (targetTrack === 'Foundry') {
           form1Updated.cftCommentsFoundry = trimmedComments || 'Marked Not Feasible by Foundry CFT.';
@@ -344,6 +485,15 @@ exports.submitDecision = async (req, res) => {
         }
       }
     }
+
+    const nextStagePhase =
+      decision === 'RETURN'
+        ? 'FILLING'
+        : decision === 'APPROVE' && nextStatus !== 'Closed'
+          ? doesStageRequireInitiatorInput(nextStage)
+            ? 'FILLING'
+            : 'AWAITING_APPROVAL'
+          : 'AWAITING_APPROVAL';
 
     // Automatic Name & Date stamping across official forms
     const stamp = `${actorName} (${now})`;
@@ -498,6 +648,7 @@ exports.submitDecision = async (req, res) => {
       query(
         `UPDATE dbo.ChangeRequests
          SET currentStage = @nextStage,
+             stagePhase = @nextStagePhase,
              overallStatus = @nextStatus,
              workflowJson = @workflowJson,
              activityHistoryJson = @activityHistoryJson,
@@ -506,11 +657,50 @@ exports.submitDecision = async (req, res) => {
         {
           id: existing.id,
           nextStage,
+          nextStagePhase,
           nextStatus,
           workflowJson: JSON.stringify(workflow),
           activityHistoryJson: JSON.stringify(history),
         },
       ),
+    );
+
+    const returnedToInitiator =
+      decision === 'APPROVE' && nextStatus !== 'Closed' && nextStagePhase === 'FILLING';
+    const nextStageLabel = STAGE_LABELS[nextStage] || nextStage;
+
+    dbWrites.push(
+      createWorkflowNotification({
+        type: returnedToInitiator
+          ? 'New Task Assigned'
+          : decision === 'APPROVE'
+            ? 'Request Approved'
+            : decision === 'REJECT'
+              ? 'Request Rejected'
+              : 'Returned for Correction',
+        title: returnedToInitiator
+          ? `Next Stage Ready: ${nextStageLabel}`
+          : decision === 'APPROVE'
+            ? 'Stage Approved'
+            : decision === 'REJECT'
+              ? 'Request Rejected'
+              : 'Returned for Revision',
+        message: returnedToInitiator
+          ? `${actorName} approved the previous stage. Complete ${nextStageLabel} and submit for approval.`
+          : `${actorName} (${actorRole}): ${trimmedComments || 'Decision recorded.'}`,
+        pcrfId: existing.id,
+        pcrfNo: existing.pcrfNo,
+        targetRoles: ['EMPLOYEE', 'HOD', 'CFT', 'CFT_LEADER', 'PLANT_HEAD', 'ADMIN', 'COMPANY'],
+      }),
+      recordAuditLog({
+        actorId: actorEmpId,
+        actorName,
+        actorRole,
+        entityType: 'Workflow',
+        entityId: existing.pcrfNo,
+        action: `WORKFLOW_${decision}`,
+        details: `${decision} at stage ${existing.currentStage}. ${trimmedComments}`,
+      }),
     );
 
     await Promise.all(dbWrites);
@@ -534,7 +724,7 @@ exports.getAnalyticsSummary = async (req, res) => {
           companyId: req.user.companyId,
         }),
         query(
-          `SELECT currentStage, COUNT(*) AS count FROM dbo.ChangeRequests WHERE companyId = @companyId GROUP BY currentStage`,
+          `SELECT currentStage, stagePhase, COUNT(*) AS count FROM dbo.ChangeRequests WHERE companyId = @companyId GROUP BY currentStage, stagePhase`,
           { companyId: req.user.companyId },
         ),
         query(
@@ -551,7 +741,7 @@ exports.getAnalyticsSummary = async (req, res) => {
 
     const [totalRes, stageRes, statusRes] = await Promise.all([
       query(`SELECT COUNT(*) AS total FROM dbo.ChangeRequests`),
-      query(`SELECT currentStage, COUNT(*) AS count FROM dbo.ChangeRequests GROUP BY currentStage`),
+      query(`SELECT currentStage, stagePhase, COUNT(*) AS count FROM dbo.ChangeRequests GROUP BY currentStage, stagePhase`),
       query(`SELECT overallStatus, COUNT(*) AS count FROM dbo.ChangeRequests GROUP BY overallStatus`),
     ]);
 
@@ -569,7 +759,12 @@ exports.getAnalyticsSummary = async (req, res) => {
 exports.getNotifications = async (_req, res) => {
   try {
     const result = await query(`SELECT * FROM dbo.Notifications ORDER BY createdAt DESC`);
-    return res.json({ notifications: result.recordset });
+    const notifications = result.recordset.map((n) => ({
+      ...n,
+      read: Boolean(n.isRead),
+      targetRoles: typeof n.targetRolesJson === 'string' ? JSON.parse(n.targetRolesJson) : [],
+    }));
+    return res.json({ notifications });
   } catch (err) {
     console.error('workflowController.getNotifications error:', err);
     return res.status(500).json({ error: 'Unable to load notifications.' });

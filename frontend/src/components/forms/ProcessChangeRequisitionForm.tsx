@@ -229,8 +229,8 @@ export function ProcessChangeRequisitionForm({
             </div>
           </div>
 
-          {/* Classification + Change Category (3 types) + Foundry/Machine Shop Scope */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 pt-6 border-t border-[#E4E7EC]">
+          {/* Classification + Change Category (3 types) */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-6 border-t border-[#E4E7EC]">
             <div>
               <span className="field-label">Classification (4M)</span>
               <div className="flex flex-wrap gap-2">
@@ -275,48 +275,6 @@ export function ProcessChangeRequisitionForm({
                     }`}
                   >
                     {t}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <span className="field-label">Applicable Facility</span>
-              <div className="flex flex-wrap gap-2">
-                {(['Foundry', 'Machine Shop', 'Foundry & Machine Shop'] as const).map((sc) => (
-                  <button
-                    key={sc}
-                    type="button"
-                    disabled={readOnly}
-                    onClick={() => {
-                      if (readOnly) return;
-                      const targetFac: 'F' | 'M' | 'F&M' =
-                        sc === 'Foundry' ? 'F' : sc === 'Machine Shop' ? 'M' : 'F&M';
-                      const reasonApp: Form1PCRF['reasonFacilityApplicable'] =
-                        sc === 'Foundry'
-                          ? 'Foundry'
-                          : sc === 'Machine Shop'
-                            ? 'Machine Shop'
-                            : 'Both';
-                      setForm((prev) => ({
-                        ...prev,
-                        facilityScope: sc,
-                        reasonFacilityApplicable: reasonApp,
-                        particularsRows: prev.particularsRows.map((r) => ({
-                          ...r,
-                          targetFacility: targetFac,
-                        })),
-                      }));
-                    }}
-                    className={`h-8 px-3 rounded-lg text-xs font-semibold border whitespace-nowrap transition-colors ${
-                      readOnly ? 'cursor-default' : 'cursor-pointer'
-                    } ${
-                      form.facilityScope === sc
-                        ? 'bg-[#121417] text-white border-[#121417]'
-                        : 'bg-white text-[#111318] border-[#E4E7EC] hover:border-[#121417]'
-                    }`}
-                  >
-                    {sc}
                   </button>
                 ))}
               </div>

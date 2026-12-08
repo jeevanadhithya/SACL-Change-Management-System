@@ -30,6 +30,7 @@ import type {
 import { notifyError, notifySuccess } from '../utils/notify';
 import { getPartCompanyIds, partBelongsToCompany } from '../utils/workflow';
 import { RoleDisplayLabel, StatusText } from './ui/StatusBadge';
+import { AppTooltip } from './ui/Tooltip';
 
 interface CompanyViewPageProps {
   company: CompanyRecord;
@@ -413,14 +414,16 @@ export function CompanyViewPage({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="flex items-start gap-4">
           {onBack && (
-            <button
-              type="button"
-              onClick={onBack}
-              aria-label="Back to Companies list"
-              className="w-10 h-10 rounded-lg border border-[#D5DAE1] bg-white hover:bg-[#F8F9FB] hover:border-[#121417] text-[#111318] flex items-center justify-center transition-colors cursor-pointer shrink-0"
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </button>
+            <AppTooltip content="Back to Companies" side="bottom">
+              <button
+                type="button"
+                onClick={onBack}
+                aria-label="Back to Companies list"
+                className="w-10 h-10 rounded-lg border border-[#D5DAE1] bg-white hover:bg-[#F8F9FB] hover:border-[#121417] text-[#111318] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+            </AppTooltip>
           )}
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -462,7 +465,7 @@ export function CompanyViewPage({
             className="btn-primary"
           >
             <Plus className="w-4 h-4" />
-            <span>Initiate Process Change Requisition</span>
+            <span>New Change Request</span>
           </button>
         </div>
       </div>
@@ -733,14 +736,19 @@ export function CompanyViewPage({
                       placeholder="Set login password"
                       className="field-input !pr-10"
                     />
-                    <button
-                      type="button"
-                      aria-label={showNewPassword ? 'Hide new user password' : 'Show new user password'}
-                      onClick={() => setShowNewPassword((p) => !p)}
-                      className="absolute right-2 w-8 h-8 flex items-center justify-center text-[#5C6470] hover:text-[#111318] cursor-pointer"
+                    <AppTooltip
+                      content={showNewPassword ? 'Hide password' : 'Show password'}
+                      side="top"
                     >
-                      {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
+                      <button
+                        type="button"
+                        aria-label={showNewPassword ? 'Hide new user password' : 'Show new user password'}
+                        onClick={() => setShowNewPassword((p) => !p)}
+                        className="absolute right-2 w-8 h-8 flex items-center justify-center text-[#5C6470] hover:text-[#111318] cursor-pointer"
+                      >
+                        {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </AppTooltip>
                   </div>
                 </div>
                 <div>
@@ -987,14 +995,16 @@ export function CompanyViewPage({
                                       <Check className="w-4 h-4" />
                                       <span>Save</span>
                                     </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => setEditingUserId(null)}
-                                      className="w-8 h-8 rounded-lg border border-[#D5DAE1] bg-white text-[#5C6470] hover:text-[#111318] flex items-center justify-center cursor-pointer"
-                                      aria-label="Cancel user edit"
-                                    >
-                                      <X className="w-4 h-4" />
-                                    </button>
+                                    <AppTooltip content="Cancel" side="top">
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingUserId(null)}
+                                        className="w-8 h-8 rounded-lg border border-[#D5DAE1] bg-white text-[#5C6470] hover:text-[#111318] flex items-center justify-center cursor-pointer"
+                                        aria-label="Cancel user edit"
+                                      >
+                                        <X className="w-4 h-4" />
+                                      </button>
+                                    </AppTooltip>
                                   </div>
                                 </div>
                               </div>
@@ -1020,18 +1030,23 @@ export function CompanyViewPage({
                                       placeholder="Enter new password"
                                       className="field-input !pr-10"
                                     />
-                                    <button
-                                      type="button"
-                                      aria-label={showResetPassword ? 'Hide reset password' : 'Show reset password'}
-                                      onClick={() => setShowResetPassword((p) => !p)}
-                                      className="absolute right-2 w-8 h-8 flex items-center justify-center text-[#5C6470] hover:text-[#111318] cursor-pointer"
+                                    <AppTooltip
+                                      content={showResetPassword ? 'Hide password' : 'Show password'}
+                                      side="top"
                                     >
-                                      {showResetPassword ? (
-                                        <EyeOff className="w-4 h-4" />
-                                      ) : (
-                                        <Eye className="w-4 h-4" />
-                                      )}
-                                    </button>
+                                      <button
+                                        type="button"
+                                        aria-label={showResetPassword ? 'Hide reset password' : 'Show reset password'}
+                                        onClick={() => setShowResetPassword((p) => !p)}
+                                        className="absolute right-2 w-8 h-8 flex items-center justify-center text-[#5C6470] hover:text-[#111318] cursor-pointer"
+                                      >
+                                        {showResetPassword ? (
+                                          <EyeOff className="w-4 h-4" />
+                                        ) : (
+                                          <Eye className="w-4 h-4" />
+                                        )}
+                                      </button>
+                                    </AppTooltip>
                                   </div>
                                 </div>
                                 <div className="flex-1 min-w-[200px]">

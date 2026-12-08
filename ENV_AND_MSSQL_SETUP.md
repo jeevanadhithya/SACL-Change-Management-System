@@ -97,13 +97,13 @@ CLOUDFLARE_TUNNEL_TOKEN=optional_tunnel_token
 
 ## 3. Create & Initialize the MSSQL Database
 
-The repository provides a single unified idempotent SQL script at:
+The repository provides a single unified clean-rebuild SQL script at:
 
 ```text
 mssql/sacl_database.sql
 ```
 
-It creates the `[SACL]` database, all 15 relational tables, indexes, views, stored procedures, and the 8 core Sakthi Auto portal accounts (default password: `password123`).
+When executed, it automatically switches to `[master]`, closes active sessions and drops any existing `[SACL]` database if present, recreates a fresh `[SACL]` database without conflicts, and creates all 15 relational tables, indexes, views, stored procedures, OEM customer companies, departments, manufactured parts, and portal accounts (default password: `password123`).
 
 ### Option 1: Using SQL Server Management Studio (SSMS) — Recommended on Windows
 

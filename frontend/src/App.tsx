@@ -45,6 +45,7 @@ import type {
 } from './types/pcms';
 import { notifyError, notifySuccess, Toaster } from './utils/notify';
 import { createEmptyOfficialFormTemplate } from './utils/workflow';
+import { AppTooltipProvider } from './components/ui/Tooltip';
 
 const STORAGE_KEY = 'sacl_pcms_user';
 
@@ -380,10 +381,10 @@ export default function App() {
 
   if (!user) {
     return (
-      <>
+      <AppTooltipProvider>
         <Toaster />
         <LoginPage onLoginSuccess={handleLoginSuccess} />
-      </>
+      </AppTooltipProvider>
     );
   }
 
@@ -402,22 +403,22 @@ export default function App() {
   const canCreatePCRF = PCRF_CREATOR_ROLES.includes(user.role);
 
   const navMeta: Record<NavSectionKey, { title: string; crumbs: string[] }> = {
-    dashboard: { title: 'Dashboard', crumbs: ['Sakthi Auto Component Limited', 'Dashboard'] },
-    pcrfs: { title: 'Change Requests', crumbs: ['Sakthi Auto Component Limited', 'Change Requests'] },
+    dashboard: { title: 'Dashboard', crumbs: ['Sakthi Auto', 'Dashboard'] },
+    pcrfs: { title: 'Change Requests', crumbs: ['Sakthi Auto', 'Change Requests'] },
     'create-pcrf': {
-      title: 'Initiate Process Change Requisition',
-      crumbs: ['Sakthi Auto Component Limited', 'Initiate Process Change Requisition'],
+      title: 'New Change Request',
+      crumbs: ['Change Requests', 'New Request'],
     },
-    approvals: { title: 'Approval Center', crumbs: ['Sakthi Auto Component Limited', 'Approval Center'] },
-    'forms-hub': { title: 'Quality & Change Forms', crumbs: ['Engineering', 'Quality & Change Forms'] },
-    tasks: { title: 'My Tasks', crumbs: ['Sakthi Auto Component Limited', 'My Tasks'] },
-    notifications: { title: 'Notifications', crumbs: ['Sakthi Auto Component Limited', 'Notifications'] },
-    reports: { title: 'Reports & Analytics', crumbs: ['Engineering', 'Reports'] },
+    approvals: { title: 'Approval Center', crumbs: ['Sakthi Auto', 'Approval Center'] },
+    'forms-hub': { title: 'Quality Forms', crumbs: ['Engineering', 'Quality Forms'] },
+    tasks: { title: 'My Tasks', crumbs: ['Sakthi Auto', 'My Tasks'] },
+    notifications: { title: 'Notifications', crumbs: ['Sakthi Auto', 'Notifications'] },
+    reports: { title: 'Reports', crumbs: ['Engineering', 'Reports'] },
     documents: { title: 'Document Center', crumbs: ['Engineering', 'Documents'] },
     users: { title: 'Users & Roles', crumbs: ['Administration', 'Users & Roles'] },
     companies: { title: 'Companies', crumbs: ['Administration', 'Companies'] },
     'add-company': { title: 'Add Company', crumbs: ['Administration', 'Companies', 'Add Company'] },
-    departments: { title: 'Departments & CFT', crumbs: ['Administration', 'Departments'] },
+    departments: { title: 'Departments', crumbs: ['Administration', 'Departments'] },
     'audit-logs': { title: 'Audit Logs', crumbs: ['Administration', 'Audit Logs'] },
     profile: { title: 'My Profile', crumbs: ['Account', 'My Profile'] },
   };
@@ -435,7 +436,7 @@ export default function App() {
     : navMeta[activeNav];
 
   return (
-    <>
+    <AppTooltipProvider>
       <Toaster />
       <div className={(printRecord && printPreview) || blankTemplatePreview ? 'no-print' : undefined}>
         <AppShell
@@ -698,6 +699,6 @@ export default function App() {
           onClose={() => setBlankTemplatePreview(null)}
         />
       )}
-    </>
+    </AppTooltipProvider>
   );
 }

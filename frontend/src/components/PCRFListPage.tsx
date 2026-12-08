@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ArrowUpRight, Filter, Plus } from 'lucide-react';
 import type { ChangeRequestRecord, CompanyRecord } from '../types/pcms';
 import { StatusText } from './ui/StatusBadge';
+import { AppTooltip } from './ui/Tooltip';
 import { getEffectiveStagePhase, WORKFLOW_STAGE_ORDER } from '../utils/workflow';
 
 interface PCRFListPageProps {
@@ -43,8 +44,8 @@ export function PCRFListPage({
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <h2 className="text-2xl leading-8 font-bold text-[#0F172A] tracking-tight">
-          All Process Change Requests
+        <h2 className="text-[28px] leading-[34px] font-bold text-[#111318] tracking-tight">
+          Change Requests
         </h2>
         {canCreatePCRF && (
           <button
@@ -53,57 +54,61 @@ export function PCRFListPage({
             className="btn-primary shrink-0"
           >
             <Plus className="w-4 h-4" />
-            <span>Initiate Process Change Requisition</span>
+            <span>New Change Request</span>
           </button>
         )}
       </div>
 
       {/* Filter Bar */}
-      <div className="surface-card p-4 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-1 p-1 bg-[#F1F5F9] rounded-md overflow-x-auto no-scrollbar max-w-full">
-          {['ALL', 'In Review', 'In Implementation', 'Returned', 'Closed', 'Rejected'].map((st) => (
-            <button
-              key={st}
-              type="button"
-              onClick={() => setStatusFilter(st)}
-              className={`h-8 px-3.5 rounded text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+      <div className="surface-card p-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full">
+            {['ALL', 'In Review', 'In Implementation', 'Returned', 'Closed', 'Rejected'].map((st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => setStatusFilter(st)}
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                   statusFilter === st
                     ? 'bg-[#121417] text-white'
-                    : 'text-[#5C6470] hover:text-[#111318]'
-              }`}
-            >
-              {st === 'ALL' ? 'All Requests' : st}
-            </button>
-          ))}
-        </div>
+                    : 'text-[#5C6470] hover:text-[#111318] hover:bg-[#F4F5F7]'
+                }`}
+              >
+                {st === 'ALL' ? 'All Requests' : st}
+              </button>
+            ))}
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Filter className="w-4 h-4 text-[#526075] shrink-0" />
-          {companies.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2.5">
+            <AppTooltip content="Filters" side="top">
+              <Filter className="w-4 h-4 text-[#5C6470] shrink-0" />
+            </AppTooltip>
+            {companies.length > 0 && (
+              <select
+                aria-label="Filter by company or plant unit"
+                value={companyFilter}
+                onChange={(e) => setCompanyFilter(e.target.value)}
+                className="h-9 px-3 text-xs font-semibold text-[#111318] border border-[#D4D8E0] rounded-md bg-white hover:border-[#121417] focus:outline-none focus:border-[#F28C00] cursor-pointer"
+              >
+                <option value="ALL">All Companies / Units</option>
+                {companies.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.code} — {c.unitName || c.name}
+                  </option>
+                ))}
+              </select>
+            )}
             <select
-              aria-label="Filter by company or plant unit"
-              value={companyFilter}
-              onChange={(e) => setCompanyFilter(e.target.value)}
-              className="h-9 px-3 text-xs font-semibold text-[#111318] border border-[#D4D8E0] rounded-md bg-white focus:outline-none focus:border-[#F28C00]"
+              aria-label="Filter by facility"
+              value={facilityFilter}
+              onChange={(e) => setFacilityFilter(e.target.value)}
+              className="h-9 px-3 text-xs font-semibold text-[#111318] border border-[#D4D8E0] rounded-md bg-white hover:border-[#121417] focus:outline-none focus:border-[#F28C00] cursor-pointer"
             >
-              <option value="ALL">All Companies / Units</option>
-              {companies.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.code} — {c.unitName || c.name}
-                </option>
-              ))}
+              <option value="ALL">All Facilities</option>
+              <option value="Foundry">Foundry</option>
+              <option value="Machine Shop">Machine Shop</option>
             </select>
-          )}
-          <select
-            aria-label="Filter by facility"
-            value={facilityFilter}
-            onChange={(e) => setFacilityFilter(e.target.value)}
-            className="h-9 px-3 text-xs font-semibold text-[#111318] border border-[#D4D8E0] rounded-md bg-white focus:outline-none focus:border-[#F28C00]"
-          >
-            <option value="ALL">All Facilities</option>
-            <option value="Foundry">Foundry</option>
-            <option value="Machine Shop">Machine Shop</option>
-          </select>
+          </div>
         </div>
       </div>
 
@@ -142,7 +147,12 @@ export function PCRFListPage({
                       className="hover:bg-[#F8FAFC] transition-colors cursor-pointer"
                     >
                       <td className="py-4 px-6 font-mono text-xs font-bold text-[#0F172A] whitespace-nowrap">
-                        {p.pcrfNo}
+                        <AppTooltip
+                          content="Product Code / Sequence / Iteration"
+                          side="right"
+                        >
+                          <span>{p.pcrfNo}</span>
+                        </AppTooltip>
                       </td>
                       <td className="py-4 px-4">
                         <p className="font-semibold text-[#0F172A]">{p.form1.partName}</p>

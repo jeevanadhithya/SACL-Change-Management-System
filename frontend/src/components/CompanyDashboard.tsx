@@ -27,6 +27,7 @@ import type {
 import { partBelongsToCompany, WORKFLOW_STAGE_ORDER } from '../utils/workflow';
 import { notifyError, notifySuccess } from '../utils/notify';
 import { RoleDisplayLabel, StatusText } from './ui/StatusBadge';
+import { AppTooltip } from './ui/Tooltip';
 import type { PrintFormSelection } from './print/OfficialFormsPrintTemplates';
 
 interface CompanyDashboardProps {
@@ -190,13 +191,9 @@ export function CompanyDashboard({
             <span className="text-[#D5DAE1]">·</span>
             <span className="font-semibold text-emerald-700">Customer Company Portal</span>
           </div>
-          <h2 className="text-2xl leading-8 font-extrabold text-[#111318] tracking-tight">
+          <h2 className="text-[28px] leading-[34px] font-bold text-[#111318] tracking-tight">
             {companyName}
           </h2>
-          <p className="text-xs text-[#5C6470]">
-            Product &amp; Process Change Request Portal · Components manufactured by Sakthi Auto Component Limited for{' '}
-            {companyName}
-          </p>
           <p className="text-xs text-[#5C6470]">
             {unitName} · Signed in as <strong className="text-[#111318]">{user.name}</strong> (
             <span className="font-mono">{user.username || user.employeeId}</span>)
@@ -213,7 +210,7 @@ export function CompanyDashboard({
             className="btn-secondary"
           >
             <UserPlus className="w-4 h-4" />
-            <span>Create Company User</span>
+            <span>Add User</span>
           </button>
           <button
             type="button"
@@ -221,7 +218,7 @@ export function CompanyDashboard({
             className="btn-primary"
           >
             <Plus className="w-4 h-4" />
-            <span>Initiate Process Change Requisition</span>
+            <span>New Change Request</span>
           </button>
         </div>
       </div>
@@ -273,7 +270,7 @@ export function CompanyDashboard({
             <span>Company Users</span>
             <Users className="w-4 h-4 text-[#F28C00]" />
           </div>
-          <p className="text-[32px] leading-10 font-extrabold text-[#111318] mt-4 tabular-nums">
+          <p className="kpi-value text-[#111318] mt-4">
             {companyUsers.length}
           </p>
           <p className="text-xs text-[#D97700] font-semibold mt-2">Manage Team Logins →</p>
@@ -288,7 +285,7 @@ export function CompanyDashboard({
             <span>Manufactured Parts</span>
             <Package className="w-4 h-4 text-[#F28C00]" />
           </div>
-          <p className="text-[32px] leading-10 font-extrabold text-[#D97700] mt-4 tabular-nums">
+          <p className="kpi-value text-[#D97700] mt-4">
             {companyParts.length}
           </p>
           <p className="text-xs text-[#5C6470] mt-2">Parts &amp; drawings →</p>
@@ -303,7 +300,7 @@ export function CompanyDashboard({
             <span>Change Requests</span>
             <FileText className="w-4 h-4 text-[#111318]" />
           </div>
-          <p className="text-[32px] leading-10 font-extrabold text-[#111318] mt-4 tabular-nums">
+          <p className="kpi-value text-[#111318] mt-4">
             {companyPcrfs.length}
           </p>
           <p className="text-xs text-[#5C6470] mt-2">Company PCRFs →</p>
@@ -314,7 +311,7 @@ export function CompanyDashboard({
             <span>Completed &amp; Closed</span>
             <CheckCircle2 className="w-4 h-4 text-emerald-600" />
           </div>
-          <p className="text-[32px] leading-10 font-extrabold text-emerald-700 mt-4 tabular-nums">
+          <p className="kpi-value text-emerald-700 mt-4">
             {closedPcrfsCount}
           </p>
           <p className="text-xs text-[#5C6470] mt-2">PPAP &amp; PSW approved</p>
@@ -325,10 +322,10 @@ export function CompanyDashboard({
       <div className="surface-card flex flex-wrap items-center gap-2 p-2 w-fit">
         {(
           [
-            { key: 'overview', label: 'All Company Sections' },
-            { key: 'users', label: `Company Users (${companyUsers.length})` },
-            { key: 'parts', label: `Manufactured Parts (${companyParts.length})` },
-            { key: 'documents', label: `Related Documents (${companyPcrfs.length})` },
+            { key: 'overview', label: 'Overview' },
+            { key: 'users', label: `Users (${companyUsers.length})` },
+            { key: 'parts', label: `Parts (${companyParts.length})` },
+            { key: 'documents', label: `Documents (${companyPcrfs.length})` },
           ] as const
         ).map((t) => (
           <button
@@ -418,13 +415,19 @@ export function CompanyDashboard({
                       placeholder="Set login password"
                       className="field-input !pr-10"
                     />
-                    <button
-                      type="button"
-                      onClick={() => setShowNewPassword((v) => !v)}
-                      className="absolute right-2 w-8 h-8 flex items-center justify-center text-[#5C6470] hover:text-[#111318] cursor-pointer"
+                    <AppTooltip
+                      content={showNewPassword ? 'Hide password' : 'Show password'}
+                      side="top"
                     >
-                      {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
+                      <button
+                        type="button"
+                        aria-label={showNewPassword ? 'Hide password' : 'Show password'}
+                        onClick={() => setShowNewPassword((v) => !v)}
+                        className="absolute right-2 w-8 h-8 flex items-center justify-center text-[#5C6470] hover:text-[#111318] cursor-pointer"
+                      >
+                        {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </AppTooltip>
                   </div>
                 </div>
                 <div>
@@ -536,10 +539,10 @@ export function CompanyDashboard({
               </div>
               <div>
                 <h3 className="text-sm font-bold text-[#111318]">
-                  Components Manufactured by Sakthi Auto for {companyName} ({companyParts.length})
+                  Manufactured Parts ({companyParts.length})
                 </h3>
                 <p className="text-xs text-[#5C6470]">
-                  Active components supplied by Sakthi Auto Component Limited to {companyName}.
+                  Components supplied by Sakthi Auto to {companyName}.
                 </p>
               </div>
             </div>
@@ -767,7 +770,7 @@ export function CompanyDashboard({
               className="btn-compact bg-[#121417] hover:bg-[#F28C00] text-white"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Initiate Requisition</span>
+              <span>New Request</span>
             </button>
           </div>
           <div className="overflow-x-auto no-scrollbar">
@@ -883,7 +886,7 @@ export function CompanyDashboard({
                               className="btn-compact bg-[#F28C00] hover:bg-[#D97700] text-white"
                             >
                               <Printer className="w-3.5 h-3.5" />
-                              <span>Print Complete Report</span>
+                              <span>Print Full Report</span>
                             </button>
                           ) : (
                             <button
@@ -892,7 +895,7 @@ export function CompanyDashboard({
                               className="btn-compact border border-[#D5DAE1] bg-white hover:border-[#F28C00] hover:text-[#D97700] text-[#111318]"
                             >
                               <Eye className="w-3.5 h-3.5" />
-                              <span>Preview Print Format</span>
+                              <span>Print Preview</span>
                             </button>
                           ))}
                         <button
@@ -900,7 +903,7 @@ export function CompanyDashboard({
                           onClick={() => onOpenPCRF(p.id)}
                           className="btn-compact bg-[#121417] hover:bg-[#F28C00] text-white"
                         >
-                          <span>Open Dossier</span>
+                          <span>Open</span>
                           <ArrowUpRight className="w-3.5 h-3.5" />
                         </button>
                       </div>

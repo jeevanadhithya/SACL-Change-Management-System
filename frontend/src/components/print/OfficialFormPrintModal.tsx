@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Eye, Lock, Printer, X } from 'lucide-react';
+import { Eye, Lock, Printer, X, ZoomIn, ZoomOut } from 'lucide-react';
 import type { ChangeRequestRecord } from '../../types/pcms';
+import { printOfficialSheets } from '../../utils/printOfficialSheets';
 import {
   OfficialFormRenderer,
   type PrintFormSelection,
@@ -14,16 +15,23 @@ interface OfficialFormPrintModalProps {
   onClose: () => void;
 }
 
-const FORM_OPTIONS: Array<{ key: PrintFormSelection; label: string; code: string }> = [
-  { key: 'complete', label: 'All 7 Forms', code: 'ALL' },
-  { key: 'form1', label: '01 PCRF', code: 'QF/07/MRO-15' },
-  { key: 'form5', label: '02 Change Tracking', code: 'QF/07/MRO-03' },
-  { key: 'form2', label: '03 Feasibility', code: 'QF/07/MRO-02' },
-  { key: 'form3', label: '04 Risk Analysis', code: 'QF/07/MKT-14' },
-  { key: 'form4', label: '05 Timing Plan', code: 'QF/07/MKT-08' },
-  { key: 'form6', label: '06 PTR Form', code: 'QF/07/MRO-16' },
-  { key: 'form7', label: '07 PPAP Report', code: 'QF/07/MRO-05' },
+const FORM_OPTIONS: Array<{
+  key: PrintFormSelection;
+  label: string;
+  code: string;
+  orientation: 'portrait' | 'landscape' | 'mixed';
+}> = [
+  { key: 'complete', label: 'All 7 Forms', code: 'ALL', orientation: 'mixed' },
+  { key: 'form1', label: '01 PCRF', code: 'QF/07/MRO-15', orientation: 'portrait' },
+  { key: 'form5', label: '02 Change Tracking', code: 'QF/07/MRO-03', orientation: 'landscape' },
+  { key: 'form2', label: '03 Feasibility', code: 'QF/07/MRO-02', orientation: 'portrait' },
+  { key: 'form3', label: '04 Risk Analysis', code: 'QF/07/MKT-14', orientation: 'portrait' },
+  { key: 'form4', label: '05 Timing Plan', code: 'QF/07/MKT-08', orientation: 'landscape' },
+  { key: 'form6', label: '06 PTR Form', code: 'QF/07/MRO-16', orientation: 'portrait' },
+  { key: 'form7', label: '07 PPAP Report', code: 'QF/07/MRO-05', orientation: 'portrait' },
 ];
+
+const ZOOM_STEPS = [70, 85, 100] as const;
 
 export function OfficialFormPrintModal({
   record,
@@ -34,9 +42,18 @@ export function OfficialFormPrintModal({
   const isCompleted = record.overallStatus === 'Closed';
   const canPrint = isBlankTemplate || isCompleted;
   const [activeForm, setActiveForm] = useState<PrintFormSelection>(initialForm);
-  const isLandscape = activeForm === 'form4' || activeForm === 'form5';
-  const isWide = isLandscape || activeForm === 'complete';
+  const [zoomPct, setZoomPct] = useState<number>(100);
+  const [printing, setPrinting] = useState(false);
+  const sheetsContainerRef = useRef<HTMLDivElement | null>(null);
+
   const selectedOpt = FORM_OPTIONS.find((o) => o.key === activeForm);
+  const isLandscape = selectedOpt?.orientation === 'landscape';
+  const orientationBadge =
+    selectedOpt?.orientation === 'landscape'
+      ? 'A4 Landscape · 297 × 210 mm'
+      : selectedOpt?.orientation === 'mixed'
+        ? 'A4 Portrait & Landscape'
+        : 'A4 Portrait · 210 × 297 mm';
 
   useEffect(() => {
     document.body.dataset.printingOfficialForm = activeForm;
@@ -55,6 +72,35 @@ export function OfficialFormPrintModal({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
+  async function handlePrint() {
+    if (!canPrint || printing) return;
+    const container = sheetsContainerRef.current;
+    if (!container) {
+      window.print();
+      return;
+    }
+    setPrinting(true);
+    try {
+      const titleSuffix = isBlankTemplate
+        ? `Blank_${selectedOpt?.label || 'Forms'}`
+        : `${record.pcrfNo}_${selectedOpt?.label || 'Report'}`;
+      await printOfficialSheets({
+        container,
+        documentTitle: `Sakthi_Auto_${titleSuffix}`.replace(/\s+/g, '_'),
+        defaultOrientation: isLandscape ? 'landscape' : 'portrait',
+      });
+    } finally {
+      setPrinting(false);
+    }
+  }
+
+  function stepZoom(delta: number) {
+    const idx = ZOOM_STEPS.indexOf(zoomPct as (typeof ZOOM_STEPS)[number]);
+    const safeIdx = idx === -1 ? ZOOM_STEPS.length - 1 : idx;
+    const nextIdx = Math.max(0, Math.min(ZOOM_STEPS.length - 1, safeIdx + delta));
+    setZoomPct(ZOOM_STEPS[nextIdx]);
+  }
+
   const modalContent = (
     <div
       role="dialog"
@@ -66,13 +112,13 @@ export function OfficialFormPrintModal({
             ? 'Complete Change Process Report Print View'
             : 'Print Format Verification Preview'
       }
-      className="fixed inset-0 z-50 bg-[#121417]/90 backdrop-blur-xs flex flex-col overflow-y-auto no-scrollbar official-print-portal"
+      className="fixed inset-0 z-50 bg-[#1B1E24]/95 backdrop-blur-xs flex flex-col overflow-y-auto official-print-portal"
     >
       <style>{`
         @media print {
           @page {
             size: ${isLandscape ? 'A4 landscape' : 'A4 portrait'};
-            margin: ${isLandscape ? '6mm' : '7mm'};
+            margin: 0;
           }
         }
       `}</style>
@@ -112,22 +158,53 @@ export function OfficialFormPrintModal({
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <span className="hidden xl:inline-flex items-center px-2.5 py-1 rounded bg-white/5 border border-white/10 text-[11px] font-medium text-neutral-300 tabular-nums">
+            {orientationBadge}
+          </span>
+
+          <div className="inline-flex items-center rounded-md bg-[#242424] border border-white/10 overflow-hidden">
+            <button
+              type="button"
+              aria-label="Zoom out"
+              disabled={zoomPct <= ZOOM_STEPS[0]}
+              onClick={() => stepZoom(-1)}
+              className="p-1.5 text-neutral-300 hover:text-white hover:bg-white/10 disabled:opacity-40 cursor-pointer"
+            >
+              <ZoomOut className="w-3.5 h-3.5" />
+            </button>
+            <span className="px-2 text-[11px] font-semibold tabular-nums text-neutral-200 select-none">
+              {zoomPct}%
+            </span>
+            <button
+              type="button"
+              aria-label="Zoom in"
+              disabled={zoomPct >= ZOOM_STEPS[ZOOM_STEPS.length - 1]}
+              onClick={() => stepZoom(1)}
+              className="p-1.5 text-neutral-300 hover:text-white hover:bg-white/10 disabled:opacity-40 cursor-pointer"
+            >
+              <ZoomIn className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
           {canPrint ? (
             <button
               type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#F28C00] hover:bg-[#D97700] text-white text-xs font-semibold cursor-pointer"
+              disabled={printing}
+              onClick={handlePrint}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#F28C00] hover:bg-[#D97700] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer transition-colors"
             >
               <Printer className="w-4 h-4" />
               <span>
-                {isBlankTemplate
-                  ? activeForm === 'complete'
-                    ? 'Print All Blank Templates'
-                    : 'Print Blank Form'
-                  : activeForm === 'complete'
-                    ? 'Print Complete Change Process Report'
-                    : 'Print Selected Form'}
+                {printing
+                  ? 'Preparing A4 Print...'
+                  : isBlankTemplate
+                    ? activeForm === 'complete'
+                      ? 'Print All Blank Templates'
+                      : 'Print Blank Form'
+                    : activeForm === 'complete'
+                      ? 'Print Complete Change Process Report'
+                      : 'Print Selected Form'}
               </span>
             </button>
           ) : (
@@ -147,14 +224,12 @@ export function OfficialFormPrintModal({
         </div>
       </div>
 
-      {/* Paper Sheet Container */}
-      <div className="flex-1 w-full max-w-full p-3 sm:p-8 overflow-x-auto no-scrollbar official-print-stage">
+      {/* True A4 Sheet Stage */}
+      <div className="flex-1 w-full max-w-full px-4 py-6 sm:px-8 sm:py-8 overflow-x-auto official-print-stage">
         <div
-          className={`bg-white mx-auto shadow-2xl p-6 official-print-paper ${
-            isWide
-              ? 'w-fit min-w-[960px] max-w-[1160px]'
-              : 'w-full min-w-[760px] max-w-[880px]'
-          }`}
+          ref={sheetsContainerRef}
+          className="official-print-paper mx-auto"
+          style={zoomPct !== 100 ? { zoom: `${zoomPct}%` } : undefined}
         >
           <OfficialFormRenderer
             record={record}

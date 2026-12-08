@@ -1,4 +1,5 @@
 const { query } = require('../config/db');
+const { canUserEditStageForm } = require('../utils/formSync');
 const { fetchFullPCRF } = require('./processChangeRequisitionFormController');
 
 function validateSequentialPTR(data) {
@@ -24,6 +25,9 @@ exports.getPtrInitiationForm = async (req, res) => {
   try {
     const pcrf = await fetchFullPCRF(req.params.id);
     if (!pcrf) return res.status(404).json({ error: 'Change request not found.' });
+    if (req.user?.role === 'COMPANY' && pcrf.companyId !== req.user.companyId) {
+      return res.status(403).json({ error: 'Access denied to another company change request.' });
+    }
     return res.json({ form6: pcrf.form6 });
   } catch (err) {
     console.error('ptrInitiationFormController.get error:', err);
@@ -39,30 +43,41 @@ exports.savePtrInitiationForm = async (req, res) => {
       return res.status(400).json({ error: 'PTR Initiation Form payload is required.' });
     }
 
+    const existing = await fetchFullPCRF(id);
+    if (!existing) return res.status(404).json({ error: 'Change request not found.' });
+    if (req.user?.role === 'COMPANY' && existing.companyId !== req.user.companyId) {
+      return res.status(403).json({ error: 'Access denied to another company change request.' });
+    }
+    if (!canUserEditStageForm(req.user, existing, 'form6')) {
+      return res.status(403).json({ error: 'You do not have permission to edit this form in its current stage.' });
+    }
+
     const gateError = validateSequentialPTR(data);
     if (gateError) {
       return res.status(400).json({ error: gateError });
     }
 
-    await query(
-      `UPDATE dbo.Form6_PTR
-       SET ptr1Status = @ptr1Status,
-           ptr2Status = @ptr2Status,
-           ptr3Status = @ptr3Status,
-           formDataJson = @json,
-           updatedAt = SYSUTCDATETIME()
-       WHERE pcrfId = @id`,
-      {
-        id,
-        ptr1Status: data.ptr1?.sampleStatus || 'Pending',
-        ptr2Status: data.ptr2?.sampleStatus || 'Pending',
-        ptr3Status: data.ptr3?.sampleStatus || 'Pending',
-        json: JSON.stringify(data),
-      },
-    );
+    await Promise.all([
+      query(
+        `UPDATE dbo.Form6_PTR
+         SET ptr1Status = @ptr1Status,
+             ptr2Status = @ptr2Status,
+             ptr3Status = @ptr3Status,
+             formDataJson = @json,
+             updatedAt = SYSUTCDATETIME()
+         WHERE pcrfId = @id`,
+        {
+          id: existing.id,
+          ptr1Status: data.ptr1?.sampleStatus || 'Pending',
+          ptr2Status: data.ptr2?.sampleStatus || 'Pending',
+          ptr3Status: data.ptr3?.sampleStatus || 'Pending',
+          json: JSON.stringify(data),
+        },
+      ),
+      query(`UPDATE dbo.ChangeRequests SET updatedAt = SYSUTCDATETIME() WHERE id = @id`, { id: existing.id }),
+    ]);
 
-    const pcrf = await fetchFullPCRF(id);
-    if (!pcrf) return res.status(404).json({ error: 'Change request not found.' });
+    const pcrf = await fetchFullPCRF(existing.id);
     return res.json({ pcrf });
   } catch (err) {
     console.error('ptrInitiationFormController.save error:', err);

@@ -1,3 +1,167 @@
+const STAGE_ORDER = [
+  'PCRF',
+  'CHANGE_CHECKLIST',
+  'FEASIBILITY',
+  'RISK_ANALYSIS',
+  'INTERNAL_APPROVAL',
+  'TIMING_PLAN',
+  'PTR',
+  'PPAP',
+  'CLOSEOUT_SOPS',
+  'CLOSURE',
+];
+
+const STAGE_LABELS = {
+  PCRF: 'Change Initiation',
+  CHANGE_CHECKLIST: 'Change Tracking',
+  FEASIBILITY: 'Feasibility Report',
+  RISK_ANALYSIS: 'Risk Analysis',
+  INTERNAL_APPROVAL: 'Unit Head Approval',
+  TIMING_PLAN: 'Timing Plan',
+  PTR: 'PTR Initiation',
+  PPAP: 'PPAP Initiation',
+  CLOSEOUT_SOPS: 'SOP & Control Update',
+  CLOSURE: 'Final Closure',
+};
+
+const STAGE_APPROVER_ROLES = {
+  PCRF: ['HOD', 'HOF', 'COF', 'CFT', 'CFT_LEADER', 'ADMIN'],
+  CHANGE_CHECKLIST: ['CFT', 'CFT_LEADER', 'HOD', 'COF', 'ADMIN'],
+  FEASIBILITY: ['CFT', 'CFT_LEADER', 'COF', 'ADMIN'],
+  RISK_ANALYSIS: ['CFT', 'CFT_LEADER', 'ADMIN'],
+  INTERNAL_APPROVAL: ['PLANT_HEAD', 'HOF', 'COF', 'ADMIN'],
+  TIMING_PLAN: ['CFT_LEADER', 'PLANT_HEAD', 'COF', 'ADMIN'],
+  PTR: ['CFT', 'CFT_LEADER', 'HOD', 'ADMIN'],
+  PPAP: ['CFT_LEADER', 'PLANT_HEAD', 'HOF', 'CFT', 'ADMIN'],
+  CLOSEOUT_SOPS: ['CFT', 'CFT_LEADER', 'HOD', 'PLANT_HEAD', 'ADMIN'],
+  CLOSURE: ['PLANT_HEAD', 'CFT_LEADER', 'ADMIN'],
+};
+
+function doesStageRequireInitiatorInput(stageKey) {
+  return [
+    'CHANGE_CHECKLIST',
+    'FEASIBILITY',
+    'RISK_ANALYSIS',
+    'TIMING_PLAN',
+    'PTR',
+    'PPAP',
+    'CLOSEOUT_SOPS',
+  ].includes(stageKey);
+}
+
+function getEffectiveStagePhase(record) {
+  if (record?.stagePhase === 'FILLING' || record?.stagePhase === 'AWAITING_APPROVAL') {
+    return record.stagePhase;
+  }
+  if (record?.overallStatus === 'Returned' || record?.overallStatus === 'Draft') {
+    return 'FILLING';
+  }
+  return 'AWAITING_APPROVAL';
+}
+
+function getStageFormKey(stageKey) {
+  switch (stageKey) {
+    case 'PCRF':
+    case 'INTERNAL_APPROVAL':
+      return 'form1';
+    case 'CHANGE_CHECKLIST':
+    case 'CLOSEOUT_SOPS':
+      return 'form5';
+    case 'FEASIBILITY':
+      return 'form2';
+    case 'RISK_ANALYSIS':
+      return 'form3';
+    case 'TIMING_PLAN':
+      return 'form4';
+    case 'PTR':
+      return 'form6';
+    case 'PPAP':
+      return 'form7';
+    default:
+      return null;
+  }
+}
+
+function getStageApproverLabel(stageKey, facilityScope) {
+  switch (stageKey) {
+    case 'PCRF':
+      if (facilityScope === 'Foundry') return 'Foundry CFT';
+      if (facilityScope === 'Machine Shop') return 'Machine Shop CFT';
+      return 'Foundry & Machine Shop CFT';
+    case 'CHANGE_CHECKLIST':
+      return 'CFT / HOD';
+    case 'FEASIBILITY':
+      return 'CFT Feasibility Gate';
+    case 'RISK_ANALYSIS':
+      return 'CFT Risk Review';
+    case 'INTERNAL_APPROVAL':
+      return 'Unit Head / Plant Head';
+    case 'TIMING_PLAN':
+      return 'CFT Leader / Plant Head';
+    case 'PTR':
+      return 'CFT PTR Gate';
+    case 'PPAP':
+      return 'CFT / Plant Head PPAP Gate';
+    case 'CLOSEOUT_SOPS':
+      return 'CFT / HOD Verification';
+    case 'CLOSURE':
+      return 'Plant Head / CFT Leader';
+    default:
+      return 'Approving Authority';
+  }
+}
+
+function canUserEditStageForm(user, record, formKey) {
+  if (!user || !record) return false;
+  if (record.overallStatus === 'Closed' || record.overallStatus === 'Rejected') {
+    return user.role === 'ADMIN';
+  }
+  if (user.role === 'ADMIN') return true;
+  const phase = getEffectiveStagePhase(record);
+  const activeFormKey = getStageFormKey(record.currentStage);
+
+  if (user.role === 'EMPLOYEE') {
+    return phase === 'FILLING' && activeFormKey === formKey;
+  }
+  if (user.role === 'COMPANY') {
+    if (!user.companyId || record.companyId !== user.companyId) return false;
+    return phase === 'FILLING' && activeFormKey === formKey;
+  }
+  return true;
+}
+
+function canUserSubmitStageForApproval(user, record) {
+  if (!user || !record) return false;
+  if (record.overallStatus === 'Closed' || record.overallStatus === 'Rejected') {
+    return false;
+  }
+  if (getEffectiveStagePhase(record) !== 'FILLING') {
+    return false;
+  }
+  if (user.role === 'ADMIN') return true;
+  if (user.role === 'COMPANY') {
+    return Boolean(user.companyId && record.companyId === user.companyId);
+  }
+  if (user.role === 'EMPLOYEE') return true;
+  return ['CFT', 'CFT_LEADER', 'HOD', 'COF', 'HOF'].includes(user.role);
+}
+
+function canUserApproveFacilityTrack(user, track) {
+  if (!user) return false;
+  if (user.role === 'ADMIN' || user.role === 'CFT_LEADER' || user.role === 'COF') {
+    return true;
+  }
+  if (user.role === 'HOF') {
+    return track === 'Foundry' || user.facility === 'Foundry';
+  }
+  if (user.role === 'HOD' || user.role === 'CFT') {
+    if (user.facility === 'Foundry') return track === 'Foundry';
+    if (user.facility === 'Machine Shop') return track === 'Machine Shop';
+    return true;
+  }
+  return false;
+}
+
 function hydrateChangeRequest(row, forms = {}) {
   const safeParse = (raw, fallback) => {
     try {
@@ -20,6 +184,7 @@ function hydrateChangeRequest(row, forms = {}) {
     updatedAt: row.updatedAt ? new Date(row.updatedAt).toISOString().slice(0, 10) : '',
     dueDate: row.dueDate,
     currentStage: row.currentStage,
+    stagePhase: getEffectiveStagePhase(row),
     overallStatus: row.overallStatus,
     workflow: safeParse(row.workflowJson, []),
     documents: safeParse(row.documentsJson, []),
@@ -97,6 +262,16 @@ function syncDownstreamFromPCRF(form1, existingForms) {
 }
 
 module.exports = {
+  STAGE_ORDER,
+  STAGE_LABELS,
+  STAGE_APPROVER_ROLES,
+  doesStageRequireInitiatorInput,
+  getEffectiveStagePhase,
+  getStageFormKey,
+  getStageApproverLabel,
+  canUserEditStageForm,
+  canUserSubmitStageForApproval,
+  canUserApproveFacilityTrack,
   hydrateChangeRequest,
   syncDownstreamFromPCRF,
 };

@@ -27,6 +27,7 @@ import {
 } from '../utils/workflow';
 import { notifyError } from '../utils/notify';
 import { RoleDisplayLabel } from './ui/StatusBadge';
+import { AppTooltip } from './ui/Tooltip';
 
 interface CreatePCRFPageProps {
   user: UserAccount;
@@ -260,21 +261,23 @@ export function CreatePCRFPage({
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="flex items-start gap-3">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="w-9 h-9 rounded-md border border-[#D4D8E0] bg-white hover:bg-[#F8FAFC] hover:border-[#121417] text-[#111318] flex items-center justify-center transition-colors cursor-pointer shrink-0"
-            aria-label="Back to Change Requests"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
+          <AppTooltip content="Back to Change Requests" side="bottom">
+            <button
+              type="button"
+              onClick={onCancel}
+              className="w-9 h-9 rounded-md border border-[#D4D8E0] bg-white hover:bg-[#F8FAFC] hover:border-[#121417] text-[#111318] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              aria-label="Back to Change Requests"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+          </AppTooltip>
           <div className="space-y-0.5">
-            <p className="text-[11px] font-mono font-semibold uppercase tracking-[0.06em] text-[#D97700]">
-              QF/07/MRO-15
-            </p>
             <h2 className="text-xl leading-7 font-bold text-[#111318] tracking-tight">
-              Initiate Process Change Requisition
+              New Change Request
             </h2>
+            <p className="text-[11px] font-mono font-semibold text-[#5C6470]">
+              QF/07/MRO-15 · Process Change Requisition
+            </p>
           </div>
         </div>
 
@@ -472,7 +475,7 @@ export function CreatePCRFPage({
             <div className="flex items-center gap-2 pb-4 border-b border-[#E2E6EE]">
               <Layers className="w-4 h-4 text-[#F28C00]" />
               <h3 className="text-sm font-bold text-[#111318]">
-                2. Change Type, Facility Scope &amp; 4M Classification
+                2. Change Type &amp; 4M Classification
               </h3>
             </div>
 
@@ -518,27 +521,6 @@ export function CreatePCRFPage({
                       </button>
                     );
                   })}
-                </div>
-              </div>
-
-              <div>
-                <span className="field-label">Facility Scope *</span>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  {(['Foundry', 'Machine Shop', 'Foundry & Machine Shop'] as const).map((scope) => (
-                    <button
-                      key={scope}
-                      type="button"
-                      aria-pressed={facilityScope === scope}
-                      onClick={() => setFacilityScope(scope)}
-                      className={`h-9 px-3 rounded-md text-xs font-semibold border cursor-pointer whitespace-nowrap transition-colors ${
-                        facilityScope === scope
-                          ? 'bg-[#F28C00] text-white border-[#F28C00]'
-                          : 'bg-white text-[#111318] border-[#D4D8E0] hover:bg-[#F8FAFC]'
-                      }`}
-                    >
-                      {scope}
-                    </button>
-                  ))}
                 </div>
               </div>
             </div>
@@ -661,9 +643,7 @@ export function CreatePCRFPage({
                 disabled={submitting}
                 className="btn-primary px-6"
               >
-                {submitting
-                  ? 'Initiating Requisition...'
-                  : 'Initiate Process Change Requisition'}
+                {submitting ? 'Submitting...' : 'Submit Change Request'}
               </button>
             </div>
           </section>
@@ -706,9 +686,9 @@ export function CreatePCRFPage({
                 </dd>
               </div>
               <div className="flex justify-between gap-4">
-                <dt className="text-[#5C6470]">Scope &amp; 4M</dt>
+                <dt className="text-[#5C6470]">Change Type &amp; 4M</dt>
                 <dd className="font-semibold text-[#111318] text-right">
-                  {changeType} · {facilityScope} ({classifications.join(', ') || 'Method'})
+                  {changeType} ({classifications.join(', ') || 'Method'})
                 </dd>
               </div>
               <div className="flex justify-between gap-4">

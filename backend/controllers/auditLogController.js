@@ -10,16 +10,26 @@ exports.getAuditLogs = async (_req, res) => {
   }
 };
 
-exports.recordAuditLog = async ({ actorName, actorRole, action, entityId, details }) => {
+exports.recordAuditLog = async ({
+  actorId,
+  actorName,
+  actorRole,
+  entityType,
+  action,
+  entityId,
+  details,
+}) => {
   try {
-    const id = `aud-${Date.now()}`;
+    const id = `aud-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
     await query(
-      `INSERT INTO dbo.AuditLogs (id, actorName, actorRole, action, entityId, details)
-       VALUES (@id, @actorName, @actorRole, @action, @entityId, @details)`,
+      `INSERT INTO dbo.AuditLogs (id, actorId, actorName, actorRole, entityType, entityId, action, details)
+       VALUES (@id, @actorId, @actorName, @actorRole, @entityType, @entityId, @action, @details)`,
       {
         id,
+        actorId: actorId || 'SYSTEM',
         actorName: actorName || 'System',
         actorRole: actorRole || 'ADMIN',
+        entityType: entityType || 'PCRF',
         action: action || 'UPDATE',
         entityId: entityId || '',
         details: details || '',
