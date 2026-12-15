@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertCircle,
   ArrowLeft,
   CheckCircle2,
   Clock,
@@ -101,7 +102,9 @@ export function ChangeRequestDetails({
   const [saving, setSaving] = useState(false);
   const [submittingStage, setSubmittingStage] = useState(false);
   const [decisionComments, setDecisionComments] = useState('');
+  const [commentError, setCommentError] = useState(false);
   const [submittingDecision, setSubmittingDecision] = useState(false);
+  const decisionCommentRef = useRef<HTMLTextAreaElement>(null);
 
   const effectivePhase = getEffectiveStagePhase(record);
   const requiredTracks = getRequiredFacilityTracks(record.form1.facilityScope);
@@ -248,6 +251,16 @@ export function ChangeRequestDetails({
 
   async function handleStageSubmit() {
     if (!onSubmitStage) return;
+    if (
+      record.currentStage === 'RISK_ANALYSIS' &&
+      record.form3.riskRows.some((row) => !row.riskLevel)
+    ) {
+      setActiveTab('form3');
+      notifyError(
+        'Please select a Risk Level (High, Med, or Low) for every added risk point and save Form 3 before submitting.',
+      );
+      return;
+    }
     setSubmittingStage(true);
     try {
       await onSubmitStage(record.id);
@@ -257,13 +270,19 @@ export function ChangeRequestDetails({
   }
 
   async function handleDecisionSubmit(decision: 'APPROVE' | 'REJECT' | 'RETURN') {
+    if (!decisionComments.trim()) {
+      setCommentError(true);
+      decisionCommentRef.current?.focus();
+      return;
+    }
+    setCommentError(false);
     setSubmittingDecision(true);
     const activeTrack =
       record.currentStage === 'PCRF'
         ? selectedFacilityTrack || approvableTracks[0] || defaultTrack
         : undefined;
     try {
-      await onDecision(record.id, decision, decisionComments, activeTrack);
+      await onDecision(record.id, decision, decisionComments.trim(), activeTrack);
       setDecisionComments('');
       notifySuccess(
         activeTrack
@@ -407,19 +426,36 @@ export function ChangeRequestDetails({
               </div>
             )}
 
-            <div>
+            <div className="space-y-1.5">
               <label className="field-label">
                 {record.currentStage === 'PCRF'
                   ? `${selectedFacilityTrack || approvableTracks[0] || 'CFT'} Review Comments`
-                  : 'Review Comments'}
+                  : 'Review Comments'}{' '}
+                <span className="text-red-600">*</span>
               </label>
               <textarea
+                ref={decisionCommentRef}
                 rows={3}
+                required
                 value={decisionComments}
-                onChange={(e) => setDecisionComments(e.target.value)}
-                placeholder="Enter technical review remarks or reasons for return/rejection..."
-                className="field-textarea"
+                onChange={(e) => {
+                  setDecisionComments(e.target.value);
+                  if (commentError && e.target.value.trim()) setCommentError(false);
+                }}
+                placeholder="Enter mandatory review remarks before approving, returning, or rejecting..."
+                className={`field-textarea ${
+                  commentError ? '!border-red-500 ring-2 ring-red-500/20' : ''
+                }`}
               />
+              {commentError && (
+                <p
+                  role="alert"
+                  className="text-xs font-medium text-red-600 flex items-center gap-1.5"
+                >
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>Review comments are required before submitting your decision.</span>
+                </p>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
@@ -647,7 +683,7 @@ export function ChangeRequestDetails({
 
       {/* Turn-Based Action Guidance Bar (Filling <-> Awaiting Approval) */}
       {!isActiveStageClosedOrRejected && (
-        <div className="surface-card px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="surface-card px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-0.5 text-xs">
             {effectivePhase === 'FILLING' ? (
               <>
@@ -789,7 +825,7 @@ export function ChangeRequestDetails({
                     'form3',
                     '04 Risk Analysis Check Sheet',
                     'QF/07/MKT-14',
-                    `Risk Level ${record.form3.overallRiskLevel} (${riskStats.evaluatedCount}/${record.form3.riskRows.length})`,
+                    `Risk Level ${record.form3.overallRiskLevel} · ${riskStats.evaluatedCount} risk point(s) added`,
                   ],
                   [
                     'form4',

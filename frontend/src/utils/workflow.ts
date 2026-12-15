@@ -422,28 +422,70 @@ export function createDefaultFeasibilityRequirements(): FeasibilityRequirementIt
   ];
 }
 
+export const RISK_CATEGORY_ORDER: Array<{
+  category: RiskPointRow['category'];
+  code: string;
+  title: string;
+}> = [
+  { category: 'Man', code: '01', title: 'Man' },
+  { category: 'Method', code: '02', title: 'Method' },
+  { category: 'Machine', code: '03', title: 'Machine' },
+  { category: 'Material', code: '04', title: 'Material' },
+  { category: 'Cost', code: '05', title: 'Cost' },
+  { category: 'Quality', code: '06', title: 'Quality' },
+  { category: 'Delivery', code: '07', title: 'Delivery' },
+];
+
 export function createDefaultRiskPoints(): RiskPointRow[] {
   const rows: Array<Omit<RiskPointRow, 'id'>> = [
-    { category: 'Man', riskPoint: 'Insufficient Skill', applicability: 'AP', controlMethod: '', riskLevel: 'NA', effectOnQCD: '', actions: '' },
-    { category: 'Man', riskPoint: 'Operator Awareness', applicability: 'AP', controlMethod: '', riskLevel: 'NA', effectOnQCD: '', actions: '' },
-    { category: 'Man', riskPoint: 'Specific Training', applicability: 'AP', controlMethod: '', riskLevel: 'NA', effectOnQCD: '', actions: '' },
-    { category: 'Method', riskPoint: 'Process Change', applicability: 'AP', controlMethod: '', riskLevel: 'NA', effectOnQCD: '', actions: '' },
-    { category: 'Method', riskPoint: 'Jigs, tool Change', applicability: 'AP', controlMethod: '', riskLevel: 'NA', effectOnQCD: '', actions: '' },
-    { category: 'Method', riskPoint: 'Cycle time', applicability: 'AP', controlMethod: '', riskLevel: 'NA', effectOnQCD: '', actions: '' },
-    { category: 'Method', riskPoint: 'Process Capability', applicability: 'AP', controlMethod: '', riskLevel: 'NA', effectOnQCD: '', actions: '' },
-    { category: 'Method', riskPoint: 'Parameter Change', applicability: 'AP', controlMethod: '', riskLevel: 'NA', effectOnQCD: '', actions: '' },
-    { category: 'Method', riskPoint: 'Document Change', applicability: 'AP', controlMethod: '', riskLevel: 'NA', effectOnQCD: '', actions: '' },
-    { category: 'Method', riskPoint: 'Check method', applicability: 'AP', controlMethod: '', riskLevel: 'NA', effectOnQCD: '', actions: '' },
-    { category: 'Machine', riskPoint: 'Capacity', applicability: 'AP', controlMethod: '', riskLevel: 'NA', effectOnQCD: '', actions: '' },
-    { category: 'Machine', riskPoint: 'Spares', applicability: 'AP', controlMethod: '', riskLevel: 'NA', effectOnQCD: '', actions: '' },
-    { category: 'Machine', riskPoint: 'Machine Capability', applicability: 'AP', controlMethod: '', riskLevel: 'NA', effectOnQCD: '', actions: '' },
-    { category: 'Material', riskPoint: 'Availability of material', applicability: 'AP', controlMethod: '', riskLevel: 'NA', effectOnQCD: '', actions: '' },
-    { category: 'Material', riskPoint: 'Availability of Stock', applicability: 'AP', controlMethod: '', riskLevel: 'NA', effectOnQCD: '', actions: '' },
-    { category: 'Cost', riskPoint: 'Increase in cost', applicability: 'AP', controlMethod: '', riskLevel: 'NA', effectOnQCD: '', actions: '' },
-    { category: 'Quality', riskPoint: 'Cp, Cpk Change', applicability: 'AP', controlMethod: '', riskLevel: 'NA', effectOnQCD: '', actions: '' },
-    { category: 'Delivery', riskPoint: 'Delivery of Modified Parts', applicability: 'AP', controlMethod: '', riskLevel: 'NA', effectOnQCD: '', actions: '' },
+    { category: 'Man', riskPoint: 'Insufficient Skill', controlMethod: '', riskLevel: '', effectOnQCD: '', actions: '' },
+    { category: 'Man', riskPoint: 'Operator Awareness', controlMethod: '', riskLevel: '', effectOnQCD: '', actions: '' },
+    { category: 'Man', riskPoint: 'Specific Training', controlMethod: '', riskLevel: '', effectOnQCD: '', actions: '' },
+    { category: 'Method', riskPoint: 'Process Change', controlMethod: '', riskLevel: '', effectOnQCD: '', actions: '' },
+    { category: 'Method', riskPoint: 'Jigs, tool Change', controlMethod: '', riskLevel: '', effectOnQCD: '', actions: '' },
+    { category: 'Method', riskPoint: 'Cycle time', controlMethod: '', riskLevel: '', effectOnQCD: '', actions: '' },
+    { category: 'Method', riskPoint: 'Process Capability', controlMethod: '', riskLevel: '', effectOnQCD: '', actions: '' },
+    { category: 'Method', riskPoint: 'Parameter Change', controlMethod: '', riskLevel: '', effectOnQCD: '', actions: '' },
+    { category: 'Method', riskPoint: 'Document Change', controlMethod: '', riskLevel: '', effectOnQCD: '', actions: '' },
+    { category: 'Method', riskPoint: 'Check method', controlMethod: '', riskLevel: '', effectOnQCD: '', actions: '' },
+    { category: 'Machine', riskPoint: 'Capacity', controlMethod: '', riskLevel: '', effectOnQCD: '', actions: '' },
+    { category: 'Machine', riskPoint: 'Spares', controlMethod: '', riskLevel: '', effectOnQCD: '', actions: '' },
+    { category: 'Machine', riskPoint: 'Machine Capability', controlMethod: '', riskLevel: '', effectOnQCD: '', actions: '' },
+    { category: 'Material', riskPoint: 'Availability of material', controlMethod: '', riskLevel: '', effectOnQCD: '', actions: '' },
+    { category: 'Material', riskPoint: 'Availability of Stock', controlMethod: '', riskLevel: '', effectOnQCD: '', actions: '' },
+    { category: 'Cost', riskPoint: 'Increase in cost', controlMethod: '', riskLevel: '', effectOnQCD: '', actions: '' },
+    { category: 'Quality', riskPoint: 'Cp, Cpk Change', controlMethod: '', riskLevel: '', effectOnQCD: '', actions: '' },
+    { category: 'Delivery', riskPoint: 'Delivery of Modified Parts', controlMethod: '', riskLevel: '', effectOnQCD: '', actions: '' },
   ];
   return rows.map((row, idx) => ({ ...row, id: `risk-${idx + 1}` }));
+}
+
+export function getActiveRiskRows(riskRows: RiskPointRow[] | undefined | null): RiskPointRow[] {
+  if (!Array.isArray(riskRows)) return [];
+  const categoryRank = new Map(RISK_CATEGORY_ORDER.map((c, idx) => [c.category, idx]));
+  return riskRows
+    .filter((row) => {
+      if (!row || !row.riskPoint?.trim()) return false;
+      const lvl = String((row as { riskLevel?: string }).riskLevel ?? '').trim().toUpperCase();
+      return lvl === '' || lvl === 'HIGH' || lvl === 'MEDIUM' || lvl === 'LOW';
+    })
+    .map((row) => {
+      const normalized = String(row.riskLevel ?? '').trim().toUpperCase();
+      const riskLevel: RiskPointRow['riskLevel'] =
+        normalized === 'HIGH' || normalized === 'MEDIUM' || normalized === 'LOW'
+          ? normalized
+          : '';
+      return {
+        id: row.id,
+        category: row.category,
+        riskPoint: row.riskPoint,
+        controlMethod: row.controlMethod || '',
+        riskLevel,
+        effectOnQCD: row.effectOnQCD || '',
+        actions: row.actions || '',
+      };
+    })
+    .sort((a, b) => (categoryRank.get(a.category) ?? 99) - (categoryRank.get(b.category) ?? 99));
 }
 
 export function createDefaultTimingActivities(): TimingPlanActivityRow[] {
@@ -651,36 +693,29 @@ export function computeOverallRisk(riskRows: RiskPointRow[]): {
   highCount: number;
   mediumCount: number;
   lowCount: number;
-  naCount: number;
-  applicableCount: number;
+  unratedCount: number;
   evaluatedCount: number;
   overallRiskLevel: 'H' | 'M' | 'L';
 } {
+  const activeRows = getActiveRiskRows(riskRows);
   let highCount = 0;
   let mediumCount = 0;
   let lowCount = 0;
-  let naCount = 0;
-  let applicableCount = 0;
-  let evaluatedCount = 0;
+  let unratedCount = 0;
 
-  for (const row of riskRows) {
-    if (row.applicability === 'AP') {
-      applicableCount += 1;
-    }
+  for (const row of activeRows) {
     if (row.riskLevel === 'HIGH') {
       highCount += 1;
-      evaluatedCount += 1;
     } else if (row.riskLevel === 'MEDIUM') {
       mediumCount += 1;
-      evaluatedCount += 1;
     } else if (row.riskLevel === 'LOW') {
       lowCount += 1;
-      evaluatedCount += 1;
     } else {
-      naCount += 1;
+      unratedCount += 1;
     }
   }
 
+  const evaluatedCount = highCount + mediumCount + lowCount;
   const overallRiskLevel: 'H' | 'M' | 'L' =
     highCount > 0 ? 'H' : mediumCount > 0 ? 'M' : 'L';
 
@@ -688,8 +723,7 @@ export function computeOverallRisk(riskRows: RiskPointRow[]): {
     highCount,
     mediumCount,
     lowCount,
-    naCount,
-    applicableCount,
+    unratedCount,
     evaluatedCount,
     overallRiskLevel,
   };

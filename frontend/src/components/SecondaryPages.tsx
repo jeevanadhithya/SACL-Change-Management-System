@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
-  Bell,
+  ArrowUpRight,
   Building2,
   Check,
   Eye,
@@ -389,6 +389,26 @@ export function MyTasksPage({
   );
 }
 
+function formatNotificationTimestamp(iso: string): string {
+  try {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    const datePart = d.toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+    const timePart = d.toLocaleTimeString('en-US', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    });
+    return `${datePart}, ${timePart}`;
+  } catch {
+    return iso;
+  }
+}
+
 export function NotificationsPage({
   notifications,
   onMarkRead,
@@ -400,83 +420,230 @@ export function NotificationsPage({
   onMarkAllRead: () => void;
   onOpenPCRF: (id: string) => void;
 }) {
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'UNREAD' | 'READ'>('ALL');
+
+  const unreadCount = useMemo(
+    () => notifications.filter((n) => !n.read).length,
+    [notifications],
+  );
+  const readCount = notifications.length - unreadCount;
+
+  const filteredNotifications = useMemo(
+    () =>
+      notifications.filter((n) => {
+        if (statusFilter === 'UNREAD') return !n.read;
+        if (statusFilter === 'READ') return n.read;
+        return true;
+      }),
+    [notifications, statusFilter],
+  );
+
+  const filterTabs: Array<{ key: 'ALL' | 'UNREAD' | 'READ'; label: string; count: number }> = [
+    { key: 'ALL', label: 'All', count: notifications.length },
+    { key: 'UNREAD', label: 'Unread', count: unreadCount },
+    { key: 'READ', label: 'Viewed', count: readCount },
+  ];
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <h2 className="text-[28px] leading-[34px] font-bold text-[#111318] tracking-tight">
+        <h2 className="text-[28px] leading-[34px] font-bold text-[#0F172A] tracking-tight">
           Notifications
         </h2>
-        <button
-          type="button"
-          onClick={onMarkAllRead}
-          className="btn-secondary self-start sm:self-auto"
-        >
-          <Check className="w-4 h-4" />
-          <span>Mark All Read</span>
-        </button>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="surface-card flex items-center gap-1 p-1 w-fit">
+            {filterTabs.map((tab) => {
+              const active = statusFilter === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setStatusFilter(tab.key)}
+                  className={`h-8 px-3.5 rounded text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                    active
+                      ? 'bg-[#121417] text-white'
+                      : 'text-[#5C6470] hover:text-[#111318] hover:bg-[#F4F5F7]'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className={`font-mono text-[11px] tabular-nums ${
+                      active ? 'text-white/75' : 'text-[#8A94A6]'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {unreadCount > 0 && (
+            <button
+              type="button"
+              onClick={onMarkAllRead}
+              className="btn-secondary"
+            >
+              <Check className="w-4 h-4" />
+              <span>Mark All Viewed</span>
+            </button>
+          )}
+        </div>
       </div>
 
-      <div className="surface-card divide-y divide-[#E4E7EC] overflow-hidden">
-        {notifications.length === 0 ? (
-          <div className="p-12 text-center space-y-2">
-            <Bell className="w-8 h-8 text-[#D5DAE1] mx-auto" />
-            <p className="text-sm font-bold text-[#111318]">No Notifications</p>
-            <p className="text-xs text-[#5C6470]">
-              Updates on change requests and approvals will appear here.
-            </p>
-          </div>
-        ) : (
-          notifications.map((n) => (
-            <div
-              key={n.id}
-              className={`px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
-                n.read ? 'bg-white' : 'bg-[#FFF6EB]/60'
-              }`}
-            >
-              <NotificationHoverCard notification={n} side="top" align="start">
-                <div className="flex items-start gap-4 min-w-0 flex-1 cursor-default">
-                  <Bell className={`w-4 h-4 mt-1 shrink-0 ${n.read ? 'text-[#8A94A6]' : 'text-[#F28C00]'}`} />
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <p className="text-sm font-bold text-[#111318] leading-snug break-words">
-                        {n.title}
-                      </p>
-                      {!n.read && (
-                        <span className="text-[10px] font-bold uppercase text-[#D97700]">
-                          New
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-[11px] font-mono text-[#5C6470] tabular-nums">
-                      {n.pcrfNo} · {new Date(n.createdAt).toLocaleString()}
-                    </p>
-                  </div>
-                </div>
-              </NotificationHoverCard>
-              <div className="flex items-center gap-2 shrink-0">
-                {!n.read && (
-                  <button
-                    type="button"
-                    onClick={() => onMarkRead(n.id)}
-                    className="btn-compact border border-[#D5DAE1] bg-white hover:border-[#121417] text-[#111318]"
+      {/* Notifications Table — aligned with Change Requests & My Tasks */}
+      <div className="surface-card overflow-hidden">
+        <div className="overflow-x-auto no-scrollbar">
+          <table className="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr className="bg-[#F8FAFC] border-b border-[#E2E6EE] text-[11px] font-semibold text-[#526075] uppercase tracking-wider">
+                <th className="h-10 px-6 whitespace-nowrap">PCRF No.</th>
+                <th className="h-10 px-4">Notification</th>
+                <th className="h-10 px-4 whitespace-nowrap">Status</th>
+                <th className="h-10 px-4 whitespace-nowrap">Date &amp; Time</th>
+                <th className="h-10 px-6 text-right whitespace-nowrap">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E2E6EE]">
+              {filteredNotifications.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-12 px-6 text-center text-xs text-[#526075]">
+                    {notifications.length === 0
+                      ? 'No notifications yet.'
+                      : statusFilter === 'UNREAD'
+                        ? 'All notifications have been viewed.'
+                        : 'No viewed notifications yet.'}
+                  </td>
+                </tr>
+              ) : (
+                filteredNotifications.map((n) => (
+                  <tr
+                    key={n.id}
+                    onClick={() => {
+                      onMarkRead(n.id);
+                      onOpenPCRF(n.pcrfId);
+                    }}
+                    className={`transition-colors cursor-pointer ${
+                      n.read
+                        ? 'bg-[#F8FAFC] hover:bg-[#F1F5F9]/80'
+                        : 'bg-white hover:bg-[#FFF9F2] shadow-[inset_3px_0_0_#F28C00]'
+                    }`}
                   >
-                    Mark Read
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    onMarkRead(n.id);
-                    onOpenPCRF(n.pcrfId);
-                  }}
-                  className="btn-compact bg-[#121417] text-white hover:bg-[#F28C00]"
-                >
-                  Open {n.pcrfNo}
-                </button>
-              </div>
-            </div>
-          ))
-        )}
+                    <td className="py-4 px-6 font-mono text-xs whitespace-nowrap">
+                      <div className="inline-flex items-center gap-2.5">
+                        {n.read ? (
+                          <Check className="w-3.5 h-3.5 text-[#94A3B8] shrink-0" aria-hidden="true" />
+                        ) : (
+                          <span
+                            className="w-2 h-2 rounded-full bg-[#F28C00] shrink-0"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span
+                          className={
+                            n.read
+                              ? 'font-medium text-[#64748B]'
+                              : 'font-semibold text-[#0F172A]'
+                          }
+                        >
+                          {n.pcrfNo}
+                        </span>
+                      </div>
+                    </td>
+
+                    <td className="py-4 px-4 max-w-[520px]">
+                      <NotificationHoverCard notification={n} side="top" align="start">
+                        <div className="min-w-0">
+                          <p
+                            className={`text-[13px] leading-5 truncate ${
+                              n.read
+                                ? 'font-normal text-[#64748B]'
+                                : 'font-semibold text-[#0F172A]'
+                            }`}
+                          >
+                            {n.title}
+                          </p>
+                          {n.message && (
+                            <p
+                              className={`text-xs mt-0.5 truncate ${
+                                n.read ? 'text-[#94A3B8]' : 'text-[#526075]'
+                              }`}
+                            >
+                              {n.message}
+                            </p>
+                          )}
+                        </div>
+                      </NotificationHoverCard>
+                    </td>
+
+                    <td className="py-4 px-4 whitespace-nowrap">
+                      <span
+                        className={`inline-flex items-center gap-1.5 text-xs ${
+                          n.read
+                            ? 'font-medium text-[#94A3B8]'
+                            : 'font-semibold text-[#D97700]'
+                        }`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            n.read ? 'bg-[#CBD5E1]' : 'bg-[#F28C00]'
+                          }`}
+                          aria-hidden="true"
+                        />
+                        {n.read ? 'Viewed' : 'Unread'}
+                      </span>
+                    </td>
+
+                    <td
+                      className={`py-4 px-4 font-mono text-xs tabular-nums whitespace-nowrap ${
+                        n.read ? 'text-[#94A3B8]' : 'text-[#334155]'
+                      }`}
+                    >
+                      {formatNotificationTimestamp(n.createdAt)}
+                    </td>
+
+                    <td className="py-4 px-6 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center justify-end gap-2">
+                        {!n.read && (
+                          <AppTooltip content="Mark as viewed" side="top">
+                            <button
+                              type="button"
+                              aria-label="Mark as viewed"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onMarkRead(n.id);
+                              }}
+                              className="w-8 h-8 rounded-md border border-transparent hover:border-[#E2E6EE] bg-transparent hover:bg-white text-[#64748B] hover:text-[#0F172A] inline-flex items-center justify-center transition-colors cursor-pointer"
+                            >
+                              <Check className="w-4 h-4" />
+                            </button>
+                          </AppTooltip>
+                        )}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onMarkRead(n.id);
+                            onOpenPCRF(n.pcrfId);
+                          }}
+                          className={`btn-compact border bg-white hover:border-[#F28C00] hover:text-[#D97700] ${
+                            n.read
+                              ? 'border-[#E2E6EE] text-[#64748B]'
+                              : 'border-[#D4D8E0] text-[#111318]'
+                          }`}
+                        >
+                          <span>Open</span>
+                          <ArrowUpRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );

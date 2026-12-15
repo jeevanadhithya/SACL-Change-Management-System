@@ -255,17 +255,25 @@ test('syncInterconnectedFields propagates PCRF metadata across Forms 2-7', () =>
   assert.equal(synced.form7.reason, 'Reduce cycle time bottleneck on VMC Line 3');
 });
 
-test('computeOverallRisk escalates overall risk level to H when any risk point is HIGH', () => {
-  const rows = createDefaultRiskPoints();
-  assert.equal(rows.length, 18);
-  rows[0].riskLevel = 'LOW';
-  assert.equal(computeOverallRisk(rows).overallRiskLevel, 'L');
-  rows[3].riskLevel = 'MEDIUM';
-  assert.equal(computeOverallRisk(rows).overallRiskLevel, 'M');
-  rows[5].riskLevel = 'HIGH';
-  const res = computeOverallRisk(rows);
+test('computeOverallRisk starts unrated and escalates overall risk level to H when any risk point is HIGH', () => {
+  const catalog = createDefaultRiskPoints();
+  assert.equal(catalog.length, 18);
+  assert.equal(catalog.every((r) => r.riskLevel === ''), true);
+  assert.equal(computeOverallRisk([catalog[0]]).unratedCount, 1);
+
+  const selected: typeof catalog = [
+    { ...catalog[0], riskLevel: 'LOW' },
+  ];
+  assert.equal(computeOverallRisk(selected).overallRiskLevel, 'L');
+  assert.equal(computeOverallRisk(selected).unratedCount, 0);
+  selected.push({ ...catalog[3], riskLevel: 'MEDIUM' });
+  assert.equal(computeOverallRisk(selected).overallRiskLevel, 'M');
+  selected.push({ ...catalog[5], riskLevel: 'HIGH' });
+  const res = computeOverallRisk(selected);
   assert.equal(res.overallRiskLevel, 'H');
   assert.equal(res.highCount, 1);
+  assert.equal(res.evaluatedCount, 3);
+  assert.equal(res.unratedCount, 0);
 });
 
 test('computeChecklistProgress handles 33 items across 4 stages, selective added items, and No -> Terminate rule', () => {

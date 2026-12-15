@@ -293,40 +293,54 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                   <div
                     role="list"
                     aria-label="Database portal accounts"
-                    className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[268px] overflow-y-auto no-scrollbar pr-0.5"
+                    className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[296px] overflow-y-auto no-scrollbar pr-0.5"
                   >
-                    {portalAccounts.map((acc) => {
-                      const loginCode = acc.username || acc.employeeId;
-                      const isSelected =
-                        employeeId.trim().toUpperCase() === loginCode.toUpperCase();
-                      const roleLabel = SHORT_ROLE_LABELS[acc.role] || acc.role;
+                    {(() => {
+                      let cftMemberSeq = 0;
+                      return portalAccounts.map((acc) => {
+                        const loginCode = acc.username || acc.employeeId;
+                        const isSelected =
+                          employeeId.trim().toUpperCase() === loginCode.toUpperCase();
+                        let roleLabel = SHORT_ROLE_LABELS[acc.role] || acc.role;
+                        if (acc.role === 'CFT') {
+                          cftMemberSeq += 1;
+                          const matchedTitle = acc.title?.match(/CFT Member\s+\d+/i);
+                          roleLabel = matchedTitle ? matchedTitle[0] : `CFT Member ${cftMemberSeq}`;
+                        }
+                        const reportsUnderCftLeader =
+                          acc.role === 'CFT' && Boolean(acc.reportsToUserId || acc.reportsToName);
 
-                      return (
-                        <button
-                          key={acc.id}
-                          type="button"
-                          onClick={() => handleSelectPortalAccount(acc)}
-                          className={`w-full min-h-[54px] text-left px-3.5 py-2.5 rounded-lg border flex flex-col justify-center transition-colors cursor-pointer ${
-                            isSelected
-                              ? 'border-[#F28C00] bg-[#FFF6EB]'
-                              : 'border-[#E4E7EC] bg-white hover:border-[#F28C00]/70 hover:bg-[#FAFAFB]'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs leading-4 font-bold text-[#111318] truncate">
-                              {roleLabel}
-                            </span>
-                            <span className="text-[11px] leading-4 font-mono font-semibold text-[#F28C00] shrink-0">
-                              {loginCode}
-                            </span>
-                          </div>
-                          <p className="text-[11px] leading-4 text-[#5C6470] truncate mt-0.5">
-                            {acc.name}
-                            {acc.companyCode ? ` · ${acc.companyCode}` : ''}
-                          </p>
-                        </button>
-                      );
-                    })}
+                        return (
+                          <button
+                            key={acc.id}
+                            type="button"
+                            onClick={() => handleSelectPortalAccount(acc)}
+                            className={`w-full min-h-[56px] text-left px-3.5 py-2.5 rounded-lg border flex flex-col justify-center transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'border-[#F28C00] bg-[#FFF6EB]'
+                                : 'border-[#E4E7EC] bg-white hover:border-[#F28C00]/70 hover:bg-[#FAFAFB]'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs leading-4 font-bold text-[#111318] truncate">
+                                {reportsUnderCftLeader ? `↳ ${roleLabel}` : roleLabel}
+                              </span>
+                              <span className="text-[11px] leading-4 font-mono font-semibold text-[#F28C00] shrink-0">
+                                {loginCode}
+                              </span>
+                            </div>
+                            <p className="text-[11px] leading-4 text-[#5C6470] truncate mt-0.5">
+                              {acc.name}
+                              {reportsUnderCftLeader
+                                ? ' · Under CFT Leader'
+                                : acc.companyCode
+                                  ? ` · ${acc.companyCode}`
+                                  : ''}
+                            </p>
+                          </button>
+                        );
+                      });
+                    })()}
                   </div>
                 )}
               </div>

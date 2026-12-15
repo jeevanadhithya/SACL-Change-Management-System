@@ -6,7 +6,7 @@ const { signToken } = require('../middleware/authMiddleware');
 const USER_SELECT_FIELDS = `
   u.id, u.employeeId, u.username, u.name, u.email, u.phone, u.role, u.changeAccess, u.department, u.title,
   u.facility, u.plantLocation, u.bio, u.avatarInitials,
-  u.emailNotifications, u.inAppNotifications, u.companyId, u.active, u.updatedAt,
+  u.emailNotifications, u.inAppNotifications, u.companyId, u.reportsToUserId, u.active, u.updatedAt,
   c.code AS companyCode,
   CASE WHEN c.id IS NOT NULL THEN CONCAT(c.name, ' (', c.unitName, ')') ELSE NULL END AS companyName
 `;
@@ -61,10 +61,14 @@ exports.getPortalAccounts = async (_req, res) => {
          u.employeeId,
          COALESCE(u.username, u.employeeId) AS username,
          u.name,
+         u.title,
          CASE WHEN u.companyId IS NOT NULL OR u.role = N'COMPANY_USER' THEN N'COMPANY' ELSE u.role END AS role,
-         c.code AS companyCode
+         c.code AS companyCode,
+         u.reportsToUserId,
+         mgr.name AS reportsToName
        FROM dbo.Users u
        LEFT JOIN dbo.Companies c ON u.companyId = c.id
+       LEFT JOIN dbo.Users mgr ON u.reportsToUserId = mgr.id
        WHERE u.active = 1
        ORDER BY
          CASE WHEN u.companyId IS NOT NULL OR u.role IN (N'COMPANY', N'COMPANY_USER') THEN 9
@@ -72,8 +76,8 @@ exports.getPortalAccounts = async (_req, res) => {
            WHEN u.role = N'HOD'        THEN 2
            WHEN u.role = N'HOF'        THEN 3
            WHEN u.role = N'COF'        THEN 4
-           WHEN u.role = N'CFT'        THEN 5
-           WHEN u.role = N'CFT_LEADER' THEN 6
+           WHEN u.role = N'CFT_LEADER' THEN 5
+           WHEN u.role = N'CFT'        THEN 6
            WHEN u.role = N'PLANT_HEAD' THEN 7
            WHEN u.role = N'ADMIN'      THEN 8
            ELSE 10

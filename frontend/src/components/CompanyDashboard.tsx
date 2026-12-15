@@ -182,22 +182,12 @@ export function CompanyDashboard({
     <div className="space-y-6">
       {/* Company Workspace Header */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="font-mono font-extrabold text-[#D97700] uppercase tracking-wider">
-              {companyCode}
-            </span>
-            <span className="text-[#D5DAE1]">·</span>
-            <span className="font-semibold text-[#5C6470]">{facilityScope}</span>
-            <span className="text-[#D5DAE1]">·</span>
-            <span className="font-semibold text-emerald-700">Customer Company Portal</span>
-          </div>
-          <h2 className="text-[28px] leading-[34px] font-bold text-[#111318] tracking-tight">
-            {companyName}
+        <div className="space-y-1">
+          <h2 className="text-[26px] sm:text-[28px] leading-[34px] font-bold text-[#111318] tracking-[-0.02em]">
+            Welcome, {user.name}.
           </h2>
-          <p className="text-xs text-[#5C6470]">
-            {unitName} · Signed in as <strong className="text-[#111318]">{user.name}</strong> (
-            <span className="font-mono">{user.username || user.employeeId}</span>)
+          <p className="text-[13.5px] leading-5 text-[#5C6470]">
+            Your {companyName} ({companyCode}) change management workspace · {facilityScope}
           </p>
         </div>
 

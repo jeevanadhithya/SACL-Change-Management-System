@@ -6,14 +6,14 @@
 -- CLEAN REBUILD SCRIPT (ZERO CONFLICTS & ZERO SSMS INTELLISENSE ERRORS):
 --   SECTION 1 : Drop Existing [SACL] Database (with Safe Session Rollback)
 --               & Recreate Fresh [SACL] Database
---   SECTION 2 : All 15 Relational Tables (Guarded with IF OBJECT_ID IS NULL)
+--   SECTION 2 : All 16 Relational Tables (Guarded with IF OBJECT_ID IS NULL)
 --   SECTION 3 : Performance Indexes (Guarded with IF NOT EXISTS on sys.indexes)
---   SECTION 4 : Management, User Directory & Analytics Views (CREATE OR ALTER)
+--   SECTION 4 : Management, Risk Analytics & Directory Views (CREATE OR ALTER)
 --   SECTION 5 : Operational Stored Procedures (CREATE OR ALTER)
 --   SECTION 6 : Initial Seed Data (Idempotent MERGE)
 --                 - 4 OEM Customer Companies (TML-PV, MM-AUTO, MSIL-01, ALL-CV)
---                 - 8 Core Sakthi Auto Internal Accounts + 4 OEM Portal Accounts
---                   (Default password for all seeded accounts: password123)
+--                 - 9 Core Sakthi Auto Internal Accounts (incl. CFT Leader -> CFT Member 1 & 2)
+--                   + 4 OEM Portal Accounts (Default password: password123)
 --                 - 5 Core Plant Departments & CFT Units
 --                 - 4 Manufactured Parts Linked to OEM Customer Companies
 --   SECTION 7 : Verification & Table Health Check Queries
@@ -57,7 +57,7 @@ SET NOCOUNT ON;
 GO
 
 -- ============================================================================
--- SECTION 2: ALL 15 PROJECT TABLES (CREATED IN FOREIGN-KEY DEPENDENCY ORDER)
+-- SECTION 2: ALL 16 PROJECT TABLES (CREATED IN FOREIGN-KEY DEPENDENCY ORDER)
 -- ============================================================================
 
 -- 2.1 Companies / OEM Customer Partners (Admin-managed)
@@ -102,6 +102,7 @@ BEGIN
     emailNotifications  BIT           NOT NULL CONSTRAINT DF_Users_EmailNotif DEFAULT (1),
     inAppNotifications  BIT           NOT NULL CONSTRAINT DF_Users_InAppNotif DEFAULT (1),
     companyId           NVARCHAR(64)  NULL CONSTRAINT FK_Users_Companies FOREIGN KEY REFERENCES dbo.Companies(id),
+    reportsToUserId     NVARCHAR(64)  NULL CONSTRAINT FK_Users_ReportsTo FOREIGN KEY REFERENCES dbo.Users(id),
     passwordHash        NVARCHAR(255) NOT NULL,
     active              BIT           NOT NULL CONSTRAINT DF_Users_Active DEFAULT (1),
     createdAt           DATETIME2     NOT NULL CONSTRAINT DF_Users_CreatedAt DEFAULT (SYSUTCDATETIME()),
@@ -277,17 +278,46 @@ END;
 GO
 
 -- 2.9 Form 3: Risk Analysis Check Sheet (QF/07/MKT-14)
+-- Stores selected risk analysis metadata; only applicable risk points (HIGH/MEDIUM/LOW)
+-- are stored without NA or AP/NAP flags.
 IF OBJECT_ID(N'dbo.Form3_RiskAnalysis', N'U') IS NULL
 BEGIN
   CREATE TABLE dbo.Form3_RiskAnalysis (
-    pcrfId            NVARCHAR(64)  NOT NULL CONSTRAINT PK_Form3_RiskAnalysis PRIMARY KEY
-                      CONSTRAINT FK_Form3_ChangeRequests FOREIGN KEY REFERENCES dbo.ChangeRequests(id) ON DELETE CASCADE,
-    overallRiskLevel  NVARCHAR(8)   NOT NULL CONSTRAINT DF_Form3_RiskLevel DEFAULT (N'L'),
-    conclusion        NVARCHAR(32)  NOT NULL CONSTRAINT DF_Form3_Conclusion DEFAULT (N'Pending'),
-    formDataJson      NVARCHAR(MAX) NOT NULL,
-    updatedAt         DATETIME2     NOT NULL CONSTRAINT DF_Form3_UpdatedAt DEFAULT (SYSUTCDATETIME()),
+    pcrfId             NVARCHAR(64)  NOT NULL CONSTRAINT PK_Form3_RiskAnalysis PRIMARY KEY
+                       CONSTRAINT FK_Form3_ChangeRequests FOREIGN KEY REFERENCES dbo.ChangeRequests(id) ON DELETE CASCADE,
+    overallRiskLevel   NVARCHAR(8)   NOT NULL CONSTRAINT DF_Form3_RiskLevel DEFAULT (N'L'),
+    conclusion         NVARCHAR(32)  NOT NULL CONSTRAINT DF_Form3_Conclusion DEFAULT (N'Pending'),
+    selectedRiskCount  INT           NOT NULL CONSTRAINT DF_Form3_SelectedRiskCount DEFAULT (0),
+    formDataJson       NVARCHAR(MAX) NOT NULL,
+    updatedAt          DATETIME2     NOT NULL CONSTRAINT DF_Form3_UpdatedAt DEFAULT (SYSUTCDATETIME()),
     CONSTRAINT CK_Form3_RiskLevel CHECK (overallRiskLevel IN (N'H', N'M', N'L')),
+    CONSTRAINT CK_Form3_SelectedRiskCount CHECK (selectedRiskCount >= 0),
     CONSTRAINT CK_Form3_Json CHECK (ISJSON(formDataJson) = 1)
+  );
+END;
+GO
+
+-- 2.9b Form 3 Selected Risk Analysis Points (Selective Per-Category Items; No NA / No AP-NAP)
+IF OBJECT_ID(N'dbo.Form3_RiskAnalysisItems', N'U') IS NULL
+BEGIN
+  CREATE TABLE dbo.Form3_RiskAnalysisItems (
+    id             NVARCHAR(64)   NOT NULL CONSTRAINT PK_Form3_RiskAnalysisItems PRIMARY KEY,
+    pcrfId         NVARCHAR(64)   NOT NULL
+                   CONSTRAINT FK_Form3Items_Form3 FOREIGN KEY REFERENCES dbo.Form3_RiskAnalysis(pcrfId) ON DELETE CASCADE,
+    category       NVARCHAR(32)   NOT NULL,
+    riskPoint      NVARCHAR(200)  NOT NULL,
+    controlMethod  NVARCHAR(500)  NOT NULL CONSTRAINT DF_Form3Items_ControlMethod DEFAULT (N''),
+    riskLevel      NVARCHAR(16)   NOT NULL CONSTRAINT DF_Form3Items_RiskLevel DEFAULT (N'LOW'),
+    effectOnQCD    NVARCHAR(100)  NOT NULL CONSTRAINT DF_Form3Items_EffectOnQCD DEFAULT (N''),
+    actions        NVARCHAR(1000) NOT NULL CONSTRAINT DF_Form3Items_Actions DEFAULT (N''),
+    sortOrder      INT            NOT NULL CONSTRAINT DF_Form3Items_SortOrder DEFAULT (0),
+    updatedAt      DATETIME2      NOT NULL CONSTRAINT DF_Form3Items_UpdatedAt DEFAULT (SYSUTCDATETIME()),
+    CONSTRAINT CK_Form3Items_Category CHECK (
+      category IN (N'Man', N'Method', N'Machine', N'Material', N'Cost', N'Quality', N'Delivery')
+    ),
+    CONSTRAINT CK_Form3Items_RiskLevel CHECK (
+      riskLevel IN (N'HIGH', N'MEDIUM', N'LOW')
+    )
   );
 END;
 GO
@@ -434,7 +464,23 @@ GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Form3_RiskLevel' AND object_id = OBJECT_ID(N'dbo.Form3_RiskAnalysis'))
 BEGIN
   CREATE NONCLUSTERED INDEX IX_Form3_RiskLevel
-    ON dbo.Form3_RiskAnalysis (overallRiskLevel, conclusion);
+    ON dbo.Form3_RiskAnalysis (overallRiskLevel, conclusion)
+    INCLUDE (selectedRiskCount);
+END;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Form3_RiskAnalysisItems_PcrfId' AND object_id = OBJECT_ID(N'dbo.Form3_RiskAnalysisItems'))
+BEGIN
+  CREATE NONCLUSTERED INDEX IX_Form3_RiskAnalysisItems_PcrfId
+    ON dbo.Form3_RiskAnalysisItems (pcrfId, category, sortOrder)
+    INCLUDE (riskPoint, riskLevel, effectOnQCD);
+END;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Form3_RiskAnalysisItems_RiskLevel' AND object_id = OBJECT_ID(N'dbo.Form3_RiskAnalysisItems'))
+BEGIN
+  CREATE NONCLUSTERED INDEX IX_Form3_RiskAnalysisItems_RiskLevel
+    ON dbo.Form3_RiskAnalysisItems (riskLevel, category);
 END;
 GO
 
@@ -471,7 +517,7 @@ GO
 -- SECTION 4: MANAGEMENT, USER DIRECTORY & ANALYTICS VIEWS
 -- ============================================================================
 
--- 4.1 User Directory & Profile Overview (Excludes Password Hashes)
+-- 4.1 User Directory & Profile Overview (Excludes Password Hashes; Includes CFT Reporting Hierarchy)
 CREATE OR ALTER VIEW dbo.vw_UserDirectory AS
 SELECT
   u.id,
@@ -493,11 +539,15 @@ SELECT
   u.companyId,
   c.code AS companyCode,
   CASE WHEN c.id IS NOT NULL THEN CONCAT(c.name, N' (', c.unitName, N')') ELSE NULL END AS companyName,
+  u.reportsToUserId,
+  mgr.employeeId AS reportsToEmployeeId,
+  mgr.name AS reportsToName,
   u.active,
   u.createdAt,
   u.updatedAt
 FROM dbo.Users u
-LEFT JOIN dbo.Companies c ON u.companyId = c.id;
+LEFT JOIN dbo.Companies c ON u.companyId = c.id
+LEFT JOIN dbo.Users mgr   ON u.reportsToUserId = mgr.id;
 GO
 
 -- 4.2 Complete 7-Form Interconnected Change Request Overview
@@ -527,6 +577,7 @@ SELECT
   f2.conclusion AS feasibilityConclusion,
   f3.overallRiskLevel AS riskLevel,
   f3.conclusion AS riskConclusion,
+  f3.selectedRiskCount AS riskPointsAdded,
   f4.goForNextPhase AS timingPlanGoNext,
   f6.ptr1Status,
   f6.ptr2Status,
@@ -580,6 +631,7 @@ SELECT
   cr.createdBy,
   cr.dueDate,
   f3.overallRiskLevel,
+  f3.selectedRiskCount,
   f2.conclusion AS feasibilityStatus,
   f4.goForNextPhase AS timingApproval,
   f6.ptr1Status,
@@ -595,6 +647,31 @@ LEFT JOIN dbo.Form4_TimingPlan f4     ON cr.id = f4.pcrfId
 LEFT JOIN dbo.Form6_PTR f6            ON cr.id = f6.pcrfId
 LEFT JOIN dbo.Form7_PPAP f7           ON cr.id = f7.pcrfId
 WHERE cr.overallStatus NOT IN (N'Closed', N'Rejected');
+GO
+
+-- 4.5 Form 3 Risk Analysis Breakdown (Added Risk Points Only — HIGH / MEDIUM / LOW)
+CREATE OR ALTER VIEW dbo.vw_RiskAnalysisSummary AS
+SELECT
+  cr.id AS pcrfId,
+  cr.pcrfNo,
+  cr.title,
+  f3.overallRiskLevel,
+  f3.conclusion,
+  COUNT(ri.id) AS totalAddedRisks,
+  SUM(CASE WHEN ri.riskLevel = N'HIGH'   THEN 1 ELSE 0 END) AS highRiskCount,
+  SUM(CASE WHEN ri.riskLevel = N'MEDIUM' THEN 1 ELSE 0 END) AS mediumRiskCount,
+  SUM(CASE WHEN ri.riskLevel = N'LOW'    THEN 1 ELSE 0 END) AS lowRiskCount,
+  f3.updatedAt
+FROM dbo.ChangeRequests cr
+INNER JOIN dbo.Form3_RiskAnalysis f3      ON cr.id = f3.pcrfId
+LEFT JOIN dbo.Form3_RiskAnalysisItems ri  ON f3.pcrfId = ri.pcrfId
+GROUP BY
+  cr.id,
+  cr.pcrfNo,
+  cr.title,
+  f3.overallRiskLevel,
+  f3.conclusion,
+  f3.updatedAt;
 GO
 
 -- ============================================================================
@@ -719,6 +796,157 @@ BEGIN
 END;
 GO
 
+-- 5.5 Sync Form 3 Selected Risk Analysis Items (Strict HIGH / MEDIUM / LOW; No NA or AP/NAP)
+CREATE OR ALTER PROCEDURE dbo.sp_SyncForm3RiskItems
+  @pcrfId       NVARCHAR(64),
+  @conclusion   NVARCHAR(32)  = N'Pending',
+  @formDataJson NVARCHAR(MAX)
+AS
+BEGIN
+  SET NOCOUNT ON;
+
+  IF ISJSON(@formDataJson) <> 1
+  BEGIN
+    THROW 50001, N'Invalid Form 3 JSON payload.', 1;
+  END;
+
+  IF EXISTS (
+    SELECT 1
+    FROM OPENJSON(@formDataJson, N'$.riskRows')
+    WITH (
+      riskPoint NVARCHAR(200) N'$.riskPoint',
+      riskLevel NVARCHAR(16)  N'$.riskLevel'
+    ) j
+    WHERE NULLIF(LTRIM(RTRIM(j.riskPoint)), N'') IS NOT NULL
+      AND UPPER(COALESCE(LTRIM(RTRIM(j.riskLevel)), N'')) NOT IN (N'HIGH', N'MEDIUM', N'LOW', N'NA')
+  )
+  BEGIN
+    THROW 50003, N'Please select a risk level (HIGH, MEDIUM, or LOW) for every added risk point.', 1;
+  END;
+
+  DELETE FROM dbo.Form3_RiskAnalysisItems
+  WHERE pcrfId = @pcrfId;
+
+  ;WITH ParsedItems AS (
+    SELECT
+      LEFT(CONCAT(@pcrfId, N':', COALESCE(NULLIF(LTRIM(RTRIM(j.id)), N''), CONCAT(N'risk-', ROW_NUMBER() OVER (ORDER BY (SELECT NULL))))), 64) AS itemId,
+      CASE
+        WHEN j.category IN (N'Man', N'Method', N'Machine', N'Material', N'Cost', N'Quality', N'Delivery')
+          THEN j.category
+        ELSE N'Method'
+      END AS category,
+      LEFT(LTRIM(RTRIM(j.riskPoint)), 200) AS riskPoint,
+      LEFT(COALESCE(LTRIM(RTRIM(j.controlMethod)), N''), 500) AS controlMethod,
+      UPPER(LTRIM(RTRIM(j.riskLevel))) AS riskLevel,
+      LEFT(COALESCE(LTRIM(RTRIM(j.effectOnQCD)), N''), 100) AS effectOnQCD,
+      LEFT(COALESCE(LTRIM(RTRIM(j.actions)), N''), 1000) AS actions,
+      ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS sortOrder
+    FROM OPENJSON(@formDataJson, N'$.riskRows')
+    WITH (
+      id            NVARCHAR(64)   N'$.id',
+      category      NVARCHAR(32)   N'$.category',
+      riskPoint     NVARCHAR(200)  N'$.riskPoint',
+      controlMethod NVARCHAR(500)  N'$.controlMethod',
+      riskLevel     NVARCHAR(16)   N'$.riskLevel',
+      effectOnQCD   NVARCHAR(100)  N'$.effectOnQCD',
+      actions       NVARCHAR(1000) N'$.actions'
+    ) j
+    WHERE NULLIF(LTRIM(RTRIM(j.riskPoint)), N'') IS NOT NULL
+      AND UPPER(LTRIM(RTRIM(j.riskLevel))) IN (N'HIGH', N'MEDIUM', N'LOW')
+  )
+  INSERT INTO dbo.Form3_RiskAnalysisItems
+    (id, pcrfId, category, riskPoint, controlMethod, riskLevel, effectOnQCD, actions, sortOrder)
+  SELECT
+    itemId, @pcrfId, category, riskPoint, controlMethod, riskLevel, effectOnQCD, actions, sortOrder
+  FROM ParsedItems;
+
+  DECLARE @selectedCount INT = 0;
+  DECLARE @computedOverall NVARCHAR(8) = N'L';
+
+  SELECT
+    @selectedCount = COUNT(*),
+    @computedOverall = CASE
+      WHEN SUM(CASE WHEN riskLevel = N'HIGH'   THEN 1 ELSE 0 END) > 0 THEN N'H'
+      WHEN SUM(CASE WHEN riskLevel = N'MEDIUM' THEN 1 ELSE 0 END) > 0 THEN N'M'
+      ELSE N'L'
+    END
+  FROM dbo.Form3_RiskAnalysisItems
+  WHERE pcrfId = @pcrfId;
+
+  UPDATE dbo.Form3_RiskAnalysis
+  SET
+    overallRiskLevel  = @computedOverall,
+    conclusion        = COALESCE(NULLIF(@conclusion, N''), conclusion),
+    selectedRiskCount = @selectedCount,
+    formDataJson      = @formDataJson,
+    updatedAt         = SYSUTCDATETIME()
+  WHERE pcrfId = @pcrfId;
+
+  SELECT * FROM dbo.vw_RiskAnalysisSummary WHERE pcrfId = @pcrfId;
+END;
+GO
+
+-- 5.6 Record Mandatory-Comment Stage Approval / Return / Reject Decision
+CREATE OR ALTER PROCEDURE dbo.sp_RecordStageDecision
+  @pcrfId          NVARCHAR(64),
+  @decision        NVARCHAR(16),
+  @comments        NVARCHAR(MAX),
+  @actorId         NVARCHAR(64),
+  @actorName       NVARCHAR(150),
+  @actorRole       NVARCHAR(32),
+  @nextStage       NVARCHAR(40),
+  @nextStagePhase  NVARCHAR(32),
+  @nextStatus      NVARCHAR(40),
+  @workflowJson    NVARCHAR(MAX),
+  @historyJson     NVARCHAR(MAX)
+AS
+BEGIN
+  SET NOCOUNT ON;
+
+  IF NULLIF(LTRIM(RTRIM(@comments)), N'') IS NULL
+  BEGIN
+    THROW 50002, N'Review comments are required before recording a workflow decision.', 1;
+  END;
+
+  IF UPPER(LTRIM(RTRIM(@decision))) NOT IN (N'APPROVE', N'RETURN', N'REJECT')
+  BEGIN
+    THROW 50004, N'Decision must be APPROVE, RETURN, or REJECT.', 1;
+  END;
+
+  IF ISJSON(@workflowJson) <> 1 OR ISJSON(@historyJson) <> 1
+  BEGIN
+    THROW 50005, N'Invalid workflow or activity history JSON payload.', 1;
+  END;
+
+  UPDATE dbo.ChangeRequests
+  SET
+    currentStage        = @nextStage,
+    stagePhase          = @nextStagePhase,
+    overallStatus       = @nextStatus,
+    workflowJson        = @workflowJson,
+    activityHistoryJson = @historyJson,
+    updatedAt           = SYSUTCDATETIME()
+  WHERE id = @pcrfId;
+
+  DECLARE @auditDetails NVARCHAR(MAX) = CONCAT(
+    N'Decision: ', UPPER(LTRIM(RTRIM(@decision))),
+    N' | Stage: ', @nextStage,
+    N' | Comments: ', LTRIM(RTRIM(@comments))
+  );
+
+  EXEC dbo.sp_RecordAuditEvent
+    @actorId    = @actorId,
+    @actorName  = @actorName,
+    @actorRole  = @actorRole,
+    @entityType = N'PCRF',
+    @entityId   = @pcrfId,
+    @action     = @decision,
+    @details    = @auditDetails;
+
+  SELECT * FROM dbo.vw_ChangeRequestOverview WHERE id = @pcrfId;
+END;
+GO
+
 -- ============================================================================
 -- SECTION 6: SEED DATA — SAKTHI AUTO USERS, OEM CUSTOMER COMPANIES & PARTS
 -- Uses idempotent MERGE so partial re-runs never raise duplicate key errors.
@@ -759,7 +987,7 @@ WHEN NOT MATCHED THEN
   VALUES (src.id, src.code, src.name, src.unitName, src.facilityType, src.location, src.gstOrRegNo, src.contactEmail, src.active);
 GO
 
--- 6.2 Seed 8 Internal Sakthi Auto Users + 4 Customer Company Portal Users
+-- 6.2 Seed 9 Internal Sakthi Auto Users (CFT Leader -> CFT Member 1 & CFT Member 2) + 4 Customer Company Portal Users
 MERGE dbo.Users AS target
 USING (VALUES
   (
@@ -767,7 +995,7 @@ USING (VALUES
     N'EMPLOYEE', N'Both', N'Machine Shop', N'Senior Process Engineer', N'Machine Shop',
     N'Pollachi Machine Shop Unit I, Tamil Nadu',
     N'CNC turning, VMC fixture engineering, and 4M process change initiation.',
-    N'RK', 1, 1, NULL,
+    N'RK', 1, 1, NULL, NULL,
     N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
     1
   ),
@@ -776,7 +1004,7 @@ USING (VALUES
     N'HOD', N'Both', N'Machine Shop', N'Head of Department — Machining', N'Machine Shop',
     N'Pollachi Machine Shop Unit I, Tamil Nadu',
     N'Department-level technical review and PCRF approval authority for Machining.',
-    N'SM', 1, 1, NULL,
+    N'SM', 1, 1, NULL, NULL,
     N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
     1
   ),
@@ -785,7 +1013,7 @@ USING (VALUES
     N'HOF', N'Both', N'Foundry Operations', N'Head of Foundry (HOF)', N'Foundry',
     N'Pollachi Foundry Division, Tamil Nadu',
     N'Melting, SG Iron metallurgy, molding line governance, and foundry change sign-off.',
-    N'KN', 1, 1, NULL,
+    N'KN', 1, 1, NULL, NULL,
     N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
     1
   ),
@@ -794,16 +1022,7 @@ USING (VALUES
     N'COF', N'Both', N'Machining & Assembly', N'Chief of Operations / Facility (COF)', N'Machine Shop',
     N'Pollachi Operations Complex, Tamil Nadu',
     N'Cross-plant manufacturing operations, capacity planning, and facility sign-off.',
-    N'MS', 1, 1, NULL,
-    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
-    1
-  ),
-  (
-    N'u-cft', N'CFT401', N'CFT401', N'P. Anitha', N'anitha.p@sakthiauto.com', N'+91 4259 234401',
-    N'CFT', N'Both', N'Quality Assurance', N'CFT Quality Engineer', N'Quality',
-    N'Pollachi Quality & Metrology Lab, Tamil Nadu',
-    N'Feasibility evaluation, 4M Risk Analysis, PTR inspection, and PPAP verification.',
-    N'PA', 1, 1, NULL,
+    N'MS', 1, 1, NULL, NULL,
     N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
     1
   ),
@@ -811,8 +1030,26 @@ USING (VALUES
     N'u-cftl', N'CFTL01', N'CFTL01', N'D. Prakash Raj', N'prakash.d@sakthiauto.com', N'+91 4259 234501',
     N'CFT_LEADER', N'Both', N'New Product Development', N'CFT Leader — APQP & Change Control', N'Corporate',
     N'Pollachi APQP & NPD Center, Tamil Nadu',
-    N'Leads Cross-Functional Team milestones, APQP Timing Plans, and customer PPAP sign-offs.',
-    N'DP', 1, 1, NULL,
+    N'Leads Cross-Functional Team (CFT Member 1 & CFT Member 2), APQP Timing Plans, and customer PPAP sign-offs.',
+    N'DP', 1, 1, NULL, NULL,
+    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
+    1
+  ),
+  (
+    N'u-cft', N'CFT401', N'CFT401', N'P. Anitha', N'anitha.p@sakthiauto.com', N'+91 4259 234401',
+    N'CFT', N'Both', N'Quality Assurance', N'CFT Member 1 — Quality Assurance', N'Quality',
+    N'Pollachi Quality & Metrology Lab, Tamil Nadu',
+    N'Reports to CFT Leader. Feasibility evaluation, 4M Risk Analysis, PTR inspection, and PPAP verification.',
+    N'PA', 1, 1, NULL, N'u-cftl',
+    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
+    1
+  ),
+  (
+    N'u-cft2', N'CFT402', N'CFT402', N'K. Vignesh', N'vignesh.k@sakthiauto.com', N'+91 4259 234402',
+    N'CFT', N'Both', N'Production & Process Engineering', N'CFT Member 2 — Production & Process', N'Machine Shop',
+    N'Pollachi Machine Shop Unit I, Tamil Nadu',
+    N'Reports to CFT Leader. Manufacturing feasibility, tooling readiness, PTR trials, and production run sign-off.',
+    N'KV', 1, 1, NULL, N'u-cftl',
     N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
     1
   ),
@@ -821,7 +1058,7 @@ USING (VALUES
     N'PLANT_HEAD', N'Both', N'Plant Management', N'Plant Head — Pollachi Operations', N'Corporate',
     N'Pollachi Plant HQ, Tamil Nadu',
     N'Executive plant leadership and final internal approval authority for 4M changes.',
-    N'NC', 1, 1, NULL,
+    N'NC', 1, 1, NULL, NULL,
     N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
     1
   ),
@@ -830,7 +1067,7 @@ USING (VALUES
     N'ADMIN', N'Both', N'Corporate IT & Systems', N'System Administrator', N'Corporate',
     N'Pollachi Corporate HQ, Tamil Nadu',
     N'System governance, JWT access control, and plant master administration.',
-    N'VB', 1, 1, NULL,
+    N'VB', 1, 1, NULL, NULL,
     N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
     1
   ),
@@ -839,7 +1076,7 @@ USING (VALUES
     N'COMPANY', N'Both', N'Passenger Vehicles Sourcing', N'Tata Motors Customer Portal User', N'Machine Shop',
     N'Pune, Maharashtra',
     N'Customer portal access for Tata Motors Ltd. components manufactured by Sakthi Auto.',
-    N'AD', 1, 1, N'comp-tml',
+    N'AD', 1, 1, N'comp-tml', NULL,
     N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
     1
   ),
@@ -848,7 +1085,7 @@ USING (VALUES
     N'COMPANY', N'Both', N'Supplier Quality Assurance', N'Mahindra Customer Portal User', N'Machine Shop',
     N'Chakan, Pune',
     N'Customer portal access for Mahindra & Mahindra Ltd. components manufactured by Sakthi Auto.',
-    N'SK', 1, 1, N'comp-mm',
+    N'SK', 1, 1, N'comp-mm', NULL,
     N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
     1
   ),
@@ -857,7 +1094,7 @@ USING (VALUES
     N'COMPANY', N'Both', N'Vendor Development', N'Maruti Suzuki Customer Portal User', N'Machine Shop',
     N'Gurugram, Haryana',
     N'Customer portal access for Maruti Suzuki India Ltd. components manufactured by Sakthi Auto.',
-    N'RV', 1, 1, N'comp-msil',
+    N'RV', 1, 1, N'comp-msil', NULL,
     N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
     1
   ),
@@ -866,7 +1103,7 @@ USING (VALUES
     N'COMPANY', N'Both', N'Commercial Vehicles Quality', N'Ashok Leyland Customer Portal User', N'Machine Shop',
     N'Ennore / Hosur, Tamil Nadu',
     N'Customer portal access for Ashok Leyland Ltd. components manufactured by Sakthi Auto.',
-    N'VS', 1, 1, N'comp-all',
+    N'VS', 1, 1, N'comp-all', NULL,
     N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
     1
   )
@@ -874,31 +1111,33 @@ USING (VALUES
   id, employeeId, username, name, email, phone,
   role, changeAccess, department, title, facility,
   plantLocation, bio, avatarInitials,
-  emailNotifications, inAppNotifications, companyId, passwordHash, active
+  emailNotifications, inAppNotifications, companyId, reportsToUserId, passwordHash, active
 )
 ON UPPER(target.employeeId) = UPPER(src.employeeId)
 WHEN MATCHED THEN
   UPDATE SET
-    target.username       = COALESCE(target.username, src.username),
-    target.role           = src.role,
-    target.changeAccess   = COALESCE(target.changeAccess, src.changeAccess),
-    target.companyId      = COALESCE(src.companyId, target.companyId),
-    target.phone          = COALESCE(target.phone, src.phone),
-    target.plantLocation  = COALESCE(target.plantLocation, src.plantLocation),
-    target.bio            = COALESCE(target.bio, src.bio),
-    target.avatarInitials = COALESCE(target.avatarInitials, src.avatarInitials)
+    target.username        = COALESCE(target.username, src.username),
+    target.role            = src.role,
+    target.title           = src.title,
+    target.changeAccess    = COALESCE(target.changeAccess, src.changeAccess),
+    target.companyId       = COALESCE(src.companyId, target.companyId),
+    target.reportsToUserId = src.reportsToUserId,
+    target.phone           = COALESCE(target.phone, src.phone),
+    target.plantLocation   = COALESCE(target.plantLocation, src.plantLocation),
+    target.bio             = COALESCE(target.bio, src.bio),
+    target.avatarInitials  = COALESCE(target.avatarInitials, src.avatarInitials)
 WHEN NOT MATCHED THEN
   INSERT (
     id, employeeId, username, name, email, phone,
     role, changeAccess, department, title, facility,
     plantLocation, bio, avatarInitials,
-    emailNotifications, inAppNotifications, companyId, passwordHash, active
+    emailNotifications, inAppNotifications, companyId, reportsToUserId, passwordHash, active
   )
   VALUES (
     src.id, src.employeeId, src.username, src.name, src.email, src.phone,
     src.role, src.changeAccess, src.department, src.title, src.facility,
     src.plantLocation, src.bio, src.avatarInitials,
-    src.emailNotifications, src.inAppNotifications, src.companyId, src.passwordHash, src.active
+    src.emailNotifications, src.inAppNotifications, src.companyId, src.reportsToUserId, src.passwordHash, src.active
   );
 GO
 
@@ -986,17 +1225,19 @@ GO
 -- SECTION 7: VERIFICATION & HEALTH CHECK QUERIES
 -- ============================================================================
 
--- 7.1 Verify Active Database Portal Accounts (Internal + Customer Companies)
+-- 7.1 Verify Active Database Portal Accounts (Internal + CFT Hierarchy + Customer Companies)
 SELECT
   employeeId,
   username,
   name,
   role,
+  title,
+  reportsToEmployeeId,
+  reportsToName,
   changeAccess,
   companyCode,
   companyName,
   department,
-  title,
   facility,
   active
 FROM dbo.vw_UserDirectory
@@ -1006,8 +1247,8 @@ ORDER BY
     WHEN N'HOD'        THEN 2
     WHEN N'HOF'        THEN 3
     WHEN N'COF'        THEN 4
-    WHEN N'CFT'        THEN 5
-    WHEN N'CFT_LEADER' THEN 6
+    WHEN N'CFT_LEADER' THEN 5
+    WHEN N'CFT'        THEN 6
     WHEN N'PLANT_HEAD' THEN 7
     WHEN N'ADMIN'      THEN 8
     WHEN N'COMPANY'    THEN 9
@@ -1015,20 +1256,21 @@ ORDER BY
   END,
   employeeId ASC;
 
--- 7.2 Row Count Health Check Across All 15 Tables
-SELECT N'Companies'            AS TableName, COUNT(*) AS TotalRows FROM dbo.Companies
-UNION ALL SELECT N'Users',                 COUNT(*) FROM dbo.Users
-UNION ALL SELECT N'Departments',           COUNT(*) FROM dbo.Departments
-UNION ALL SELECT N'Customers',             COUNT(*) FROM dbo.Customers
-UNION ALL SELECT N'Parts',                 COUNT(*) FROM dbo.Parts
-UNION ALL SELECT N'ChangeRequests',        COUNT(*) FROM dbo.ChangeRequests
-UNION ALL SELECT N'Form1_PCRF',            COUNT(*) FROM dbo.Form1_PCRF
-UNION ALL SELECT N'Form2_Feasibility',     COUNT(*) FROM dbo.Form2_Feasibility
-UNION ALL SELECT N'Form3_RiskAnalysis',    COUNT(*) FROM dbo.Form3_RiskAnalysis
-UNION ALL SELECT N'Form4_TimingPlan',      COUNT(*) FROM dbo.Form4_TimingPlan
-UNION ALL SELECT N'Form5_ChangeChecklist', COUNT(*) FROM dbo.Form5_ChangeChecklist
-UNION ALL SELECT N'Form6_PTR',             COUNT(*) FROM dbo.Form6_PTR
-UNION ALL SELECT N'Form7_PPAP',            COUNT(*) FROM dbo.Form7_PPAP
-UNION ALL SELECT N'Notifications',         COUNT(*) FROM dbo.Notifications
-UNION ALL SELECT N'AuditLogs',             COUNT(*) FROM dbo.AuditLogs;
+-- 7.2 Row Count Health Check Across All 16 Tables
+SELECT N'Companies'                AS TableName, COUNT(*) AS TotalRows FROM dbo.Companies
+UNION ALL SELECT N'Users',                     COUNT(*) FROM dbo.Users
+UNION ALL SELECT N'Departments',               COUNT(*) FROM dbo.Departments
+UNION ALL SELECT N'Customers',                 COUNT(*) FROM dbo.Customers
+UNION ALL SELECT N'Parts',                     COUNT(*) FROM dbo.Parts
+UNION ALL SELECT N'ChangeRequests',            COUNT(*) FROM dbo.ChangeRequests
+UNION ALL SELECT N'Form1_PCRF',                COUNT(*) FROM dbo.Form1_PCRF
+UNION ALL SELECT N'Form2_Feasibility',         COUNT(*) FROM dbo.Form2_Feasibility
+UNION ALL SELECT N'Form3_RiskAnalysis',        COUNT(*) FROM dbo.Form3_RiskAnalysis
+UNION ALL SELECT N'Form3_RiskAnalysisItems',   COUNT(*) FROM dbo.Form3_RiskAnalysisItems
+UNION ALL SELECT N'Form4_TimingPlan',          COUNT(*) FROM dbo.Form4_TimingPlan
+UNION ALL SELECT N'Form5_ChangeChecklist',     COUNT(*) FROM dbo.Form5_ChangeChecklist
+UNION ALL SELECT N'Form6_PTR',                 COUNT(*) FROM dbo.Form6_PTR
+UNION ALL SELECT N'Form7_PPAP',                COUNT(*) FROM dbo.Form7_PPAP
+UNION ALL SELECT N'Notifications',             COUNT(*) FROM dbo.Notifications
+UNION ALL SELECT N'AuditLogs',                 COUNT(*) FROM dbo.AuditLogs;
 GO

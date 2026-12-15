@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Eye, RotateCcw, XCircle } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { AlertCircle, CheckCircle2, Eye, RotateCcw, XCircle } from 'lucide-react';
 import type { ChangeRequestRecord, UserAccount } from '../types/pcms';
 import {
   canUserApproveFacilityTrack,
@@ -38,7 +38,9 @@ export function ApprovalCenter({
     undefined,
   );
   const [comments, setComments] = useState('');
+  const [commentError, setCommentError] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const commentRef = useRef<HTMLTextAreaElement>(null);
 
   // Strict turn-based filter: only show records whose active stage has been submitted (AWAITING_APPROVAL)
   const pendingItems = pcrfs.filter((p) => isRecordPendingApprovalForUser(user, p));
@@ -72,6 +74,12 @@ export function ApprovalCenter({
 
   async function handleAction(decision: 'APPROVE' | 'REJECT' | 'RETURN') {
     if (!selected) return;
+    if (!comments.trim()) {
+      setCommentError(true);
+      commentRef.current?.focus();
+      return;
+    }
+    setCommentError(false);
     const activeTrack =
       selected.currentStage === 'PCRF'
         ? selectedTrack ||
@@ -81,7 +89,7 @@ export function ApprovalCenter({
         : undefined;
     setSubmitting(true);
     try {
-      await onDecision(selected.id, decision, comments, activeTrack);
+      await onDecision(selected.id, decision, comments.trim(), activeTrack);
       setComments('');
       notifySuccess(
         activeTrack
@@ -268,19 +276,36 @@ export function ApprovalCenter({
                     </div>
                   )}
 
-                  <div>
+                  <div className="space-y-1.5">
                     <label className="field-label">
                       {selected.currentStage === 'PCRF'
                         ? `${selectedTrack || selectedApprovableTracks[0] || 'CFT'} Review Comments`
-                        : 'Review Comments'}
+                        : 'Review Comments'}{' '}
+                      <span className="text-red-600">*</span>
                     </label>
                     <textarea
+                      ref={commentRef}
                       rows={3}
+                      required
                       value={comments}
-                      onChange={(e) => setComments(e.target.value)}
-                      placeholder="Enter remarks or reason for return/rejection..."
-                      className="field-textarea"
+                      onChange={(e) => {
+                        setComments(e.target.value);
+                        if (commentError && e.target.value.trim()) setCommentError(false);
+                      }}
+                      placeholder="Enter mandatory review remarks before approving, returning, or rejecting..."
+                      className={`field-textarea ${
+                        commentError ? '!border-red-500 ring-2 ring-red-500/20' : ''
+                      }`}
                     />
+                    {commentError && (
+                      <p
+                        role="alert"
+                        className="text-xs font-medium text-red-600 flex items-center gap-1.5"
+                      >
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>Review comments are required before submitting your decision.</span>
+                      </p>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap gap-2 pt-1">

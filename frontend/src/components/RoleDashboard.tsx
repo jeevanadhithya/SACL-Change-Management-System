@@ -88,36 +88,35 @@ export function RoleDashboard({
     count: pcrfs.filter((p) => p.currentStage === st.key && p.overallStatus !== 'Closed').length,
   }));
 
-  const roleHeadline: Record<string, string> = {
-    ADMIN: 'Admin Dashboard',
-    HOF: 'Foundry Dashboard',
-    COF: 'Facility Dashboard',
-    HOD: 'Department Dashboard',
-    EMPLOYEE: 'My Dashboard',
-    COMPANY: user.companyName || 'Company Dashboard',
-    CFT: 'CFT Dashboard',
-    CFT_LEADER: 'CFT Leader Dashboard',
-    PLANT_HEAD: 'Plant Head Dashboard',
+  const roleWorkspaceSubtitle: Record<string, string> = {
+    ADMIN: 'Your plant-wide change management & administration workspace',
+    HOF: 'Your foundry change review & approval workspace',
+    COF: 'Your facility change coordination & approval workspace',
+    HOD: 'Your department review & approval workspace',
+    EMPLOYEE: `Your change request workspace · ${getChangeAccessLabel(user.changeAccess)}`,
+    COMPANY: `Your ${user.companyName || 'company'} change management workspace`,
+    CFT: 'Your cross-functional engineering & quality workspace',
+    CFT_LEADER: 'Your CFT leadership & cross-functional review workspace',
+    PLANT_HEAD: 'Your executive plant oversight & approval workspace',
   };
 
   const isRequisitionerOnly = user.role === 'EMPLOYEE' || user.role === 'COMPANY';
-  const headTitle = roleHeadline[user.role] || roleHeadline.EMPLOYEE;
+  const workspaceSubtitle =
+    roleWorkspaceSubtitle[user.role] || 'Your change management workspace';
   const tableRows =
     user.role === 'COMPANY' ? pcrfs : user.role === 'EMPLOYEE' ? myRequests : actionQueue;
 
   return (
     <div className="space-y-7">
-      {/* Role Header + Primary Action */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* Personalized Greeting Header + Primary Actions */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="space-y-1">
-          <h2 className="text-2xl leading-8 font-bold text-[#111318] tracking-[-0.02em]">
-            {headTitle}
+          <h2 className="text-[26px] sm:text-[28px] leading-[34px] font-bold text-[#111318] tracking-[-0.02em]">
+            Welcome, {user.name}.
           </h2>
-          {user.role === 'EMPLOYEE' && (
-            <p className="text-xs text-[#5C6470]">
-              Change Access: {getChangeAccessLabel(user.changeAccess)}
-            </p>
-          )}
+          <p className="text-[13.5px] leading-5 text-[#5C6470]">
+            {workspaceSubtitle}
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3 shrink-0">

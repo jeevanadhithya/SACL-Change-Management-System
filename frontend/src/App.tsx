@@ -445,14 +445,21 @@ export default function App() {
           breadcrumbs={currentMeta.crumbs}
           pageTitle={currentMeta.title}
           searchQuery={searchQuery}
-          onSearchChange={(q) => {
+          pcrfs={pcrfs}
+          companies={companies}
+          parts={parts}
+          onSearchSubmit={(q) => {
             setSearchQuery(q);
-            if (q.trim() && activeNav !== 'pcrfs' && !selectedPcrf) {
-              setActiveNav('pcrfs');
-            }
+            setSelectedPcrfId(null);
+            setSelectedCompanyId(null);
+            setActiveNav('pcrfs');
+          }}
+          onClearSearch={() => {
+            setSearchQuery('');
           }}
           onSelectNav={handleSelectNav}
           onOpenPCRF={(id) => handleOpenPCRF(id, 'overview')}
+          onViewCompany={user.role === 'ADMIN' ? handleViewCompany : undefined}
           notifications={notifications}
           onMarkNotificationRead={handleMarkNotificationRead}
           onMarkAllRead={handleMarkAllRead}

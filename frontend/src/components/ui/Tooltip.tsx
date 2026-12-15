@@ -1,7 +1,7 @@
 import React from 'react';
 import * as TooltipPrimitive from '@radix-ui/react-tooltip';
 import * as HoverCardPrimitive from '@radix-ui/react-hover-card';
-import { Bell, Clock, FileText, Users } from 'lucide-react';
+import { Clock, FileText, Users } from 'lucide-react';
 import type { NotificationItem } from '../../types/pcms';
 import { RoleDisplayLabel } from './StatusBadge';
 
@@ -100,43 +100,36 @@ export function NotificationHoverCard({
           collisionPadding={16}
           className="z-[110] w-[340px] max-w-[calc(100vw-2rem)] rounded-lg bg-white border border-[#D4D8E0] shadow-xl p-4 text-left"
         >
-          <div className="flex items-start justify-between gap-2 pb-2.5 border-b border-[#EAECF0]">
-            <div className="flex items-center gap-2 min-w-0">
-              <Bell
-                className={`w-3.5 h-3.5 shrink-0 ${
-                  notification.read ? 'text-[#8A94A6]' : 'text-[#F28C00]'
-                }`}
-              />
-              <span className="text-[11px] font-bold text-[#D97700] uppercase tracking-wide">
-                {notification.type}
-              </span>
-            </div>
+          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#E2E6EE]">
+            <span className="text-[11px] font-semibold text-[#526075] uppercase tracking-wider">
+              {notification.type}
+            </span>
             <span
-              className={`text-[10px] font-bold uppercase shrink-0 ${
-                notification.read ? 'text-[#8A94A6]' : 'text-[#D97700]'
+              className={`text-[11px] shrink-0 ${
+                notification.read ? 'font-medium text-[#64748B]' : 'font-semibold text-[#D97700]'
               }`}
             >
               {notification.read ? 'Read' : 'Unread'}
             </span>
           </div>
 
-          <div className="mt-2.5 space-y-2">
-            <p className="text-xs font-bold text-[#111318] leading-5 break-words">
+          <div className="mt-2.5 space-y-1.5">
+            <p className="text-[13px] font-semibold text-[#0F172A] leading-5 break-words">
               {notification.title}
             </p>
-            <p className="text-xs text-[#344054] leading-5 break-words whitespace-pre-wrap">
+            <p className="text-xs text-[#526075] leading-5 break-words whitespace-pre-wrap">
               {notification.message}
             </p>
           </div>
 
-          <div className="mt-3 pt-2.5 border-t border-[#EAECF0] space-y-1.5 text-[11px] text-[#5C6470]">
+          <div className="mt-3 pt-2.5 border-t border-[#E2E6EE] space-y-1.5 text-[11px] text-[#526075]">
             <div className="flex items-center gap-2">
-              <FileText className="w-3.5 h-3.5 text-[#F28C00] shrink-0" />
-              <span className="font-mono font-semibold text-[#111318]">{notification.pcrfNo}</span>
+              <FileText className="w-3.5 h-3.5 text-[#8A94A6] shrink-0" />
+              <span className="font-mono font-semibold text-[#0F172A]">{notification.pcrfNo}</span>
             </div>
             <div className="flex items-center gap-2">
               <Clock className="w-3.5 h-3.5 text-[#8A94A6] shrink-0" />
-              <span className="tabular-nums">{formattedTime}</span>
+              <span className="font-mono tabular-nums">{formattedTime}</span>
             </div>
             <div className="flex items-start gap-2">
               <Users className="w-3.5 h-3.5 text-[#8A94A6] shrink-0 mt-0.5" />

@@ -253,6 +253,12 @@ exports.submitDecision = async (req, res) => {
     const actorRole = req.user?.role || 'EMPLOYEE';
     const actorEmpId = req.user?.employeeId || 'SYSTEM';
     const trimmedComments = String(comments || '').trim();
+    if (!trimmedComments) {
+      return res.status(400).json({
+        error:
+          'Review comments are required before recording an approval, return, or rejection decision.',
+      });
+    }
 
     const existing = await fetchFullPCRF(id);
     if (!existing) {

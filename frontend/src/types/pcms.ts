@@ -32,6 +32,8 @@ export interface UserAccount {
   companyId?: string | null;
   companyCode?: string | null;
   companyName?: string | null;
+  reportsToUserId?: string | null;
+  reportsToName?: string | null;
   active: boolean;
   password?: string;
 }
@@ -212,9 +214,8 @@ export interface RiskPointRow {
   id: string;
   category: RiskCategoryName;
   riskPoint: string;
-  applicability: 'AP' | 'NAP';
   controlMethod: string;
-  riskLevel: 'HIGH' | 'LOW' | 'MEDIUM' | 'NA';
+  riskLevel: 'HIGH' | 'LOW' | 'MEDIUM' | '';
   effectOnQCD: string;
   actions: string;
 }

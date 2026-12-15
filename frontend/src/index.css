@@ -84,6 +84,21 @@
     font-variant-numeric: tabular-nums;
   }
 
+  html,
+  body,
+  * {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  html::-webkit-scrollbar,
+  body::-webkit-scrollbar,
+  *::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
   .no-scrollbar {
     -ms-overflow-style: none;
     scrollbar-width: none;
@@ -97,6 +112,25 @@
   input[type="radio"] {
     accent-color: var(--color-sakthi-orange);
     cursor: pointer;
+  }
+
+  /* Minimalist table date inputs: hide repetitive dd-mm-yyyy ghost mask on rows 2+ until focused or filled */
+  .date-input-minimal[data-empty="true"]:not(:focus)::-webkit-datetime-edit,
+  .date-input-minimal[data-empty="true"]:not(:focus)::-webkit-datetime-edit-fields-wrapper,
+  .date-input-minimal[data-empty="true"]:not(:focus)::-webkit-datetime-edit-text,
+  .date-input-minimal[data-empty="true"]:not(:focus)::-webkit-datetime-edit-month-field,
+  .date-input-minimal[data-empty="true"]:not(:focus)::-webkit-datetime-edit-day-field,
+  .date-input-minimal[data-empty="true"]:not(:focus)::-webkit-datetime-edit-year-field {
+    color: transparent;
+  }
+
+  .date-input-minimal[data-empty="true"]:not(:focus)::-webkit-calendar-picker-indicator {
+    opacity: 0.4;
+  }
+
+  .date-input-minimal:hover::-webkit-calendar-picker-indicator,
+  .date-input-minimal:focus::-webkit-calendar-picker-indicator {
+    opacity: 1;
   }
 
   button:focus-visible,
@@ -440,6 +474,8 @@
     margin: 0 !important;
     box-shadow: none !important;
     border-radius: 0 !important;
+    overflow: visible !important;
+    height: auto !important;
     break-after: page;
     page-break-after: always;
     break-inside: avoid-page;
@@ -453,6 +489,7 @@
   .official-page-portrait {
     page: a4-portrait;
     width: 210mm !important;
+    height: auto !important;
     min-height: 295.5mm !important;
     padding: 8mm !important;
   }
@@ -460,6 +497,7 @@
   .official-page-landscape {
     page: a4-landscape;
     width: 297mm !important;
+    height: auto !important;
     min-height: 208.5mm !important;
     padding: 8mm !important;
   }
@@ -507,6 +545,7 @@
     display: flex;
     flex-direction: column;
     width: 210mm;
+    height: auto;
     min-height: 297mm;
     padding: 8mm;
   }
@@ -515,6 +554,7 @@
     display: flex;
     flex-direction: column;
     width: 297mm;
+    height: auto;
     min-height: 210mm;
     padding: 8mm;
   }
@@ -533,10 +573,25 @@
     border-left: hidden;
     border-right: hidden;
     border-top: hidden;
+    flex: 0 0 auto;
   }
 
   .official-form-frame > .official-paper-table:last-child {
+    border-bottom: hidden;
+  }
+
+  .official-form-frame > .official-paper-table.official-table-fill {
     flex: 1 1 auto;
+  }
+
+  .official-form-frame > .official-paper-table.official-table-fixed-footer {
+    flex: 0 0 auto;
+    border-bottom: hidden;
+  }
+
+  .official-form-frame > .official-paper-table.official-table-footer-separated {
+    flex: 0 0 auto;
+    border-top: 1px solid #1a1a1a;
     border-bottom: hidden;
   }
 
@@ -564,6 +619,8 @@
     border: 1px solid #1a1a1a;
     padding: 4px 6px;
     vertical-align: middle;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
 
   .official-paper-table th {
@@ -589,5 +646,51 @@
   .official-table-dense th,
   .official-table-dense td {
     padding: 2px 3px;
+  }
+
+  .official-doc-footer {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    width: 100%;
+    margin-top: 6px;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.2;
+    color: #111111;
+    flex-shrink: 0;
+  }
+
+  .official-doc-code-single {
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  .official-doc-code-stacked {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    width: fit-content;
+    flex-shrink: 0;
+    text-align: center;
+  }
+
+  .official-doc-code-line1 {
+    display: inline-block;
+    border-bottom: 1px solid #000000;
+    padding-bottom: 1px;
+    white-space: nowrap;
+  }
+
+  .official-doc-code-line2 {
+    display: inline-block;
+    padding-top: 2px;
+    white-space: nowrap;
+  }
+
+  .official-doc-page-right {
+    margin-left: auto;
+    text-align: right;
+    white-space: nowrap;
   }
 }

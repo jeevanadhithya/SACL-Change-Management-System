@@ -68,7 +68,10 @@ export interface PortalAccountOption {
   username: string;
   name: string;
   role: UserRole;
+  title?: string;
   companyCode?: string | null;
+  reportsToUserId?: string | null;
+  reportsToName?: string | null;
 }
 
 async function apiJson<T>(path: string, options?: RequestInit): Promise<T> {

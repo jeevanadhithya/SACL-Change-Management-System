@@ -1,13 +1,27 @@
-import React, { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCheck, CheckCircle2, Clock, Plus, Save } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  Plus,
+  Save,
+  Trash2,
+} from 'lucide-react';
 import type {
   Form3RiskAnalysis,
   RiskCategoryName,
   RiskPointRow,
   UserAccount,
 } from '../../types/pcms';
-import { computeOverallRisk } from '../../utils/workflow';
+import {
+  RISK_CATEGORY_ORDER,
+  computeOverallRisk,
+  createDefaultRiskPoints,
+  getActiveRiskRows,
+} from '../../utils/workflow';
 import { Select } from '../ui/Select';
+import { OptionPickerModal, type PickerModalOption } from '../ui/OptionPickerModal';
 
 interface RiskAnalysisCheckSheetProps {
   data: Form3RiskAnalysis;
@@ -18,16 +32,51 @@ interface RiskAnalysisCheckSheetProps {
   onPrintOfficial?: () => void;
 }
 
-const CATEGORIES: Array<'ALL' | RiskCategoryName> = [
-  'ALL',
-  'Man',
-  'Method',
-  'Machine',
-  'Material',
-  'Cost',
-  'Quality',
-  'Delivery',
-];
+const STANDARD_RISK_CATALOG = createDefaultRiskPoints();
+
+const CATEGORY_PLACEHOLDERS: Record<
+  RiskCategoryName,
+  { controlMethod: string; actions: string }
+> = {
+  Man: {
+    controlMethod: 'e.g. Skill matrix check',
+    actions: 'e.g. Refresher training',
+  },
+  Method: {
+    controlMethod: 'e.g. SOP / Work instruction',
+    actions: 'e.g. Update control plan',
+  },
+  Machine: {
+    controlMethod: 'e.g. Preventive maintenance',
+    actions: 'e.g. Run capability study',
+  },
+  Material: {
+    controlMethod: 'e.g. Incoming lab inspection',
+    actions: 'e.g. Validate alternate lot',
+  },
+  Cost: {
+    controlMethod: 'e.g. Cost variance audit',
+    actions: 'e.g. Approve revised quote',
+  },
+  Quality: {
+    controlMethod: 'e.g. CMM / Gauge verification',
+    actions: 'e.g. 100% containment check',
+  },
+  Delivery: {
+    controlMethod: 'e.g. Schedule & stock review',
+    actions: 'e.g. Build safety buffer',
+  },
+};
+
+function normalizeFormData(data: Form3RiskAnalysis): Form3RiskAnalysis {
+  const activeRows = getActiveRiskRows(data.riskRows);
+  const stats = computeOverallRisk(activeRows);
+  return {
+    ...data,
+    riskRows: activeRows,
+    overallRiskLevel: stats.evaluatedCount > 0 ? stats.overallRiskLevel : data.overallRiskLevel || 'L',
+  };
+}
 
 export function RiskAnalysisCheckSheet({
   data,
@@ -35,377 +84,631 @@ export function RiskAnalysisCheckSheet({
   readOnly = false,
   onSave,
 }: RiskAnalysisCheckSheetProps) {
-  const [form, setForm] = useState<Form3RiskAnalysis>(data);
+  const [form, setForm] = useState<Form3RiskAnalysis>(() => normalizeFormData(data));
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | RiskCategoryName>('ALL');
+  const [modalCategory, setModalCategory] = useState<RiskCategoryName | null>(null);
+  const [missingRiskRowId, setMissingRiskRowId] = useState<string | null>(null);
+
+  const rowRefs = useRef<Map<string, HTMLTableRowElement>>(new Map());
 
   useEffect(() => {
-    setForm(data);
+    setForm(normalizeFormData(data));
+    setMissingRiskRowId(null);
   }, [data]);
 
-  const stats = computeOverallRisk(form.riskRows);
-  const visibleRows =
-    categoryFilter === 'ALL'
-      ? form.riskRows
-      : form.riskRows.filter((r) => r.category === categoryFilter);
+  const stats = useMemo(() => computeOverallRisk(form.riskRows), [form.riskRows]);
+
+  function applyRowsUpdate(updater: (prevRows: RiskPointRow[]) => RiskPointRow[]) {
+    setForm((prev) => {
+      const nextRows = getActiveRiskRows(updater(prev.riskRows));
+      const nextStats = computeOverallRisk(nextRows);
+      return {
+        ...prev,
+        riskRows: nextRows,
+        overallRiskLevel: nextStats.overallRiskLevel,
+      };
+    });
+  }
 
   function updateRow(id: string, patch: Partial<RiskPointRow>) {
-    setForm((prev) => {
-      const updatedRows = prev.riskRows.map((r) => (r.id === id ? { ...r, ...patch } : r));
-      const nextStats = computeOverallRisk(updatedRows);
-      return {
-        ...prev,
-        riskRows: updatedRows,
-        overallRiskLevel: nextStats.overallRiskLevel,
-      };
-    });
+    if (patch.riskLevel && id === missingRiskRowId) {
+      setMissingRiskRowId(null);
+    }
+    applyRowsUpdate((rows) => rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   }
 
-  function markUnevaluatedLow() {
-    setForm((prev) => {
-      const updatedRows = prev.riskRows.map((r) =>
-        r.riskLevel === 'NA' ? { ...r, riskLevel: 'LOW' as const } : r,
+  function removeAddedRisk(id: string) {
+    if (readOnly) return;
+    if (id === missingRiskRowId) {
+      setMissingRiskRowId(null);
+    }
+    applyRowsUpdate((rows) => rows.filter((r) => r.id !== id));
+  }
+
+  function handleSaveClick() {
+    const firstUnrated = form.riskRows.find((r) => !r.riskLevel);
+    if (firstUnrated) {
+      if (categoryFilter !== 'ALL' && categoryFilter !== firstUnrated.category) {
+        setCategoryFilter('ALL');
+      }
+      setMissingRiskRowId(firstUnrated.id);
+      requestAnimationFrame(() => {
+        const el = rowRefs.current.get(firstUnrated.id);
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+      return;
+    }
+    setMissingRiskRowId(null);
+    void onSave(form);
+  }
+
+  // Modal state calculation for currently opened category
+  const activeModalMeta = modalCategory
+    ? RISK_CATEGORY_ORDER.find((c) => c.category === modalCategory) || null
+    : null;
+
+  const modalPickerData = useMemo<{
+    options: PickerModalOption[];
+    selectedIds: string[];
+  }>(() => {
+    if (!modalCategory) return { options: [], selectedIds: [] };
+    const catalogItems = STANDARD_RISK_CATALOG.filter((item) => item.category === modalCategory);
+    const addedInCategory = form.riskRows.filter((row) => row.category === modalCategory);
+
+    const customExisting = addedInCategory.filter(
+      (row) =>
+        !catalogItems.some(
+          (c) =>
+            c.id === row.id ||
+            c.riskPoint.trim().toLowerCase() === row.riskPoint.trim().toLowerCase(),
+        ),
+    );
+
+    const options: PickerModalOption[] = [
+      ...catalogItems.map((c) => ({ id: c.id, label: c.riskPoint })),
+      ...customExisting.map((c) => ({ id: c.id, label: c.riskPoint, isCustom: true })),
+    ];
+
+    const selectedIds: string[] = [];
+    for (const c of catalogItems) {
+      const matched = addedInCategory.some(
+        (r) =>
+          r.id === c.id ||
+          r.riskPoint.trim().toLowerCase() === c.riskPoint.trim().toLowerCase(),
       );
-      const nextStats = computeOverallRisk(updatedRows);
-      return {
-        ...prev,
-        riskRows: updatedRows,
-        overallRiskLevel: nextStats.overallRiskLevel,
-      };
+      if (matched) selectedIds.push(c.id);
+    }
+    for (const custom of customExisting) {
+      selectedIds.push(custom.id);
+    }
+
+    return { options, selectedIds };
+  }, [modalCategory, form.riskRows]);
+
+  function handleModalDone(selectedIds: string[], addedCustomLabels: string[]) {
+    if (!modalCategory || readOnly) {
+      setModalCategory(null);
+      return;
+    }
+    const category = modalCategory;
+    const selectedSet = new Set(selectedIds);
+    const catalogItems = STANDARD_RISK_CATALOG.filter((item) => item.category === category);
+
+    applyRowsUpdate((prevRows) => {
+      const otherCategoryRows = prevRows.filter((r) => r.category !== category);
+      const currentCategoryRows = prevRows.filter((r) => r.category === category);
+      const nextCategoryRows: RiskPointRow[] = [];
+
+      // Keep or add standard catalog items that are selected (newly added rows have riskLevel: '')
+      for (const catalogItem of catalogItems) {
+        if (!selectedSet.has(catalogItem.id)) continue;
+        const existing = currentCategoryRows.find(
+          (r) =>
+            r.id === catalogItem.id ||
+            r.riskPoint.trim().toLowerCase() === catalogItem.riskPoint.trim().toLowerCase(),
+        );
+        if (existing) {
+          nextCategoryRows.push(existing);
+        } else {
+          nextCategoryRows.push({
+            id: catalogItem.id,
+            category,
+            riskPoint: catalogItem.riskPoint,
+            controlMethod: '',
+            riskLevel: '',
+            effectOnQCD: '',
+            actions: '',
+          });
+        }
+      }
+
+      // Keep existing custom items that remained checked
+      for (const row of currentCategoryRows) {
+        const isCatalog = catalogItems.some(
+          (c) =>
+            c.id === row.id ||
+            c.riskPoint.trim().toLowerCase() === row.riskPoint.trim().toLowerCase(),
+        );
+        if (!isCatalog && selectedSet.has(row.id)) {
+          nextCategoryRows.push(row);
+        }
+      }
+
+      // Append brand-new custom labels added inside the modal (riskLevel starts unset '')
+      addedCustomLabels.forEach((label, idx) => {
+        const clean = label.trim();
+        if (!clean) return;
+        const alreadyExists = nextCategoryRows.some(
+          (r) => r.riskPoint.trim().toLowerCase() === clean.toLowerCase(),
+        );
+        if (!alreadyExists) {
+          nextCategoryRows.push({
+            id: `risk-custom-${category.toLowerCase()}-${Date.now()}-${idx}`,
+            category,
+            riskPoint: clean,
+            controlMethod: '',
+            riskLevel: '',
+            effectOnQCD: '',
+            actions: '',
+          });
+        }
+      });
+
+      return [...otherCategoryRows, ...nextCategoryRows];
     });
+
+    setModalCategory(null);
   }
 
-  function addCustomRiskRow() {
-    const newRow: RiskPointRow = {
-      id: `risk-custom-${Date.now()}`,
-      category: (categoryFilter === 'ALL' ? 'Method' : categoryFilter) as RiskCategoryName,
-      riskPoint: 'Additional CFT Risk Point',
-      applicability: 'AP',
-      controlMethod: '',
-      riskLevel: 'LOW',
-      effectOnQCD: '',
-      actions: '',
-    };
-    setForm((prev) => ({ ...prev, riskRows: [...prev.riskRows, newRow] }));
-  }
+  const visibleCategories =
+    categoryFilter === 'ALL'
+      ? RISK_CATEGORY_ORDER
+      : RISK_CATEGORY_ORDER.filter((c) => c.category === categoryFilter);
 
   return (
-    <div className="space-y-6">
-      <div className="surface-card px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-0.5">
-          <p className="text-[11px] font-mono font-semibold text-[#526075]">
-            QF/07/MKT-14 · {form.partNo} · {form.customer}
-          </p>
-          <h3 className="text-base font-bold text-[#0F172A]">
-            Risk Analysis Check Sheet
-          </h3>
-        </div>
-        {!readOnly && (
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+    <div className="space-y-5">
+      {/* Unified Header, Risk Summary & Single-Row Category Filter */}
+      <div className="surface-card overflow-hidden">
+        {/* Band 1: Title, Component Metadata & Save Action */}
+        <div className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E8ECF2]">
+          <div className="space-y-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#526075]">
+              <span className="font-mono font-semibold text-[#111318]">QF/07/MKT-14</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono">{form.partNo}</span>
+              <span aria-hidden="true">·</span>
+              <span className="truncate">{form.partName}</span>
+              <span aria-hidden="true">·</span>
+              <span className="truncate">{form.customer}</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <h3 className="text-base font-bold text-[#0F172A]">Risk Analysis Check Sheet</h3>
+              <div className="flex items-center gap-2 text-xs tabular-nums text-[#5C6470]">
+                <span aria-hidden="true" className="text-[#D4D8E0]">|</span>
+                <span className="font-medium text-[#111318]">
+                  {form.riskRows.length} {form.riskRows.length === 1 ? 'risk point' : 'risk points'}
+                </span>
+                {stats.unratedCount > 0 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="inline-flex items-center gap-1 text-[#B45309] font-semibold">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      {stats.unratedCount} pending risk level
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {!readOnly && (
             <button
               type="button"
               disabled={saving}
-              onClick={() => onSave(form)}
-              className="btn-primary"
+              onClick={handleSaveClick}
+              className="btn-primary shrink-0 whitespace-nowrap"
             >
               <Save className="w-4 h-4" />
               <span>{saving ? 'Saving...' : 'Save Risk Analysis'}</span>
             </button>
+          )}
+        </div>
+
+        {/* Band 2: Compact 4-Column Risk Metrics */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#E8ECF2] border-b border-[#E8ECF2]">
+          <div className="px-6 py-3 flex items-baseline justify-between gap-2">
+            <span className="text-xs font-medium text-[#5C6470]">High Risk</span>
+            <span className="text-xl font-bold text-red-600 tabular-nums">{stats.highCount}</span>
           </div>
-        )}
-      </div>
-
-      <fieldset disabled={readOnly} className="space-y-6 min-w-0">
-      {/* Live Risk Summary Bar */}
-      <div className="surface-card p-6 grid grid-cols-2 sm:grid-cols-5 gap-6">
-        <div className="space-y-1">
-          <p className="text-xs text-[#5C6470]">Part / Customer</p>
-          <p className="text-sm font-bold text-[#111318] truncate">{form.partName}</p>
-          <p className="text-xs font-mono text-[#5C6470]">{form.partNo}</p>
-        </div>
-        <div className="space-y-1">
-          <p className="text-xs text-[#5C6470]">High Risk Items</p>
-          <p className="text-2xl font-bold text-red-600 tabular-nums leading-8">{stats.highCount}</p>
-        </div>
-        <div className="space-y-1">
-          <p className="text-xs text-[#5C6470]">Medium Risk Items</p>
-          <p className="text-2xl font-bold text-[#D97700] tabular-nums leading-8">{stats.mediumCount}</p>
-        </div>
-        <div className="space-y-1">
-          <p className="text-xs text-[#5C6470]">Low / NA Items</p>
-          <p className="text-2xl font-bold text-[#111318] tabular-nums leading-8">
-            {stats.lowCount} / {stats.naCount}
-          </p>
-        </div>
-        <div className="space-y-1">
-          <p className="text-xs text-[#5C6470]">Computed Overall Risk</p>
-          <p
-            className={`text-2xl font-bold tabular-nums leading-8 ${
-              form.overallRiskLevel === 'H'
-                ? 'text-red-600'
-                : form.overallRiskLevel === 'M'
-                ? 'text-[#D97700]'
-                : 'text-emerald-700'
-            }`}
-          >
-            Level {form.overallRiskLevel}
-          </p>
-        </div>
-      </div>
-
-      {/* Interactive Risk Matrix */}
-      <div className="surface-card overflow-hidden">
-        <div className="surface-header flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-2">
-            {CATEGORIES.map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setCategoryFilter(cat)}
-                className={`h-8 px-3 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
-                  categoryFilter === cat
-                    ? 'bg-[#111318] text-white'
-                    : 'bg-white text-[#5C6470] border border-[#E4E7EC] hover:text-[#111318]'
-                }`}
-              >
-                {cat === 'ALL' ? `All (${form.riskRows.length})` : cat}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-4">
-            {stats.naCount > 0 && (
-              <button
-                type="button"
-                onClick={markUnevaluatedLow}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#111318] hover:text-[#D97700] cursor-pointer"
-              >
-                <CheckCheck className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Set Unevaluated (NA) as Low</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={addCustomRiskRow}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[#D97700] hover:underline cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" /> Add Risk Point
-            </button>
-          </div>
-        </div>
-
-        <div className="overflow-x-auto no-scrollbar">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="bg-[#F8F9FB] border-b border-[#E4E7EC] text-[11px] font-bold text-[#5C6470] uppercase tracking-wider">
-                <th className="h-10 px-4 w-24">Category</th>
-                <th className="h-10 px-3 w-48">Risk Points</th>
-                <th className="h-10 px-3 w-24">AP / NAP</th>
-                <th className="h-10 px-3 min-w-[180px]">Control Method</th>
-                <th className="h-10 px-3 w-56">Risk Level (High / Low / Med / NA)</th>
-                <th className="h-10 px-3 w-36">Effect on QCD</th>
-                <th className="h-10 px-4 min-w-[180px]">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#E4E7EC]">
-              {visibleRows.map((row) => {
-                const isHigh = row.riskLevel === 'HIGH';
-                return (
-                  <tr
-                    key={row.id}
-                    className={isHigh ? 'bg-red-50/70' : 'hover:bg-[#F8F9FB] transition-colors'}
-                  >
-                    <td className="py-3 px-4 font-bold text-[#111318]">{row.category}</td>
-                    <td className="py-3 px-3 font-medium text-[#111318]">
-                      <div className="flex items-center gap-1.5">
-                        {isHigh && <AlertTriangle className="w-3.5 h-3.5 text-red-600 shrink-0" />}
-                        <input
-                          type="text"
-                          value={row.riskPoint}
-                          onChange={(e) => updateRow(row.id, { riskPoint: e.target.value })}
-                          className="w-full h-8 bg-transparent border-b border-transparent focus:border-[#F28C00] focus:outline-none"
-                        />
-                      </div>
-                    </td>
-                    <td className="py-3 px-3">
-                      <Select
-                        disabled={readOnly}
-                        value={row.applicability}
-                        onChange={(e) =>
-                          updateRow(row.id, { applicability: e.target.value as 'AP' | 'NAP' })
-                        }
-                        className="h-8 min-w-[76px] px-2.5 border border-[#D4D8E0] rounded-md bg-white text-xs font-semibold text-[#111318] hover:border-[#98A2B3]"
-                      >
-                        <option value="AP">AP</option>
-                        <option value="NAP">NAP</option>
-                      </Select>
-                    </td>
-                    <td className="py-3 px-3">
-                      <input
-                        type="text"
-                        value={row.controlMethod}
-                        onChange={(e) => updateRow(row.id, { controlMethod: e.target.value })}
-                        placeholder="Control method..."
-                        className="w-full h-8 px-2 border border-[#E4E7EC] rounded-md bg-white focus:outline-none focus:border-[#F28C00]"
-                      />
-                    </td>
-                    <td className="py-3 px-3">
-                      <div className="inline-flex rounded-md border border-[#E4E7EC] overflow-hidden bg-white">
-                        {(['HIGH', 'MEDIUM', 'LOW', 'NA'] as const).map((lvl) => {
-                          const active = row.riskLevel === lvl;
-                          const activeStyle =
-                            lvl === 'HIGH'
-                              ? 'bg-red-600 text-white'
-                              : lvl === 'MEDIUM'
-                              ? 'bg-[#F28C00] text-white'
-                              : lvl === 'LOW'
-                              ? 'bg-emerald-600 text-white'
-                              : 'bg-[#111318] text-white';
-                          return (
-                            <button
-                              key={lvl}
-                              type="button"
-                              onClick={() => updateRow(row.id, { riskLevel: lvl })}
-                              className={`h-8 px-2 text-[11px] font-bold cursor-pointer ${
-                                active ? activeStyle : 'text-[#5C6470] hover:bg-[#F8F9FB]'
-                              }`}
-                            >
-                              {lvl === 'MEDIUM' ? 'MED' : lvl}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </td>
-                    <td className="py-3 px-3">
-                      <Select
-                        disabled={readOnly}
-                        value={row.effectOnQCD}
-                        onChange={(e) => updateRow(row.id, { effectOnQCD: e.target.value })}
-                        className="w-full h-8 px-2.5 border border-[#D4D8E0] rounded-md bg-white text-xs text-[#111318] hover:border-[#98A2B3]"
-                      >
-                        <option value="">Select QCD</option>
-                        <option value="Quality">Quality</option>
-                        <option value="Cost">Cost</option>
-                        <option value="Delivery">Delivery</option>
-                        <option value="Quality / Cost">Quality / Cost</option>
-                        <option value="Quality / Delivery">Quality / Delivery</option>
-                        <option value="None">None</option>
-                      </Select>
-                    </td>
-                    <td className="py-3 px-4">
-                      <input
-                        type="text"
-                        value={row.actions}
-                        onChange={(e) => updateRow(row.id, { actions: e.target.value })}
-                        placeholder="Mitigation action..."
-                        className="w-full h-8 px-2 border border-[#E4E7EC] rounded-md bg-white focus:outline-none focus:border-[#F28C00]"
-                      />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Conclusion & 6 CFT Signatures */}
-      <div className="surface-card p-6 space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#E4E7EC]">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-bold text-[#111318] mr-2">Risk Conclusion:</span>
-            {(['Acceptable', 'Not Acceptable', 'Pending'] as const).map((conc) => (
-              <button
-                key={conc}
-                type="button"
-                onClick={() => setForm({ ...form, conclusion: conc })}
-                className={`h-8 px-4 rounded-lg text-xs font-bold border cursor-pointer transition-colors ${
-                  form.conclusion === conc
-                    ? conc === 'Acceptable'
-                      ? 'bg-emerald-600 text-white border-emerald-600'
-                      : conc === 'Not Acceptable'
-                      ? 'bg-red-600 text-white border-red-600'
-                      : 'bg-[#111318] text-white border-[#111318]'
-                    : 'bg-white text-[#5C6470] border-[#E4E7EC] hover:border-[#111318]'
-                }`}
-              >
-                {conc}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-[#5C6470]">Overall Risk Level:</span>
-            {(['H', 'L', 'M'] as const).map((lvl) => (
-              <button
-                key={lvl}
-                type="button"
-                onClick={() => setForm({ ...form, overallRiskLevel: lvl })}
-                className={`w-10 h-8 rounded-lg text-xs font-bold border cursor-pointer transition-colors ${
-                  form.overallRiskLevel === lvl
-                    ? 'bg-[#F28C00] text-white border-[#F28C00]'
-                    : 'bg-white text-[#111318] border-[#E4E7EC] hover:border-[#111318]'
-                }`}
-              >
-                {lvl}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="text-xs font-bold text-[#5C6470] uppercase tracking-wider">
-              6 CFT Members Approval Record (Name &amp; Date)
-            </h4>
-            <span className="text-xs text-[#5C6470]">
-              Automatically populated with approver Name &amp; Date on approval.
+          <div className="px-6 py-3 flex items-baseline justify-between gap-2">
+            <span className="text-xs font-medium text-[#5C6470]">Medium Risk</span>
+            <span className="text-xl font-bold text-[#D97700] tabular-nums">
+              {stats.mediumCount}
             </span>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {form.cftSignatures.map((sig) => {
-              const isApproved = Boolean(sig.signed && sig.name);
-              return (
-                <div
-                  key={sig.slot}
-                  className={`p-4 rounded-lg border space-y-1.5 ${
-                    isApproved
-                      ? 'bg-emerald-50/70 border-emerald-200'
-                      : 'bg-[#F8F9FB] border-[#E4E7EC]'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-bold text-[#111318]">
-                      {sig.slot}. {sig.department}
-                    </span>
-                    <span
-                      className={`inline-flex items-center gap-1 text-[11px] font-bold ${
-                        isApproved ? 'text-emerald-700' : 'text-[#5C6470]'
-                      }`}
-                    >
-                      {isApproved ? (
-                        <>
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Approved
-                        </>
-                      ) : (
-                        <>
-                          <Clock className="w-3.5 h-3.5" /> Pending
-                        </>
-                      )}
-                    </span>
-                  </div>
-                  <p className="text-xs font-semibold text-[#111318]">
-                    {isApproved ? sig.name : 'Pending Approval'}
-                  </p>
-                  <p className="text-[11px] font-mono text-[#5C6470]">
-                    {isApproved && sig.date ? `Approved on ${sig.date}` : 'Date recorded on approval'}
-                  </p>
-                </div>
-              );
-            })}
+          <div className="px-6 py-3 flex items-baseline justify-between gap-2">
+            <span className="text-xs font-medium text-[#5C6470]">Low Risk</span>
+            <span className="text-xl font-bold text-emerald-700 tabular-nums">
+              {stats.lowCount}
+            </span>
+          </div>
+          <div className="px-6 py-3 flex items-baseline justify-between gap-2">
+            <span className="text-xs font-medium text-[#5C6470]">Overall Risk</span>
+            <span
+              className={`text-xl font-bold tabular-nums ${
+                form.overallRiskLevel === 'H'
+                  ? 'text-red-600'
+                  : form.overallRiskLevel === 'M'
+                  ? 'text-[#D97700]'
+                  : 'text-emerald-700'
+              }`}
+            >
+              Level {form.overallRiskLevel}
+            </span>
           </div>
         </div>
+
+        {/* Band 3: Full-Width Single-Line Category Filter Tabs */}
+        <div className="px-5 py-2 bg-[#FAFBFD] flex items-center gap-1 overflow-x-auto no-scrollbar">
+          <button
+            type="button"
+            onClick={() => setCategoryFilter('ALL')}
+            className={`h-8 px-3 rounded-md text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0 tabular-nums ${
+              categoryFilter === 'ALL'
+                ? 'bg-[#121417] text-white'
+                : 'text-[#5C6470] hover:text-[#111318] hover:bg-white'
+            }`}
+          >
+            All ({form.riskRows.length})
+          </button>
+          {RISK_CATEGORY_ORDER.map((catMeta) => {
+            const count = form.riskRows.filter((r) => r.category === catMeta.category).length;
+            return (
+              <button
+                key={catMeta.category}
+                type="button"
+                onClick={() => setCategoryFilter(catMeta.category)}
+                className={`h-8 px-3 rounded-md text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0 tabular-nums ${
+                  categoryFilter === catMeta.category
+                    ? 'bg-[#F28C00] text-white'
+                    : 'text-[#5C6470] hover:text-[#111318] hover:bg-white'
+                }`}
+              >
+                {catMeta.title} ({count})
+              </button>
+            );
+          })}
+        </div>
       </div>
+
+      <fieldset disabled={readOnly} className="space-y-5 min-w-0">
+
+        {/* 7 Category Sections — Popup Picker + Minimalist Active Table */}
+        <div className="space-y-5">
+          {visibleCategories.map((catMeta) => {
+            const catalogItems = STANDARD_RISK_CATALOG.filter(
+              (item) => item.category === catMeta.category,
+            );
+            const addedItems = form.riskRows.filter((row) => row.category === catMeta.category);
+            const customAddedCount = addedItems.filter(
+              (row) =>
+                !catalogItems.some(
+                  (c) =>
+                    c.id === row.id ||
+                    c.riskPoint.trim().toLowerCase() === row.riskPoint.trim().toLowerCase(),
+                ),
+            ).length;
+            const totalAvailable = catalogItems.length + customAddedCount;
+
+            return (
+              <section key={catMeta.category} className="surface-card overflow-visible">
+                {/* Category Header */}
+                <div className="px-6 py-4 bg-[#F8FAFC] border-b border-[#E2E6EE] rounded-t-[10px] flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                    <span className="font-mono text-xs font-bold text-[#111318]">
+                      {catMeta.code}
+                    </span>
+                    <span className="text-[#D4D8E0]">/</span>
+                    <h4 className="text-sm font-bold text-[#111318]">{catMeta.title}</h4>
+                    <span className="text-xs font-medium text-[#5C6470] tabular-nums">
+                      ({addedItems.length} of {totalAvailable} selected)
+                    </span>
+                  </div>
+
+                  {!readOnly && (
+                    <button
+                      type="button"
+                      onClick={() => setModalCategory(catMeta.category)}
+                      className="btn-secondary h-8 px-3 text-xs border-[#F28C00]/50 text-[#D97700] hover:border-[#F28C00] hover:bg-[#FFF6EB] shrink-0"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Risk</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Active Table — Only Added Risk Points (Example Placeholders on Row 1 Only) */}
+                {addedItems.length === 0 ? (
+                  <div className="px-6 py-4 text-xs text-[#64748B]">
+                    No risk points selected for {catMeta.title}.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto overflow-y-visible no-scrollbar">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-[#F8FAFC] border-b border-[#E2E6EE] text-[11px] font-semibold text-[#526075] uppercase tracking-wider">
+                          <th className="h-9 px-4 min-w-[200px]">Risk Point</th>
+                          <th className="h-9 px-3 min-w-[180px]">Control Method</th>
+                          <th className="h-9 px-3 w-48">
+                            Risk Level <span className="text-red-500">*</span>
+                          </th>
+                          <th className="h-9 px-3 w-40">Effect on QCD</th>
+                          <th className="h-9 px-3 min-w-[180px]">Actions</th>
+                          {!readOnly && <th className="h-9 px-4 w-12 text-right" />}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#E2E6EE]">
+                        {addedItems.map((row) => {
+                          const catHints = CATEGORY_PLACEHOLDERS[catMeta.category];
+                          const isHigh = row.riskLevel === 'HIGH';
+                          const isMissingLevel = missingRiskRowId === row.id && !row.riskLevel;
+
+                          return (
+                            <tr
+                              key={row.id}
+                              ref={(el) => {
+                                if (el) rowRefs.current.set(row.id, el);
+                                else rowRefs.current.delete(row.id);
+                              }}
+                              className={
+                                isMissingLevel
+                                  ? 'bg-red-50/40'
+                                  : isHigh
+                                  ? 'bg-red-50/70'
+                                  : 'hover:bg-[#F8FAFC] transition-colors'
+                              }
+                            >
+                              <td className="py-2.5 px-4 font-semibold text-[#0F172A]">
+                                <div className="flex items-center gap-1.5">
+                                  {isHigh && (
+                                    <AlertTriangle className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                                  )}
+                                  <input
+                                    type="text"
+                                    value={row.riskPoint}
+                                    onChange={(e) =>
+                                      updateRow(row.id, { riskPoint: e.target.value })
+                                    }
+                                    className="w-full h-8 bg-transparent focus:outline-none focus:border-b focus:border-[#F28C00]"
+                                  />
+                                </div>
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <input
+                                  type="text"
+                                  value={row.controlMethod}
+                                  onChange={(e) =>
+                                    updateRow(row.id, { controlMethod: e.target.value })
+                                  }
+                                  placeholder={catHints.controlMethod}
+                                  className="w-full h-8 px-2 border border-[#CBD5E1] rounded bg-white placeholder:text-[#98A2B3] focus:outline-none focus:border-[#F28C00]"
+                                />
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <div className="relative inline-block">
+                                  {isMissingLevel && (
+                                    <div
+                                      role="alert"
+                                      className="absolute left-0 bottom-full mb-2 z-30 whitespace-nowrap rounded-md bg-[#121417] text-white px-2.5 py-1.5 text-[11px] font-medium shadow-lg flex items-center gap-1.5 pointer-events-none"
+                                    >
+                                      <AlertCircle className="w-3.5 h-3.5 text-[#F28C00] shrink-0" />
+                                      <span>Please select a risk level (High, Med, or Low)</span>
+                                      <span
+                                        aria-hidden="true"
+                                        className="absolute left-5 top-full w-2 h-2 bg-[#121417] rotate-45 -mt-1"
+                                      />
+                                    </div>
+                                  )}
+                                  <div
+                                    className={`inline-flex rounded-md border overflow-hidden bg-white transition-all ${
+                                      isMissingLevel
+                                        ? 'border-red-500 ring-2 ring-red-500/30'
+                                        : 'border-[#D4D8E0]'
+                                    }`}
+                                  >
+                                    {(['HIGH', 'MEDIUM', 'LOW'] as const).map((lvl) => {
+                                      const active = row.riskLevel === lvl;
+                                      const activeStyle =
+                                        lvl === 'HIGH'
+                                          ? 'bg-red-600 text-white'
+                                          : lvl === 'MEDIUM'
+                                          ? 'bg-[#F28C00] text-white'
+                                          : 'bg-emerald-600 text-white';
+                                      return (
+                                        <button
+                                          key={lvl}
+                                          type="button"
+                                          onClick={() => updateRow(row.id, { riskLevel: lvl })}
+                                          className={`h-8 px-2.5 text-[11px] font-bold cursor-pointer transition-colors ${
+                                            active
+                                              ? activeStyle
+                                              : 'text-[#5C6470] hover:bg-[#F8FAFC]'
+                                          }`}
+                                        >
+                                          {lvl === 'MEDIUM' ? 'MED' : lvl}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <Select
+                                  disabled={readOnly}
+                                  value={row.effectOnQCD}
+                                  placeholder="e.g. Quality"
+                                  onChange={(e) =>
+                                    updateRow(row.id, { effectOnQCD: e.target.value })
+                                  }
+                                  className="w-full h-8 px-2.5 border border-[#D4D8E0] rounded-md bg-white text-xs text-[#111318] hover:border-[#98A2B3]"
+                                >
+                                  <option value="">e.g. Quality</option>
+                                  <option value="Quality">Quality</option>
+                                  <option value="Cost">Cost</option>
+                                  <option value="Delivery">Delivery</option>
+                                  <option value="Quality / Cost">Quality / Cost</option>
+                                  <option value="Quality / Delivery">Quality / Delivery</option>
+                                  <option value="None">None</option>
+                                </Select>
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <input
+                                  type="text"
+                                  value={row.actions}
+                                  onChange={(e) => updateRow(row.id, { actions: e.target.value })}
+                                  placeholder={catHints.actions}
+                                  className="w-full h-8 px-2 border border-[#CBD5E1] rounded bg-white placeholder:text-[#98A2B3] focus:outline-none focus:border-[#F28C00]"
+                                />
+                              </td>
+                              {!readOnly && (
+                                <td className="py-2.5 px-4 text-right">
+                                  <button
+                                    type="button"
+                                    aria-label={`Remove ${row.riskPoint}`}
+                                    onClick={() => removeAddedRisk(row.id)}
+                                    className="inline-flex items-center justify-center w-7 h-7 rounded text-[#64748B] hover:text-[#B91C1C] hover:bg-red-50 transition-colors cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </td>
+                              )}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </div>
+
+        {/* Conclusion & 6 CFT Signatures */}
+        <div className="surface-card p-6 space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#E4E7EC]">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-bold text-[#111318] mr-2">Risk Conclusion:</span>
+              {(['Acceptable', 'Not Acceptable', 'Pending'] as const).map((conc) => (
+                <button
+                  key={conc}
+                  type="button"
+                  onClick={() => setForm({ ...form, conclusion: conc })}
+                  className={`h-8 px-4 rounded-lg text-xs font-bold border cursor-pointer transition-colors ${
+                    form.conclusion === conc
+                      ? conc === 'Acceptable'
+                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        : conc === 'Not Acceptable'
+                        ? 'bg-red-600 text-white border-red-600'
+                        : 'bg-[#111318] text-white border-[#111318]'
+                      : 'bg-white text-[#5C6470] border-[#E4E7EC] hover:border-[#111318]'
+                  }`}
+                >
+                  {conc}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-[#5C6470]">Overall Risk Level:</span>
+              {(['H', 'L', 'M'] as const).map((lvl) => (
+                <button
+                  key={lvl}
+                  type="button"
+                  onClick={() => setForm({ ...form, overallRiskLevel: lvl })}
+                  className={`w-10 h-8 rounded-lg text-xs font-bold border cursor-pointer transition-colors ${
+                    form.overallRiskLevel === lvl
+                      ? 'bg-[#F28C00] text-white border-[#F28C00]'
+                      : 'bg-white text-[#111318] border-[#E4E7EC] hover:border-[#111318]'
+                  }`}
+                >
+                  {lvl}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="text-xs font-bold text-[#5C6470] uppercase tracking-wider">
+                6 CFT Members Approval Record (Name &amp; Date)
+              </h4>
+              <span className="text-xs text-[#5C6470]">
+                Automatically populated with approver Name &amp; Date on approval.
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {form.cftSignatures.map((sig) => {
+                const isApproved = Boolean(sig.signed && sig.name);
+                return (
+                  <div
+                    key={sig.slot}
+                    className={`p-4 rounded-lg border space-y-1.5 ${
+                      isApproved
+                        ? 'bg-emerald-50/70 border-emerald-200'
+                        : 'bg-[#F8F9FB] border-[#E4E7EC]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-bold text-[#111318]">
+                        {sig.slot}. {sig.department}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 text-[11px] font-bold ${
+                          isApproved ? 'text-emerald-700' : 'text-[#5C6470]'
+                        }`}
+                      >
+                        {isApproved ? (
+                          <>
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Approved
+                          </>
+                        ) : (
+                          <>
+                            <Clock className="w-3.5 h-3.5" /> Pending
+                          </>
+                        )}
+                      </span>
+                    </div>
+                    <p className="text-xs font-semibold text-[#111318]">
+                      {isApproved ? sig.name : 'Pending Approval'}
+                    </p>
+                    <p className="text-[11px] font-mono text-[#5C6470]">
+                      {isApproved && sig.date
+                        ? `Approved on ${sig.date}`
+                        : 'Date recorded on approval'}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
       </fieldset>
+
+      {/* Category Risk Point Selection Popup */}
+      <OptionPickerModal
+        open={Boolean(activeModalMeta && !readOnly)}
+        code={activeModalMeta?.code || ''}
+        title={activeModalMeta ? `${activeModalMeta.title} — Risk Points` : ''}
+        subtitle="Select the applicable risk points for this category, then click Done."
+        options={modalPickerData.options}
+        selectedIds={modalPickerData.selectedIds}
+        customPlaceholder={
+          activeModalMeta ? `Add custom risk point under ${activeModalMeta.title}...` : ''
+        }
+        onClose={() => setModalCategory(null)}
+        onDone={handleModalDone}
+      />
     </div>
   );
 }

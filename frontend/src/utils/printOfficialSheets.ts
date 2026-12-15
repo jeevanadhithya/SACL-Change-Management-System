@@ -100,7 +100,8 @@ export async function printOfficialSheets({
       margin: 0 !important;
       box-shadow: none !important;
       border-radius: 0 !important;
-      overflow: hidden !important;
+      overflow: visible !important;
+      height: auto !important;
       background: #ffffff !important;
       break-after: page;
       page-break-after: always;
@@ -114,12 +115,14 @@ export async function printOfficialSheets({
     .official-page-portrait {
       page: a4-portrait;
       width: 210mm !important;
+      height: auto !important;
       min-height: 295.5mm !important;
       padding: 8mm !important;
     }
     .official-page-landscape {
       page: a4-landscape;
       width: 297mm !important;
+      height: auto !important;
       min-height: 208.5mm !important;
       padding: 8mm !important;
     }

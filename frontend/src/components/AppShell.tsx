@@ -13,7 +13,6 @@ import {
   LogOut,
   Menu,
   PlusCircle,
-  Search,
   ShieldCheck,
   UserCircle,
   Users,
@@ -22,9 +21,17 @@ import {
   Landmark,
   X,
 } from 'lucide-react';
-import type { NotificationItem, UserAccount, UserRole } from '../types/pcms';
+import type {
+  ChangeRequestRecord,
+  CompanyRecord,
+  NotificationItem,
+  PartMasterRecord,
+  UserAccount,
+  UserRole,
+} from '../types/pcms';
 import { RoleDisplayLabel } from './ui/StatusBadge';
 import { AppTooltip, NotificationHoverCard } from './ui/Tooltip';
+import { GlobalSearchBar } from './ui/GlobalSearchBar';
 
 export type NavSectionKey =
   | 'dashboard'
@@ -158,9 +165,14 @@ interface AppShellProps {
   breadcrumbs: string[];
   pageTitle: string;
   searchQuery: string;
-  onSearchChange: (q: string) => void;
+  pcrfs: ChangeRequestRecord[];
+  companies: CompanyRecord[];
+  parts: PartMasterRecord[];
+  onSearchSubmit: (q: string) => void;
+  onClearSearch: () => void;
   onSelectNav: (key: NavSectionKey) => void;
   onOpenPCRF: (pcrfId: string) => void;
+  onViewCompany?: (companyId: string) => void;
   notifications: NotificationItem[];
   onMarkNotificationRead: (id: string) => void;
   onMarkAllRead: () => void;
@@ -189,9 +201,14 @@ export function AppShell({
   breadcrumbs,
   pageTitle,
   searchQuery,
-  onSearchChange,
+  pcrfs,
+  companies,
+  parts,
+  onSearchSubmit,
+  onClearSearch,
   onSelectNav,
   onOpenPCRF,
+  onViewCompany,
   notifications,
   onMarkNotificationRead,
   onMarkAllRead,
@@ -362,23 +379,32 @@ export function AppShell({
                               : 'text-neutral-300 font-medium hover:text-white hover:bg-white/[0.07]'
                           } ${isNarrow ? 'justify-center px-0' : ''}`}
                         >
-                          <Icon
-                            className={`w-[18px] h-[18px] shrink-0 ${
-                              isActive ? 'text-white' : 'text-neutral-400'
-                            }`}
-                          />
+                          <span className="relative flex items-center justify-center shrink-0">
+                            <Icon
+                              className={`w-[18px] h-[18px] ${
+                                isActive ? 'text-white' : 'text-neutral-400'
+                              }`}
+                            />
+                            {isNarrow && item.key === 'notifications' && unreadCount > 0 && (
+                              <span
+                                className={`absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full ${
+                                  isActive ? 'bg-white' : 'bg-[#F28C00]'
+                                }`}
+                              />
+                            )}
+                          </span>
                           {!isNarrow && (
-                            <span className="truncate whitespace-nowrap">{item.label}</span>
+                            <span className="truncate whitespace-nowrap flex-1">{item.label}</span>
                           )}
                           {!isNarrow && item.key === 'notifications' && unreadCount > 0 && (
                             <span
-                              className={`ml-auto text-[11px] leading-4 font-mono font-bold px-2 py-0.5 rounded-full tabular-nums shrink-0 ${
+                              className={`ml-auto min-w-[20px] h-5 px-1.5 inline-flex items-center justify-center rounded-[4px] text-[11px] leading-none font-mono font-semibold tabular-nums shrink-0 ${
                                 isActive
-                                  ? 'bg-white text-[#D97700]'
-                                  : 'bg-[#F28C00]/20 text-[#F28C00]'
+                                  ? 'bg-[#121417]/25 text-white'
+                                  : 'bg-[#F28C00] text-white'
                               }`}
                             >
-                              {unreadCount}
+                              {unreadCount > 99 ? '99+' : unreadCount}
                             </span>
                           )}
                         </button>
@@ -525,18 +551,24 @@ export function AppShell({
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
-            {/* Search Field */}
-            <div className="relative hidden md:flex items-center w-60 lg:w-64">
-              <Search className="w-4 h-4 text-[#98A2B3] absolute left-3 pointer-events-none" />
-              <input
-                type="search"
-                aria-label="Search PCRF, part number, or customer"
-                value={searchQuery}
-                onChange={(e) => onSearchChange(e.target.value)}
-                placeholder="Search PCRF, part, customer..."
-                className="w-full h-9 pl-9 pr-3 text-xs bg-[#F8F9FB] border border-[#E4E7EC] rounded-md text-[#111318] placeholder:text-[#98A2B3] focus:outline-none focus:bg-white focus:border-[#F28C00] focus:ring-2 focus:ring-[#F28C00]/15 transition-colors"
-              />
-            </div>
+            {/* Predictive Global Search */}
+            <GlobalSearchBar
+              searchQuery={searchQuery}
+              pcrfs={pcrfs}
+              companies={companies}
+              parts={parts}
+              navItems={visibleItems.map((item) => ({
+                key: item.key,
+                label: item.label,
+                group: item.group,
+              }))}
+              canViewCompanies={user.role === 'ADMIN'}
+              onSearchSubmit={onSearchSubmit}
+              onClearSearch={onClearSearch}
+              onSelectNav={onSelectNav}
+              onOpenPCRF={onOpenPCRF}
+              onViewCompany={onViewCompany}
+            />
 
             {/* Notifications Dropdown */}
             <div className="relative" ref={notifContainerRef}>
@@ -554,20 +586,22 @@ export function AppShell({
                 >
                   <Bell className="w-4 h-4" />
                   {unreadCount > 0 && (
-                    <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#F28C00] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
-                      {unreadCount}
+                    <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-[4px] bg-[#F28C00] text-white text-[10px] leading-none font-mono font-semibold flex items-center justify-center tabular-nums ring-2 ring-white">
+                      {unreadCount > 99 ? '99+' : unreadCount}
                     </span>
                   )}
                 </button>
               </AppTooltip>
 
               {notifOpen && (
-                <div className="fixed sm:absolute right-4 sm:right-0 top-[68px] sm:top-full sm:mt-2 w-[calc(100vw-2rem)] sm:w-[360px] max-w-[380px] bg-white border border-[#D4D8E0] rounded-lg shadow-xl z-50 overflow-hidden">
-                  <div className="px-4 py-3 border-b border-[#EAECF0] flex items-center justify-between gap-2 bg-white">
+                <div className="fixed sm:absolute right-4 sm:right-0 top-[68px] sm:top-full sm:mt-2 w-[calc(100vw-2rem)] sm:w-[370px] max-w-[390px] bg-white border border-[#D4D8E0] rounded-lg shadow-xl z-50 overflow-hidden">
+                  <div className="px-4 py-3 border-b border-[#E2E6EE] flex items-center justify-between gap-2 bg-[#F8FAFC]">
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-bold text-[#111318]">Notifications</span>
+                      <span className="text-xs font-semibold text-[#0F172A] uppercase tracking-wider">
+                        Notifications
+                      </span>
                       {unreadCount > 0 && (
-                        <span className="text-[11px] font-mono font-semibold text-[#D97700] tabular-nums">
+                        <span className="text-[11px] font-mono font-medium text-[#D97700] tabular-nums">
                           {unreadCount} unread
                         </span>
                       )}
@@ -576,16 +610,16 @@ export function AppShell({
                       <button
                         type="button"
                         onClick={onMarkAllRead}
-                        className="text-xs font-semibold text-[#D97700] hover:underline cursor-pointer whitespace-nowrap"
+                        className="text-xs font-medium text-[#526075] hover:text-[#D97700] transition-colors cursor-pointer whitespace-nowrap"
                       >
                         Mark all read
                       </button>
                     )}
                   </div>
 
-                  <div className="max-h-[340px] overflow-y-auto divide-y divide-[#EAECF0]">
+                  <div className="max-h-[340px] overflow-y-auto divide-y divide-[#E2E6EE]">
                     {roleNotifs.length === 0 ? (
-                      <div className="px-5 py-8 text-center text-xs text-[#5C6470]">
+                      <div className="px-5 py-8 text-center text-xs text-[#526075]">
                         No notifications yet.
                       </div>
                     ) : (
@@ -603,27 +637,56 @@ export function AppShell({
                               onOpenPCRF(n.pcrfId);
                               setNotifOpen(false);
                             }}
-                            className={`w-full text-left px-4 py-3 hover:bg-[#F8F9FB] transition-colors cursor-pointer block ${
-                              n.read ? 'bg-white' : 'bg-[#FFF6EB]/75'
+                            className={`w-full text-left px-4 py-3 transition-colors cursor-pointer block ${
+                              n.read
+                                ? 'bg-[#F8FAFC] hover:bg-[#F1F5F9]/80'
+                                : 'bg-white hover:bg-[#FFF9F2] shadow-[inset_3px_0_0_#F28C00]'
                             }`}
                           >
-                            <div className="flex items-start justify-between gap-3">
-                              <span className="text-xs leading-4 font-bold text-[#111318] break-words">
-                                {n.title}
-                              </span>
-                              {!n.read && (
-                                <span className="text-[10px] font-bold text-[#D97700] uppercase shrink-0 mt-0.5">
-                                  New
-                                </span>
-                              )}
-                            </div>
-                            <div className="flex items-center justify-between gap-2 mt-1.5 text-[11px] text-[#667085]">
-                              <span className="font-mono font-semibold text-[#344054]">
-                                {n.pcrfNo}
-                              </span>
-                              <span className="tabular-nums whitespace-nowrap">
-                                {formatShortTime(n.createdAt)}
-                              </span>
+                            <div className="flex items-start gap-2.5">
+                              <span
+                                className={`w-2 h-2 rounded-full mt-1 shrink-0 ${
+                                  n.read
+                                    ? 'border border-[#CBD5E1] bg-transparent'
+                                    : 'bg-[#F28C00]'
+                                }`}
+                              />
+                              <div className="min-w-0 flex-1">
+                                <p
+                                  className={`text-xs leading-4 break-words ${
+                                    n.read
+                                      ? 'font-normal text-[#64748B]'
+                                      : 'font-semibold text-[#0F172A]'
+                                  }`}
+                                >
+                                  {n.title}
+                                </p>
+                                {n.message && (
+                                  <p
+                                    className={`text-[11px] mt-0.5 line-clamp-1 ${
+                                      n.read ? 'text-[#94A3B8]' : 'text-[#526075]'
+                                    }`}
+                                  >
+                                    {n.message}
+                                  </p>
+                                )}
+                                <div className="flex items-center justify-between gap-2 mt-1.5 text-[11px]">
+                                  <span
+                                    className={`font-mono font-medium ${
+                                      n.read ? 'text-[#94A3B8]' : 'text-[#334155]'
+                                    }`}
+                                  >
+                                    {n.pcrfNo}
+                                  </span>
+                                  <span
+                                    className={`font-mono tabular-nums whitespace-nowrap ${
+                                      n.read ? 'text-[#94A3B8]' : 'text-[#64748B]'
+                                    }`}
+                                  >
+                                    {formatShortTime(n.createdAt)}
+                                  </span>
+                                </div>
+                              </div>
                             </div>
                           </button>
                         </NotificationHoverCard>

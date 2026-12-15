@@ -1,11 +1,40 @@
 import React from 'react';
 import type { ChangeRequestRecord, FormIdentifier } from '../../types/pcms';
+import { getActiveRiskRows } from '../../utils/workflow';
 
 function Box({ checked }: { checked: boolean }) {
   return (
     <span className="inline-flex items-center justify-center w-3.5 h-3.5 border border-black bg-white text-[10px] font-bold leading-none mr-1 align-middle shrink-0">
       {checked ? '✓' : ''}
     </span>
+  );
+}
+
+function OfficialDocFooter({
+  line1,
+  line2,
+  rightText,
+  indentClass = '',
+}: {
+  line1: string;
+  line2?: string;
+  rightText?: string;
+  indentClass?: string;
+}) {
+  return (
+    <div className="official-doc-footer">
+      {line2 ? (
+        <div className={`official-doc-code-stacked ${indentClass}`.trim()}>
+          <span className="official-doc-code-line1">{line1}</span>
+          <span className="official-doc-code-line2">{line2}</span>
+        </div>
+      ) : (
+        <div className={`official-doc-code-single ${indentClass}`.trim()}>
+          {line1}
+        </div>
+      )}
+      {rightText ? <div className="official-doc-page-right">{rightText}</div> : null}
+    </div>
   );
 }
 
@@ -164,17 +193,19 @@ export function PrintForm1PCRF({
           </thead>
           <tbody>
             {f.particularsRows.map((row) => (
-              <tr key={row.id} className="h-24">
+              <tr key={row.id}>
                 <td className="align-top whitespace-pre-wrap break-words leading-snug">
-                  {row.particulars === 'Any Other' && row.customParticular
-                    ? `Any Other: ${row.customParticular}`
-                    : row.particulars}
+                  <div className="min-h-[58px]">
+                    {row.particulars === 'Any Other' && row.customParticular
+                      ? `Any Other: ${row.customParticular}`
+                      : row.particulars}
+                  </div>
                 </td>
                 <td className="align-top whitespace-pre-wrap break-words leading-snug">
-                  {row.currentStatus}
+                  <div className="min-h-[58px]">{row.currentStatus}</div>
                 </td>
                 <td className="align-top whitespace-pre-wrap break-words leading-snug">
-                  {row.changeRequired}
+                  <div className="min-h-[58px]">{row.changeRequired}</div>
                 </td>
               </tr>
             ))}
@@ -184,20 +215,22 @@ export function PrintForm1PCRF({
               </td>
             </tr>
             <tr>
-              <td colSpan={3} className="h-28 align-top">
-                <div className="mb-1.5 flex flex-wrap items-center gap-6 text-[10px] font-semibold">
-                  <span className="inline-flex items-center">
-                    <Box checked={!isBlankTemplate && f.changeType === 'Product'} /> Product
-                  </span>
-                  <span className="inline-flex items-center">
-                    <Box checked={!isBlankTemplate && f.changeType === 'Process'} /> Process
-                  </span>
-                  <span className="inline-flex items-center">
-                    <Box checked={!isBlankTemplate && f.changeType === 'Process & Product'} /> Process &amp; Product
-                  </span>
-                </div>
-                <div className="whitespace-pre-wrap break-words leading-snug">
-                  {f.reasonForChange}
+              <td colSpan={3} className="align-top">
+                <div className="min-h-[68px]">
+                  <div className="mb-1.5 flex flex-wrap items-center gap-6 text-[10px] font-semibold">
+                    <span className="inline-flex items-center">
+                      <Box checked={!isBlankTemplate && f.changeType === 'Product'} /> Product
+                    </span>
+                    <span className="inline-flex items-center">
+                      <Box checked={!isBlankTemplate && f.changeType === 'Process'} /> Process
+                    </span>
+                    <span className="inline-flex items-center">
+                      <Box checked={!isBlankTemplate && f.changeType === 'Process & Product'} /> Process &amp; Product
+                    </span>
+                  </div>
+                  <div className="whitespace-pre-wrap break-words leading-snug">
+                    {f.reasonForChange}
+                  </div>
                 </div>
               </td>
             </tr>
@@ -245,20 +278,24 @@ export function PrintForm1PCRF({
             {showBoth ? (
               <>
                 <tr>
-                  <td colSpan={2} className="h-28 align-top">
-                    <div className="font-semibold text-[10px] mb-1">
-                      Feasibility: {isBlankTemplate ? '' : f.cftFoundryFeasibility}
-                    </div>
-                    <div className="whitespace-pre-wrap break-words leading-snug">
-                      {f.cftCommentsFoundry}
+                  <td colSpan={2} className="align-top">
+                    <div className="min-h-[68px]">
+                      <div className="font-semibold text-[10px] mb-1">
+                        Feasibility: {isBlankTemplate ? '' : f.cftFoundryFeasibility}
+                      </div>
+                      <div className="whitespace-pre-wrap break-words leading-snug">
+                        {f.cftCommentsFoundry}
+                      </div>
                     </div>
                   </td>
-                  <td colSpan={2} className="h-28 align-top">
-                    <div className="font-semibold text-[10px] mb-1">
-                      Feasibility: {isBlankTemplate ? '' : f.cftMachineShopFeasibility}
-                    </div>
-                    <div className="whitespace-pre-wrap break-words leading-snug">
-                      {f.cftCommentsMachineShop}
+                  <td colSpan={2} className="align-top">
+                    <div className="min-h-[68px]">
+                      <div className="font-semibold text-[10px] mb-1">
+                        Feasibility: {isBlankTemplate ? '' : f.cftMachineShopFeasibility}
+                      </div>
+                      <div className="whitespace-pre-wrap break-words leading-snug">
+                        {f.cftCommentsMachineShop}
+                      </div>
                     </div>
                   </td>
                 </tr>
@@ -276,12 +313,14 @@ export function PrintForm1PCRF({
             ) : showFoundryOnly ? (
               <>
                 <tr>
-                  <td colSpan={2} className="h-28 align-top">
-                    <div className="font-semibold text-[10px] mb-1">
-                      Feasibility: {f.cftFoundryFeasibility}
-                    </div>
-                    <div className="whitespace-pre-wrap break-words leading-snug">
-                      {f.cftCommentsFoundry}
+                  <td colSpan={2} className="align-top">
+                    <div className="min-h-[68px]">
+                      <div className="font-semibold text-[10px] mb-1">
+                        Feasibility: {f.cftFoundryFeasibility}
+                      </div>
+                      <div className="whitespace-pre-wrap break-words leading-snug">
+                        {f.cftCommentsFoundry}
+                      </div>
                     </div>
                   </td>
                 </tr>
@@ -295,12 +334,14 @@ export function PrintForm1PCRF({
             ) : (
               <>
                 <tr>
-                  <td colSpan={2} className="h-28 align-top">
-                    <div className="font-semibold text-[10px] mb-1">
-                      Feasibility: {f.cftMachineShopFeasibility}
-                    </div>
-                    <div className="whitespace-pre-wrap break-words leading-snug">
-                      {f.cftCommentsMachineShop}
+                  <td colSpan={2} className="align-top">
+                    <div className="min-h-[68px]">
+                      <div className="font-semibold text-[10px] mb-1">
+                        Feasibility: {f.cftMachineShopFeasibility}
+                      </div>
+                      <div className="whitespace-pre-wrap break-words leading-snug">
+                        {f.cftCommentsMachineShop}
+                      </div>
                     </div>
                   </td>
                 </tr>
@@ -315,8 +356,10 @@ export function PrintForm1PCRF({
           </tbody>
         </table>
 
+        <div className="flex-1 bg-white" />
+
         {/* INTERNAL APPROVAL & CUSTOMER COMMUNICATION DETAIL (Two True Table Rows — Zero Crossed Lines!) */}
-        <table className="official-paper-table table-fixed">
+        <table className="official-paper-table official-table-footer-separated table-fixed">
           <colgroup>
             <col style={{ width: '50%' }} />
             <col style={{ width: '25%' }} />
@@ -383,8 +426,8 @@ export function PrintForm1PCRF({
               </td>
             </tr>
             <tr>
-              <td colSpan={3} className="h-24 bg-white align-top">
-                <div className="flex flex-col justify-between h-full min-h-[82px]">
+              <td colSpan={3} className="bg-white align-top">
+                <div className="flex flex-col justify-between min-h-[76px]">
                   <div className="whitespace-pre-wrap break-words leading-snug">
                     {f.customerCommunicationDetail}
                   </div>
@@ -403,9 +446,10 @@ export function PrintForm1PCRF({
           </tbody>
         </table>
       </div>
-      <div className="mt-1.5 text-[10px] font-bold">
-        QF/07/MRO-15, Rev.No: 03 dt 04.10.2021
-      </div>
+      <OfficialDocFooter
+        line1="QF/07/MRO-15, Rev.No: 03 dt 04.10.2021"
+        indentClass="ml-1"
+      />
     </div>
   );
 }
@@ -561,7 +605,7 @@ export function PrintForm2Feasibility({
                   {Array.from({ length: totalRows }).map((_, idx) => {
                     const item = actual[idx];
                     return (
-                      <tr key={`${sec.name}-${idx}`} className="h-[22px]">
+                      <tr key={`${sec.name}-${idx}`}>
                         {idx === 0 && (
                           <td
                             rowSpan={totalRows}
@@ -570,10 +614,10 @@ export function PrintForm2Feasibility({
                             {sec.name}
                           </td>
                         )}
-                        <td className="align-middle text-left break-words bg-white">
-                          {item ? item.description : ''}
+                        <td className="align-middle text-left whitespace-pre-wrap break-words bg-white py-1">
+                          {item ? item.description : '\u00A0'}
                         </td>
-                        <td className="text-center align-middle font-semibold bg-white">
+                        <td className="text-center align-middle font-semibold bg-white py-1">
                           {isBlankTemplate || !item || item.decision === 'Pending'
                             ? ''
                             : item.decision}
@@ -585,19 +629,21 @@ export function PrintForm2Feasibility({
               );
             })}
             <tr>
-              <td colSpan={3} className="h-20 bg-white align-top">
-                <div className="font-semibold leading-snug">
-                  Additional Manufacturing or Inspection
-                  <br />
-                  or other Resource requirement at
-                  <br />
-                  Foundry / Machine Shop
-                </div>
-                {f.additionalResourceRequirement ? (
-                  <div className="mt-1 whitespace-pre-wrap break-words leading-snug">
-                    {f.additionalResourceRequirement}
+              <td colSpan={3} className="bg-white align-top">
+                <div className="min-h-[56px]">
+                  <div className="font-semibold leading-snug">
+                    Additional Manufacturing or Inspection
+                    <br />
+                    or other Resource requirement at
+                    <br />
+                    Foundry / Machine Shop
                   </div>
-                ) : null}
+                  {f.additionalResourceRequirement ? (
+                    <div className="mt-1 whitespace-pre-wrap break-words leading-snug">
+                      {f.additionalResourceRequirement}
+                    </div>
+                  ) : null}
+                </div>
               </td>
             </tr>
             <tr>
@@ -618,8 +664,10 @@ export function PrintForm2Feasibility({
           </tbody>
         </table>
 
+        <div className="flex-1 bg-white" />
+
         {/* Signatures & Comments */}
-        <table className="official-paper-table table-fixed">
+        <table className="official-paper-table official-table-footer-separated table-fixed">
           <colgroup>
             <col style={{ width: '25%' }} />
             <col style={{ width: '75%' }} />
@@ -651,8 +699,8 @@ export function PrintForm2Feasibility({
               </td>
             </tr>
             <tr>
-              <td colSpan={2} className="h-20 bg-white align-top">
-                <div className="grid grid-cols-12 gap-4">
+              <td colSpan={2} className="bg-white align-top">
+                <div className="grid grid-cols-12 gap-4 min-h-[64px]">
                   <div className="col-span-7">
                     <strong>COMMENTS :-</strong>
                     <div className="mt-1 whitespace-pre-wrap break-words leading-relaxed">
@@ -674,10 +722,11 @@ export function PrintForm2Feasibility({
           </tbody>
         </table>
       </div>
-      <div className="mt-1.5 inline-block text-center text-[10px] font-bold leading-tight">
-        <div className="border-b border-black pb-0.5">QF / 07 / MRO - 02</div>
-        <div className="pt-0.5">10 / 06 / 2015</div>
-      </div>
+      <OfficialDocFooter
+        line1="QF / 07 / MRO - 02"
+        line2="10 / 06 / 2015"
+        indentClass="ml-4"
+      />
     </div>
   );
 }
@@ -690,12 +739,13 @@ export function PrintForm3RiskAnalysis({
   isBlankTemplate?: boolean;
 }) {
   const f = record.form3;
+  const displayedRows = isBlankTemplate ? f.riskRows : getActiveRiskRows(f.riskRows);
 
-  const groupedMeta = f.riskRows.map((row, idx) => {
-    const isFirstInGroup = idx === 0 || f.riskRows[idx - 1].category !== row.category;
+  const groupedMeta = displayedRows.map((row, idx) => {
+    const isFirstInGroup = idx === 0 || displayedRows[idx - 1].category !== row.category;
     let span = 0;
     if (isFirstInGroup) {
-      for (let i = idx; i < f.riskRows.length && f.riskRows[i].category === row.category; i++) {
+      for (let i = idx; i < displayedRows.length && displayedRows[i].category === row.category; i++) {
         span++;
       }
     }
@@ -747,14 +797,13 @@ export function PrintForm3RiskAnalysis({
         <table className="official-paper-table official-table-compact table-fixed">
           <colgroup>
             <col style={{ width: '11%' }} />
-            <col style={{ width: '18%' }} />
-            <col style={{ width: '14%' }} />
-            <col style={{ width: '5.5%' }} />
-            <col style={{ width: '5.5%' }} />
+            <col style={{ width: '19%' }} />
+            <col style={{ width: '15%' }} />
             <col style={{ width: '6%' }} />
-            <col style={{ width: '5%' }} />
+            <col style={{ width: '6%' }} />
+            <col style={{ width: '7%' }} />
             <col style={{ width: '14%' }} />
-            <col style={{ width: '21%' }} />
+            <col style={{ width: '22%' }} />
           </colgroup>
           <thead>
             <tr className="text-center bg-white">
@@ -769,7 +818,7 @@ export function PrintForm3RiskAnalysis({
                 <br />
                 METHOD
               </th>
-              <th colSpan={4} className="align-middle">
+              <th colSpan={3} className="align-middle">
                 RISK
               </th>
               <th className="align-middle">EFFECT ON</th>
@@ -781,45 +830,61 @@ export function PrintForm3RiskAnalysis({
               <th className="text-[9px] align-middle px-1">HIGH</th>
               <th className="text-[9px] align-middle px-1">LOW</th>
               <th className="text-[9px] align-middle px-1">MEDIUM</th>
-              <th className="text-[9px] align-middle px-1">NA</th>
               <th className="text-[9px] align-middle">QCD</th>
             </tr>
           </thead>
           <tbody>
-            {groupedMeta.map(({ row, isFirstInGroup, span }) => (
-              <tr key={row.id}>
-                {isFirstInGroup && (
-                  <td rowSpan={span} className="font-semibold text-center align-middle bg-white">
-                    {row.category}
-                  </td>
-                )}
-                <td className="bg-white align-middle break-words">{row.riskPoint}</td>
-                <td className="bg-white align-middle break-words">{row.controlMethod}</td>
-                <td className="text-center align-middle font-bold bg-white">
-                  {!isBlankTemplate && row.riskLevel === 'HIGH' ? '✓' : ''}
+            {groupedMeta.length === 0 ? (
+              <tr>
+                <td colSpan={8} className="py-6 text-center text-[10px] text-[#444444] bg-white">
+                  No applicable risk points added for this change request.
                 </td>
-                <td className="text-center align-middle font-bold bg-white">
-                  {!isBlankTemplate && row.riskLevel === 'LOW' ? '✓' : ''}
-                </td>
-                <td className="text-center align-middle font-bold bg-white">
-                  {!isBlankTemplate && row.riskLevel === 'MEDIUM' ? '✓' : ''}
-                </td>
-                <td className="text-center align-middle font-bold bg-white">
-                  {!isBlankTemplate && row.riskLevel === 'NA' ? '✓' : ''}
-                </td>
-                <td className="bg-white align-middle break-words">{row.effectOnQCD}</td>
-                <td className="bg-white align-middle break-words">{row.actions}</td>
               </tr>
-            ))}
+            ) : (
+              groupedMeta.map(({ row, isFirstInGroup, span }) => (
+                <tr key={row.id}>
+                  {isFirstInGroup && (
+                    <td rowSpan={span} className="font-semibold text-center align-middle bg-white">
+                      {row.category}
+                    </td>
+                  )}
+                  <td className="bg-white align-top whitespace-pre-wrap break-words py-1.5">{row.riskPoint}</td>
+                  <td className="bg-white align-top whitespace-pre-wrap break-words py-1.5">{row.controlMethod}</td>
+                  <td className="text-center align-middle font-bold bg-white">
+                    {!isBlankTemplate && row.riskLevel === 'HIGH' ? '✓' : ''}
+                  </td>
+                  <td className="text-center align-middle font-bold bg-white">
+                    {!isBlankTemplate && row.riskLevel === 'LOW' ? '✓' : ''}
+                  </td>
+                  <td className="text-center align-middle font-bold bg-white">
+                    {!isBlankTemplate && row.riskLevel === 'MEDIUM' ? '✓' : ''}
+                  </td>
+                  <td className="bg-white align-top whitespace-pre-wrap break-words py-1.5">{row.effectOnQCD}</td>
+                  <td className="bg-white align-top whitespace-pre-wrap break-words py-1.5">{row.actions}</td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
 
+        <div className="flex-1 bg-white" />
+
+        <table className="official-paper-table official-table-compact official-table-footer-separated table-fixed">
+          <colgroup>
+            <col style={{ width: '48%' }} />
+            <col style={{ width: '52%' }} />
+          </colgroup>
+          <tbody>
             {/* Conclusion — pure white matching PDF Page 3 */}
             <tr>
-              <td colSpan={9} className="h-12 bg-white align-top">
-                <span className="font-semibold underline">Conclusion</span>
+              <td colSpan={2} className="bg-white align-top">
+                <div className="min-h-[34px]">
+                  <span className="font-semibold underline">Conclusion</span>
+                </div>
               </td>
             </tr>
             <tr>
-              <td colSpan={4} className="align-middle py-2 bg-white">
+              <td className="align-middle py-2 bg-white">
                 <div className="flex items-center gap-6 px-2">
                   <span className="inline-flex items-center">
                     <Box checked={!isBlankTemplate && f.conclusion === 'Acceptable'} /> Acceptable
@@ -829,7 +894,7 @@ export function PrintForm3RiskAnalysis({
                   </span>
                 </div>
               </td>
-              <td colSpan={5} className="align-middle py-2 bg-white">
+              <td className="align-middle py-2 bg-white">
                 <div className="flex items-center gap-3 px-1">
                   <span className="font-bold">Overall Risk level -</span>
                   <div className="inline-flex border border-black bg-white">
@@ -852,9 +917,9 @@ export function PrintForm3RiskAnalysis({
             </tr>
 
             {/* CFT Members Signature — pure white matching PDF Page 3 */}
-            <tr className="h-24 bg-white">
-              <td colSpan={9} className="bg-white align-middle py-2.5">
-                <div className="grid grid-cols-12 gap-2">
+            <tr className="bg-white">
+              <td colSpan={2} className="bg-white align-middle py-2.5">
+                <div className="grid grid-cols-12 gap-2 min-h-[68px]">
                   <div className="col-span-4 font-semibold self-start">
                     CFT Members Signature :
                   </div>
@@ -878,7 +943,10 @@ export function PrintForm3RiskAnalysis({
           </tbody>
         </table>
       </div>
-      <div className="mt-1.5 text-[10px] font-bold">QF/07/MKT-14, Rev.No.02 dt 13.02.2019</div>
+      <OfficialDocFooter
+        line1="QF/07/MKT-14, Rev.No.02 dt 13.02.2019"
+        indentClass="ml-0.5"
+      />
     </div>
   );
 }
@@ -1140,8 +1208,10 @@ export function PrintForm4TimingPlan({
           </tbody>
         </table>
 
+        <div className="flex-1 bg-white" />
+
         {/* Footer — pure white matching PDF Page 4 */}
-        <table className="official-paper-table official-table-compact table-fixed">
+        <table className="official-paper-table official-table-compact official-table-footer-separated table-fixed">
           <colgroup>
             <col style={{ width: '34%' }} />
             <col style={{ width: '34%' }} />
@@ -1197,8 +1267,10 @@ export function PrintForm4TimingPlan({
                   </div>
                 </div>
               </td>
-              <td colSpan={3} className="h-10 bg-white align-top break-words">
-                <strong>Remarks:</strong> {f.remarks}
+              <td colSpan={3} className="bg-white align-top whitespace-pre-wrap break-words">
+                <div className="min-h-[32px]">
+                  <strong>Remarks:</strong> {f.remarks}
+                </div>
               </td>
             </tr>
             <tr>
@@ -1227,10 +1299,11 @@ export function PrintForm4TimingPlan({
           </tbody>
         </table>
       </div>
-      <div className="mt-1.5 flex justify-between text-[10px] font-bold">
-        <span>QF/07/MKT-08, Rev.No: 05 dt. 01.12.2024</span>
-        <span>Page 1 of 15</span>
-      </div>
+      <OfficialDocFooter
+        line1="QF/07/MKT-08, Rev.No : 05 dt : 01.12.2024"
+        rightText="Page 1 of 15"
+        indentClass="ml-3"
+      />
     </div>
   );
 }
@@ -1377,31 +1450,41 @@ export function PrintForm5Checklist({
                     </tr>
                   ) : (
                     pg.items.map((item) => (
-                      <tr key={item.id} className={pg.showFooter ? 'h-7' : 'h-9'}>
-                        <td className="text-center font-bold bg-white align-middle">
+                      <tr key={item.id}>
+                        <td className="text-center font-bold bg-white align-middle py-1.5">
                           {stageShortLabel[item.page] || `Stage 0${item.page}`}
                         </td>
-                        <td className="bg-white align-middle break-words">{item.impactArea}</td>
-                        <td className="bg-white align-middle break-words">{item.actionComments}</td>
-                        <td className="bg-white align-middle break-words">{item.responsibility}</td>
-                        <td className="text-center bg-white align-middle">{item.reqdDate}</td>
-                        <td className="text-center bg-white align-middle">{item.actualDate}</td>
-                        <td className="text-center bg-white align-middle break-words">
+                        <td className="bg-white align-top whitespace-pre-wrap break-words py-1.5">
+                          {item.impactArea}
+                        </td>
+                        <td className="bg-white align-top whitespace-pre-wrap break-words py-1.5">
+                          {item.actionComments}
+                        </td>
+                        <td className="bg-white align-top whitespace-pre-wrap break-words py-1.5">
+                          {item.responsibility}
+                        </td>
+                        <td className="text-center bg-white align-middle py-1.5">{item.reqdDate}</td>
+                        <td className="text-center bg-white align-middle py-1.5">{item.actualDate}</td>
+                        <td className="text-center bg-white align-middle break-words py-1.5">
                           {item.docNo}
                         </td>
-                        <td className="text-center bg-white align-middle break-words">
+                        <td className="text-center bg-white align-middle break-words py-1.5">
                           {item.curRev}
                         </td>
-                        <td className="bg-white align-middle break-words">{item.remarks}</td>
+                        <td className="bg-white align-top whitespace-pre-wrap break-words py-1.5">
+                          {item.remarks}
+                        </td>
                       </tr>
                     ))
                   )}
                 </tbody>
               </table>
 
+              <div className="flex-1 bg-white" />
+
               {/* Final Page Footer Block — pure white matching PDF Page 8 */}
               {pg.showFooter && (
-                <table className="official-paper-table official-table-compact table-fixed">
+                <table className="official-paper-table official-table-compact official-table-footer-separated table-fixed">
                   <colgroup>
                     <col style={{ width: '25%' }} />
                     <col style={{ width: '25%' }} />
@@ -1418,26 +1501,32 @@ export function PrintForm5Checklist({
                       </td>
                     </tr>
                     <tr>
-                      <td colSpan={4} className="h-10 bg-white align-top whitespace-pre-wrap break-words">
-                        <strong>
-                          Actions taken / Proposed on the Stock produce prior to modification (By CFT &amp;
-                          Planning):
-                        </strong>{' '}
-                        {f.actionsOnStockProduced}
+                      <td colSpan={4} className="bg-white align-top whitespace-pre-wrap break-words">
+                        <div className="min-h-[26px]">
+                          <strong>
+                            Actions taken / Proposed on the Stock produce prior to modification (By CFT &amp;
+                            Planning):
+                          </strong>{' '}
+                          {f.actionsOnStockProduced}
+                        </div>
                       </td>
                     </tr>
                     <tr>
-                      <td colSpan={4} className="h-10 bg-white align-top whitespace-pre-wrap break-words">
-                        <strong>
-                          Actions taken / Proposed on toolings of prior to modification (By CFT &amp;
-                          Planning):
-                        </strong>{' '}
-                        {f.actionsOnToolings}
+                      <td colSpan={4} className="bg-white align-top whitespace-pre-wrap break-words">
+                        <div className="min-h-[26px]">
+                          <strong>
+                            Actions taken / Proposed on toolings of prior to modification (By CFT &amp;
+                            Planning):
+                          </strong>{' '}
+                          {f.actionsOnToolings}
+                        </div>
                       </td>
                     </tr>
                     <tr>
-                      <td colSpan={4} className="h-10 bg-white align-top whitespace-pre-wrap break-words">
-                        <strong>Any other Remarks :</strong> {f.otherRemarks}
+                      <td colSpan={4} className="bg-white align-top whitespace-pre-wrap break-words">
+                        <div className="min-h-[26px]">
+                          <strong>Any other Remarks :</strong> {f.otherRemarks}
+                        </div>
                       </td>
                     </tr>
                     <tr className="bg-white">
@@ -1495,18 +1584,12 @@ export function PrintForm5Checklist({
               )}
             </div>
 
-            <div className="mt-1.5 flex items-start justify-between text-[10px] font-bold">
-              <div className="inline-block text-center leading-tight">
-                <div className="border-b border-black pb-0.5">QF / 07 / MRO - 03</div>
-                <div className="pt-0.5">01.12.2003</div>
-              </div>
-              <span>
-                Page No :- {pageNumStr} of {totalPagesStr}
-                {!isBlankTemplate && pg.showFooter
-                  ? ` · Affected Changes Included: ${displayedItems.length}`
-                  : ''}
-              </span>
-            </div>
+            <OfficialDocFooter
+              line1="QF / 07 / MRO - 03"
+              line2="01.12.2003"
+              rightText={`Page No :- ${pageNumStr} of ${totalPagesStr}`}
+              indentClass="ml-4"
+            />
           </div>
         );
       })}
@@ -1722,36 +1805,44 @@ export function PrintForm6PTR({
               </td>
             </tr>
             <tr>
-              <td colSpan={5} className="h-9 bg-white align-top whitespace-pre-wrap break-words">
-                <span className="font-semibold underline">
-                  Comments (If any) / Action plan (if PTR1 not met the Drawing requirement and
-                  other customer specific requirement):
-                </span>{' '}
-                {f.ptr1.actionPlanComments}
+              <td colSpan={5} className="bg-white align-top whitespace-pre-wrap break-words">
+                <div className="min-h-[28px]">
+                  <span className="font-semibold underline">
+                    Comments (If any) / Action plan (if PTR1 not met the Drawing requirement and
+                    other customer specific requirement):
+                  </span>{' '}
+                  {f.ptr1.actionPlanComments}
+                </div>
               </td>
             </tr>
             <tr>
-              <td colSpan={5} className="h-9 bg-white align-top whitespace-pre-wrap break-words">
-                <span className="font-semibold underline">
-                  Comments (If any) / Action plan (if PTR2 not met the Drawing requirement and
-                  other customer specific requirement):
-                </span>{' '}
-                {f.ptr2.actionPlanComments}
+              <td colSpan={5} className="bg-white align-top whitespace-pre-wrap break-words">
+                <div className="min-h-[28px]">
+                  <span className="font-semibold underline">
+                    Comments (If any) / Action plan (if PTR2 not met the Drawing requirement and
+                    other customer specific requirement):
+                  </span>{' '}
+                  {f.ptr2.actionPlanComments}
+                </div>
               </td>
             </tr>
             <tr>
-              <td colSpan={5} className="h-9 bg-white align-top whitespace-pre-wrap break-words">
-                <span className="font-semibold underline">
-                  Comments (If any) / Action plan (if PTR3 not met the Drawing requirement and
-                  other customer specific requirement):
-                </span>{' '}
-                {f.ptr3.actionPlanComments}
+              <td colSpan={5} className="bg-white align-top whitespace-pre-wrap break-words">
+                <div className="min-h-[28px]">
+                  <span className="font-semibold underline">
+                    Comments (If any) / Action plan (if PTR3 not met the Drawing requirement and
+                    other customer specific requirement):
+                  </span>{' '}
+                  {f.ptr3.actionPlanComments}
+                </div>
               </td>
             </tr>
           </tbody>
         </table>
 
-        <table className="official-paper-table official-table-compact table-fixed">
+        <div className="flex-1 bg-white" />
+
+        <table className="official-paper-table official-table-compact official-table-footer-separated table-fixed">
           <colgroup>
             <col style={{ width: '26%' }} />
             <col style={{ width: '26%' }} />
@@ -1777,20 +1868,20 @@ export function PrintForm6PTR({
                     {row.department}
                   </td>
                   <td className="bg-white align-middle">Comments / Status</td>
-                  <td className="text-center bg-white align-middle break-words">
+                  <td className="text-center bg-white align-middle whitespace-pre-wrap break-words">
                     {isBlankTemplate
                       ? 'OK / Not OK'
-                      : `${row.ptr1Status}${row.ptr1Comment ? ` — ${row.ptr1Comment}` : ''}`}
+                      : [row.ptr1Status, row.ptr1Comment].filter(Boolean).join(' — ')}
                   </td>
-                  <td className="text-center bg-white align-middle break-words">
+                  <td className="text-center bg-white align-middle whitespace-pre-wrap break-words">
                     {isBlankTemplate
                       ? 'OK / Not OK'
-                      : `${row.ptr2Status}${row.ptr2Comment ? ` — ${row.ptr2Comment}` : ''}`}
+                      : [row.ptr2Status, row.ptr2Comment].filter(Boolean).join(' — ')}
                   </td>
-                  <td className="text-center bg-white align-middle break-words">
+                  <td className="text-center bg-white align-middle whitespace-pre-wrap break-words">
                     {isBlankTemplate
                       ? 'OK / Not OK'
-                      : `${row.ptr3Status}${row.ptr3Comment ? ` — ${row.ptr3Comment}` : ''}`}
+                      : [row.ptr3Status, row.ptr3Comment].filter(Boolean).join(' — ')}
                   </td>
                 </tr>
                 <tr>
@@ -1802,8 +1893,10 @@ export function PrintForm6PTR({
               </React.Fragment>
             ))}
             <tr>
-              <td colSpan={5} className="h-12 bg-white align-top whitespace-pre-wrap break-words">
-                <span className="font-bold underline">CFT Comments:</span> {f.cftComments}
+              <td colSpan={5} className="bg-white align-top whitespace-pre-wrap break-words">
+                <div className="min-h-[36px]">
+                  <span className="font-bold underline">CFT Comments:</span> {f.cftComments}
+                </div>
               </td>
             </tr>
             <tr>
@@ -1820,10 +1913,11 @@ export function PrintForm6PTR({
           </tbody>
         </table>
       </div>
-      <div className="mt-1.5 inline-block text-center text-[10px] font-bold leading-tight">
-        <div className="border-b border-black pb-0.5">QF /07/ MRO - 16</div>
-        <div className="pt-0.5">14.08.2017</div>
-      </div>
+      <OfficialDocFooter
+        line1="QF /07/ MRO - 16"
+        line2="14.08.2017"
+        indentClass="ml-4"
+      />
     </div>
   );
 }
@@ -1873,7 +1967,7 @@ export function PrintForm7PPAP({
           }
         />
 
-        <table className="official-paper-table official-table-compact table-fixed">
+        <table className="official-paper-table table-fixed">
           <colgroup>
             <col style={{ width: '24%' }} />
             <col style={{ width: '40%' }} />
@@ -1918,7 +2012,7 @@ export function PrintForm7PPAP({
             </tr>
             <tr>
               <td className="font-semibold bg-white align-middle">Reason</td>
-              <td colSpan={2} className="bg-white align-middle break-words">
+              <td colSpan={2} className="bg-white align-middle whitespace-pre-wrap break-words">
                 {f.reason}
               </td>
             </tr>
@@ -1993,7 +2087,9 @@ export function PrintForm7PPAP({
               <td colSpan={2} className="bg-white align-middle">
                 7) &nbsp;If yes - Nature of Deviation :
               </td>
-              <td className="bg-white align-middle break-words">{f.processFlowDeviationNature}</td>
+              <td className="bg-white align-middle whitespace-pre-wrap break-words">
+                {f.processFlowDeviationNature}
+              </td>
             </tr>
             <tr>
               <td colSpan={2} className="bg-white align-middle">
@@ -2014,7 +2110,9 @@ export function PrintForm7PPAP({
               <td colSpan={2} className="bg-white align-middle">
                 9) &nbsp;If yes - Nature of Deviation :
               </td>
-              <td className="bg-white align-middle break-words">{f.controlPlanDeviationNature}</td>
+              <td className="bg-white align-middle whitespace-pre-wrap break-words">
+                {f.controlPlanDeviationNature}
+              </td>
             </tr>
             <tr>
               <td colSpan={2} className="bg-white align-middle">
@@ -2056,13 +2154,17 @@ export function PrintForm7PPAP({
               <td colSpan={2} className="bg-white align-middle">
                 13) Product Dispatch Authorisation By :
               </td>
-              <td className="bg-white align-middle break-words">{f.productDispatchAuthBy}</td>
+              <td className="bg-white align-middle whitespace-pre-wrap break-words">
+                {f.productDispatchAuthBy}
+              </td>
             </tr>
           </tbody>
         </table>
 
+        <div className="flex-1 bg-white" />
+
         {/* Approved By Core Team — PURE WHITE 4-column box matching PDF Page 10 */}
-        <table className="official-paper-table table-fixed">
+        <table className="official-paper-table official-table-footer-separated table-fixed">
           <colgroup>
             <col style={{ width: '19%' }} />
             <col style={{ width: '27%' }} />
@@ -2070,27 +2172,32 @@ export function PrintForm7PPAP({
             <col style={{ width: '27%' }} />
           </colgroup>
           <tbody>
-            <tr className="h-24 bg-white">
+            <tr className="bg-white">
               <td className="font-semibold text-center align-middle bg-white">
-                Approved By
-                <br />
-                Core Team
+                <div className="min-h-[82px] flex flex-col justify-center">
+                  Approved By
+                  <br />
+                  Core Team
+                </div>
               </td>
               {signOffCols.map((s, idx) => (
                 <td key={idx} className="bg-white align-middle break-words">
-                  <div className="py-1">Sign : {s.sign}</div>
-                  <div className="py-1">Name : {s.name}</div>
-                  <div className="py-1">Date : {s.date}</div>
+                  <div className="min-h-[82px] flex flex-col justify-center">
+                    <div className="py-1">Sign : {s.sign}</div>
+                    <div className="py-1">Name : {s.name}</div>
+                    <div className="py-1">Date : {s.date}</div>
+                  </div>
                 </td>
               ))}
             </tr>
           </tbody>
         </table>
       </div>
-      <div className="mt-1.5 inline-block text-center text-[10px] font-bold leading-tight">
-        <div className="border-b border-black pb-0.5">QF /07/ MRO - 05</div>
-        <div className="pt-0.5">20.08.2016</div>
-      </div>
+      <OfficialDocFooter
+        line1="QF /07/ MRO - 05"
+        line2="20.08.2016"
+        indentClass="ml-4"
+      />
     </div>
   );
 }

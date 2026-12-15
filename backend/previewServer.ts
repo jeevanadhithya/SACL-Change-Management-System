@@ -20,6 +20,7 @@ import {
   canUserRaiseChangeType,
   canUserSubmitStageForApproval,
   generateChangeRequestNumber,
+  getActiveRiskRows,
   getEffectiveStagePhase,
   getPartCompanyIds,
   getStageApproverLabel,
@@ -79,9 +80,24 @@ function loadDatabase(): DatabaseSchema {
       Array.isArray(parsed.users) && parsed.users.length > 0 ? parsed.users : initial.users;
     const users = existingUsers.map((u) => {
       const normalizedRole = normalizeUserRole(u.role);
+      const isLegacyCft1 = u.id === 'u-cft' && u.title === 'CFT Quality Engineer';
+      const defaultReportsTo =
+        u.reportsToUserId !== undefined
+          ? u.reportsToUserId
+          : normalizedRole === 'CFT'
+            ? 'u-cftl'
+            : null;
       return {
         ...u,
         role: u.companyId ? ('COMPANY' as UserRole) : normalizedRole,
+        title: isLegacyCft1 ? 'CFT Member 1 — Quality Assurance' : u.title,
+        reportsToUserId: defaultReportsTo,
+        reportsToName:
+          u.reportsToName !== undefined
+            ? u.reportsToName
+            : defaultReportsTo === 'u-cftl'
+              ? 'D. Prakash Raj'
+              : null,
         changeAccess: normalizeChangeAccess(u.changeAccess),
       };
     });
@@ -359,12 +375,34 @@ function handleSaveForm(
     }
   }
 
+  if (formKey === 'form3') {
+    const form3Data = data as ChangeRequestRecord['form3'];
+    const activeRows = getActiveRiskRows(form3Data?.riskRows);
+    const missingRiskRow = activeRows.find(
+      (r) => r.riskLevel !== 'HIGH' && r.riskLevel !== 'MEDIUM' && r.riskLevel !== 'LOW',
+    );
+    if (missingRiskRow) {
+      res.status(400).json({
+        error: `Please select a risk level (HIGH, MEDIUM, or LOW) for "${missingRiskRow.riskPoint}".`,
+      });
+      return;
+    }
+  }
+
   const actorName = req.authUser?.name || 'System User';
   const actorRole = req.authUser?.role || 'CFT';
 
+  const normalizedData =
+    formKey === 'form3'
+      ? ({
+          ...(data as ChangeRequestRecord['form3']),
+          riskRows: getActiveRiskRows((data as ChangeRequestRecord['form3']).riskRows),
+        } as ChangeRequestRecord[FormIdentifier])
+      : data;
+
   let updated: ChangeRequestRecord = {
     ...existing,
-    [formKey]: data,
+    [formKey]: normalizedData,
     updatedAt: new Date().toISOString().slice(0, 10),
   };
 
@@ -409,8 +447,8 @@ async function startServer() {
       HOD: 2,
       HOF: 3,
       COF: 4,
-      CFT: 5,
-      CFT_LEADER: 6,
+      CFT_LEADER: 5,
+      CFT: 6,
       PLANT_HEAD: 7,
       ADMIN: 8,
       COMPANY: 9,
@@ -425,13 +463,19 @@ async function startServer() {
       })
       .map((u) => {
         const company = u.companyId ? db.companies.find((c) => c.id === u.companyId) : null;
+        const manager = u.reportsToUserId
+          ? db.users.find((m) => m.id === u.reportsToUserId)
+          : null;
         return {
           id: u.id,
           employeeId: u.employeeId,
           username: u.username || u.employeeId,
           name: u.name,
           role: u.role,
+          title: u.title,
           companyCode: company?.code ?? u.companyCode ?? null,
+          reportsToUserId: u.reportsToUserId ?? null,
+          reportsToName: manager?.name ?? u.reportsToName ?? null,
         };
       });
 
@@ -1739,6 +1783,14 @@ async function startServer() {
       comments?: string;
       facilityTrack?: 'Foundry' | 'Machine Shop';
     };
+
+    const trimmedComments = String(comments || '').trim();
+    if (!trimmedComments) {
+      res.status(400).json({
+        error: 'Review comments are required before recording an approval, return, or rejection decision.',
+      });
+      return;
+    }
 
     const actorName = req.authUser!.name;
     const actorRole = req.authUser!.role;
