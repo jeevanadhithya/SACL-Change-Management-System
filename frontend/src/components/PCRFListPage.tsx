@@ -3,6 +3,7 @@ import { ArrowUpRight, Filter, Plus } from 'lucide-react';
 import type { ChangeRequestRecord, CompanyRecord } from '../types/pcms';
 import { StatusText } from './ui/StatusBadge';
 import { AppTooltip } from './ui/Tooltip';
+import { Select } from './ui/Select';
 import { getEffectiveStagePhase, WORKFLOW_STAGE_ORDER } from '../utils/workflow';
 
 interface PCRFListPageProps {
@@ -84,11 +85,11 @@ export function PCRFListPage({
               <Filter className="w-4 h-4 text-[#5C6470] shrink-0" />
             </AppTooltip>
             {companies.length > 0 && (
-              <select
+              <Select
                 aria-label="Filter by company or plant unit"
                 value={companyFilter}
                 onChange={(e) => setCompanyFilter(e.target.value)}
-                className="h-9 px-3 text-xs font-semibold text-[#111318] border border-[#D4D8E0] rounded-md bg-white hover:border-[#121417] focus:outline-none focus:border-[#F28C00] cursor-pointer"
+                className="h-9 min-w-[200px] max-w-[260px] px-3 text-xs font-semibold text-[#111318] border border-[#D4D8E0] rounded-md bg-white hover:border-[#98A2B3]"
               >
                 <option value="ALL">All Companies / Units</option>
                 {companies.map((c) => (
@@ -96,18 +97,18 @@ export function PCRFListPage({
                     {c.code} — {c.unitName || c.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             )}
-            <select
+            <Select
               aria-label="Filter by facility"
               value={facilityFilter}
               onChange={(e) => setFacilityFilter(e.target.value)}
-              className="h-9 px-3 text-xs font-semibold text-[#111318] border border-[#D4D8E0] rounded-md bg-white hover:border-[#121417] focus:outline-none focus:border-[#F28C00] cursor-pointer"
+              className="h-9 min-w-[144px] px-3 text-xs font-semibold text-[#111318] border border-[#D4D8E0] rounded-md bg-white hover:border-[#98A2B3]"
             >
               <option value="ALL">All Facilities</option>
               <option value="Foundry">Foundry</option>
               <option value="Machine Shop">Machine Shop</option>
-            </select>
+            </Select>
           </div>
         </div>
       </div>

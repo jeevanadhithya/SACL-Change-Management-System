@@ -106,11 +106,11 @@ export function RoleDashboard({
     user.role === 'COMPANY' ? pcrfs : user.role === 'EMPLOYEE' ? myRequests : actionQueue;
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-7">
       {/* Role Header + Primary Action */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
-          <h2 className="text-[28px] leading-[34px] font-bold text-[#111318] tracking-tight">
+          <h2 className="text-2xl leading-8 font-bold text-[#111318] tracking-[-0.02em]">
             {headTitle}
           </h2>
           {user.role === 'EMPLOYEE' && (
@@ -248,7 +248,7 @@ export function RoleDashboard({
           <div className="overflow-x-auto no-scrollbar">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="bg-[#F8FAFC] border-b border-[#E2E6EE] text-[11px] font-semibold text-[#526075] uppercase tracking-wider">
+                <tr className="bg-[#F8F9FB] border-b border-[#E4E7EC] text-[11px] font-semibold text-[#5C6470] uppercase tracking-[0.06em]">
                   <th className="h-10 px-6">Code</th>
                   <th className="h-10 px-4">Company &amp; Unit</th>
                   <th className="h-10 px-4">Facility Scope</th>
@@ -256,10 +256,10 @@ export function RoleDashboard({
                   <th className="h-10 px-6 text-right">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E2E6EE]">
+              <tbody className="divide-y divide-[#EAECF0]">
                 {companies.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-12 px-6 text-center text-xs text-[#526075]">
+                    <td colSpan={5} className="py-12 px-6 text-center text-xs text-[#5C6470]">
                       No customer companies registered. Open the Companies section to add a customer company.
                     </td>
                   </tr>
@@ -268,18 +268,18 @@ export function RoleDashboard({
                     <tr
                       key={c.id}
                       onClick={() => onViewCompany?.(c.id)}
-                      className="hover:bg-[#F8FAFC] transition-colors cursor-pointer"
+                      className="hover:bg-[#F8F9FB] transition-colors cursor-pointer"
                     >
-                      <td className="py-4 px-6 font-mono text-xs font-bold text-[#D97700] whitespace-nowrap">
+                      <td className="py-3.5 px-6 font-mono text-xs font-bold text-[#D97700] whitespace-nowrap">
                         {c.code}
                       </td>
-                      <td className="py-4 px-4">
+                      <td className="py-3.5 px-4">
                         <p className="font-semibold text-[#111318]">{c.name}</p>
-                        <p className="text-xs text-[#5C6470] mt-1">{c.unitName}</p>
+                        <p className="text-xs text-[#5C6470] mt-0.5">{c.unitName}</p>
                       </td>
-                      <td className="py-4 px-4 text-xs text-[#111318]">{c.facilityType}</td>
-                      <td className="py-4 px-4 text-xs text-[#5C6470]">{c.location}</td>
-                      <td className="py-4 px-6 text-right">
+                      <td className="py-3.5 px-4 text-xs text-[#111318]">{c.facilityType}</td>
+                      <td className="py-3.5 px-4 text-xs text-[#5C6470]">{c.location}</td>
+                      <td className="py-3.5 px-6 text-right">
                         <button
                           type="button"
                           onClick={(e) => {
@@ -305,7 +305,7 @@ export function RoleDashboard({
         {/* Workflow Stage Distribution */}
         <div className="lg:col-span-2 surface-card p-6 space-y-5">
           <div className="flex items-center justify-between gap-4">
-            <h3 className="text-sm font-bold text-[#0F172A]">Requests by Stage</h3>
+            <h3 className="text-sm font-bold text-[#111318]">Requests by Stage</h3>
             <button
               type="button"
               onClick={() => onNavigate('pcrfs')}
@@ -318,17 +318,24 @@ export function RoleDashboard({
             {stageCounts.slice(0, 8).map((item) => {
               const pct = total === 0 ? 0 : Math.round((item.count / total) * 100);
               return (
-                <div key={item.label} className="grid grid-cols-12 items-center gap-4 text-xs">
-                  <span className="col-span-5 font-medium text-[#111318] truncate">
+                <div
+                  key={item.label}
+                  className="grid grid-cols-[minmax(120px,168px)_1fr_32px] items-center gap-4 text-xs"
+                >
+                  <span className="font-medium text-[#344054] truncate">
                     {item.label}
                   </span>
-                  <div className="col-span-5 h-2 bg-[#EEF0F4] rounded-full overflow-hidden">
+                  <div className="h-2 bg-[#EEF0F4] rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-[#F28C00] rounded-full"
-                      style={{ width: `${Math.max(pct, item.count > 0 ? 12 : 0)}%` }}
+                      className="h-full bg-[#F28C00] rounded-full transition-all duration-300"
+                      style={{ width: `${Math.max(pct, item.count > 0 ? 8 : 0)}%` }}
                     />
                   </div>
-                  <span className="col-span-2 text-right font-mono font-bold text-[#0F172A] tabular-nums">
+                  <span
+                    className={`text-right font-mono tabular-nums ${
+                      item.count > 0 ? 'font-bold text-[#111318]' : 'font-medium text-[#98A2B3]'
+                    }`}
+                  >
                     {item.count}
                   </span>
                 </div>
@@ -340,10 +347,10 @@ export function RoleDashboard({
         {/* Department & Change Split */}
         <div className="surface-card p-6 flex flex-col justify-between gap-6">
           <div className="space-y-4">
-            <h3 className="text-sm font-bold text-[#0F172A]">Requests by Department</h3>
+            <h3 className="text-sm font-bold text-[#111318]">Requests by Department</h3>
             <div className="space-y-4">
               {deptEntries.length === 0 ? (
-                <p className="text-xs text-[#526075] py-8 text-center">
+                <p className="text-xs text-[#5C6470] py-8 text-center">
                   No department change requests recorded.
                 </p>
               ) : (
@@ -351,14 +358,17 @@ export function RoleDashboard({
                   const pct = total === 0 ? 0 : Math.round((cnt / total) * 100);
                   return (
                     <div key={dept} className="space-y-1.5 text-xs">
-                      <div className="flex justify-between font-semibold">
-                        <span className="text-[#0F172A]">{dept}</span>
-                        <span className="font-mono tabular-nums text-[#526075]">
+                      <div className="flex justify-between items-baseline gap-2">
+                        <span className="font-semibold text-[#111318] truncate">{dept}</span>
+                        <span className="font-mono font-medium tabular-nums text-[#5C6470] shrink-0">
                           {cnt} ({pct}%)
                         </span>
                       </div>
-                      <div className="h-2 bg-[#EEF2F6] rounded-full overflow-hidden">
-                        <div className="h-full bg-[#121417] rounded-full" style={{ width: `${pct}%` }} />
+                      <div className="h-2 bg-[#EEF0F4] rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-[#121417] rounded-full transition-all duration-300"
+                          style={{ width: `${pct}%` }}
+                        />
                       </div>
                     </div>
                   );
@@ -367,13 +377,13 @@ export function RoleDashboard({
             </div>
           </div>
 
-          <div className="pt-4 border-t border-[#E4E7EC] flex items-center justify-between text-xs">
-            <span className="text-[#5C6470] flex items-center gap-2">
-              <Layers className="w-4 h-4 text-[#F28C00]" /> Change Category Split
+          <div className="pt-4 border-t border-[#E4E7EC] space-y-2 text-xs">
+            <span className="text-[#5C6470] flex items-center gap-2 font-medium">
+              <Layers className="w-3.5 h-3.5 text-[#F28C00] shrink-0" /> Change Category Split
             </span>
-            <span className="font-mono font-bold text-[#111318] tabular-nums">
-              {processCount} Proc / {productCount} Prod / {bothCount} Both
-            </span>
+            <p className="font-mono font-semibold text-[#111318] tabular-nums">
+              {processCount} Process · {productCount} Product · {bothCount} Both
+            </p>
           </div>
         </div>
       </div>
@@ -403,7 +413,7 @@ export function RoleDashboard({
         <div className="overflow-x-auto no-scrollbar">
           <table className="w-full text-left border-collapse text-sm">
             <thead>
-              <tr className="bg-[#F8FAFC] border-b border-[#E2E6EE] text-[11px] font-semibold text-[#526075] uppercase tracking-wider">
+              <tr className="bg-[#F8F9FB] border-b border-[#E4E7EC] text-[11px] font-semibold text-[#5C6470] uppercase tracking-[0.06em]">
                 <th className="h-10 px-6">PCRF No.</th>
                 <th className="h-10 px-4">Part &amp; Customer</th>
                 <th className="h-10 px-4">Current Stage</th>
@@ -412,10 +422,10 @@ export function RoleDashboard({
                 <th className="h-10 px-6 text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E2E6EE]">
+            <tbody className="divide-y divide-[#EAECF0]">
               {tableRows.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 px-6 text-center text-xs text-[#526075]">
+                  <td colSpan={6} className="py-12 px-6 text-center text-xs text-[#5C6470]">
                     {isRequisitionerOnly
                       ? 'No active change requests yet.'
                       : 'No submitted change requests are pending your approval.'}
@@ -433,17 +443,17 @@ export function RoleDashboard({
                     <tr
                       key={p.id}
                       onClick={() => onOpenPCRF(p.id)}
-                      className="hover:bg-[#F8FAFC] transition-colors cursor-pointer"
+                      className="hover:bg-[#F8F9FB] transition-colors cursor-pointer"
                     >
-                      <td className="py-4 px-6 font-mono text-xs font-bold text-[#0F172A] whitespace-nowrap">
+                      <td className="py-3.5 px-6 font-mono text-xs font-bold text-[#111318] whitespace-nowrap">
                         {p.pcrfNo}
                       </td>
-                      <td className="py-4 px-4">
-                        <p className="font-semibold text-[#0F172A]">{p.form1.partName}</p>
-                        <p className="text-xs text-[#526075] mt-0.5">{p.form1.customer}</p>
+                      <td className="py-3.5 px-4">
+                        <p className="font-semibold text-[#111318]">{p.form1.partName}</p>
+                        <p className="text-xs text-[#5C6470] mt-0.5">{p.form1.customer}</p>
                       </td>
-                      <td className="py-4 px-4">
-                        <p className="text-xs font-semibold text-[#0F172A]">
+                      <td className="py-3.5 px-4">
+                        <p className="text-xs font-semibold text-[#111318]">
                           {stObj?.label || p.currentStage}
                         </p>
                         {isOpen && (
@@ -456,13 +466,13 @@ export function RoleDashboard({
                           </p>
                         )}
                       </td>
-                      <td className="py-4 px-4">
+                      <td className="py-3.5 px-4">
                         <StatusText status={p.priority} />
                       </td>
-                      <td className="py-4 px-4">
+                      <td className="py-3.5 px-4">
                         <StatusText status={p.overallStatus} />
                       </td>
-                      <td className="py-4 px-6 text-right">
+                      <td className="py-3.5 px-6 text-right">
                         <button
                           type="button"
                           onClick={(e) => {

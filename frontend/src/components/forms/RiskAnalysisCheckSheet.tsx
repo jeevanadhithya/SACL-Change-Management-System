@@ -7,6 +7,7 @@ import type {
   UserAccount,
 } from '../../types/pcms';
 import { computeOverallRisk } from '../../utils/workflow';
+import { Select } from '../ui/Select';
 
 interface RiskAnalysisCheckSheetProps {
   data: Form3RiskAnalysis;
@@ -226,16 +227,17 @@ export function RiskAnalysisCheckSheet({
                       </div>
                     </td>
                     <td className="py-3 px-3">
-                      <select
+                      <Select
+                        disabled={readOnly}
                         value={row.applicability}
                         onChange={(e) =>
                           updateRow(row.id, { applicability: e.target.value as 'AP' | 'NAP' })
                         }
-                        className="h-8 px-2 border border-[#E4E7EC] rounded-md bg-white font-semibold"
+                        className="h-8 min-w-[76px] px-2.5 border border-[#D4D8E0] rounded-md bg-white text-xs font-semibold text-[#111318] hover:border-[#98A2B3]"
                       >
                         <option value="AP">AP</option>
                         <option value="NAP">NAP</option>
-                      </select>
+                      </Select>
                     </td>
                     <td className="py-3 px-3">
                       <input
@@ -274,10 +276,11 @@ export function RiskAnalysisCheckSheet({
                       </div>
                     </td>
                     <td className="py-3 px-3">
-                      <select
+                      <Select
+                        disabled={readOnly}
                         value={row.effectOnQCD}
                         onChange={(e) => updateRow(row.id, { effectOnQCD: e.target.value })}
-                        className="w-full h-8 px-2 border border-[#E4E7EC] rounded-md bg-white"
+                        className="w-full h-8 px-2.5 border border-[#D4D8E0] rounded-md bg-white text-xs text-[#111318] hover:border-[#98A2B3]"
                       >
                         <option value="">Select QCD</option>
                         <option value="Quality">Quality</option>
@@ -286,7 +289,7 @@ export function RiskAnalysisCheckSheet({
                         <option value="Quality / Cost">Quality / Cost</option>
                         <option value="Quality / Delivery">Quality / Delivery</option>
                         <option value="None">None</option>
-                      </select>
+                      </Select>
                     </td>
                     <td className="py-3 px-4">
                       <input

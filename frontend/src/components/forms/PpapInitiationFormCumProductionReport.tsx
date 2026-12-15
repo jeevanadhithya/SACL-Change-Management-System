@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Clock, Save } from 'lucide-react';
 import type { Form7PPAP, UserAccount } from '../../types/pcms';
+import { Select } from '../ui/Select';
 
 interface PpapInitiationFormCumProductionReportProps {
   data: Form7PPAP;
@@ -277,7 +278,8 @@ export function PpapInitiationFormCumProductionReport({
           </div>
           <div>
             <label className="field-label">11) Submission Required</label>
-            <select
+            <Select
+              disabled={readOnly}
               value={form.submissionRequired}
               onChange={(e) =>
                 setForm({ ...form, submissionRequired: e.target.value as 'Yes' | 'No' })
@@ -286,11 +288,12 @@ export function PpapInitiationFormCumProductionReport({
             >
               <option value="Yes">Yes</option>
               <option value="No">No</option>
-            </select>
+            </Select>
           </div>
           <div>
             <label className="field-label">12) Status of Submission</label>
-            <select
+            <Select
+              disabled={readOnly}
               value={form.submissionStatus}
               onChange={(e) =>
                 setForm({
@@ -304,7 +307,7 @@ export function PpapInitiationFormCumProductionReport({
               <option value="Yes">Yes (Submitted / Approved)</option>
               <option value="No">No</option>
               <option value="Rejected">Rejected</option>
-            </select>
+            </Select>
           </div>
           <div>
             <span className="field-label">13) Product Dispatch Auth. By</span>

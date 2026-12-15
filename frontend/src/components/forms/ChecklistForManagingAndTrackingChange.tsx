@@ -14,6 +14,7 @@ import type {
   UserAccount,
 } from '../../types/pcms';
 import { computeChecklistProgress, createDefaultChecklistItems } from '../../utils/workflow';
+import { Select } from '../ui/Select';
 
 interface ChecklistForManagingAndTrackingChangeProps {
   data: Form5ChangeChecklist;
@@ -224,7 +225,8 @@ export function ChecklistForManagingAndTrackingChange({
             </div>
             <div>
               <label className="field-label">Change Type</label>
-              <select
+              <Select
+                disabled={readOnly}
                 value={form.changeCategoryType}
                 onChange={(e) =>
                   setForm({
@@ -238,7 +240,7 @@ export function ChecklistForManagingAndTrackingChange({
                 <option value="Desg. Change">Desg. Change</option>
                 <option value="Proc. Change">Proc. Change</option>
                 <option value="Proc. & Prod. Change">Proc. &amp; Prod. Change</option>
-              </select>
+              </Select>
             </div>
           </div>
 
@@ -451,7 +453,8 @@ export function ChecklistForManagingAndTrackingChange({
                               />
                             </td>
                             <td className="py-2.5 px-3">
-                              <select
+                              <Select
+                                disabled={readOnly}
                                 value={
                                   RESPONSIBILITY_DROPDOWN.includes(item.responsibility)
                                     ? item.responsibility
@@ -460,14 +463,14 @@ export function ChecklistForManagingAndTrackingChange({
                                 onChange={(e) =>
                                   updateItem(item.id, { responsibility: e.target.value })
                                 }
-                                className="w-full h-8 px-2 border border-[#CBD5E1] rounded bg-white"
+                                className="w-full h-8 px-2.5 text-xs border border-[#D4D8E0] rounded-md bg-white text-[#111318] hover:border-[#98A2B3]"
                               >
                                 {RESPONSIBILITY_DROPDOWN.map((r) => (
                                   <option key={r} value={r}>
                                     {r || 'Select Dept'}
                                   </option>
                                 ))}
-                              </select>
+                              </Select>
                             </td>
                             <td className="py-2.5 px-3">
                               <input

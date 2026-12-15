@@ -31,6 +31,7 @@ import { notifyError, notifySuccess } from '../utils/notify';
 import { getPartCompanyIds, partBelongsToCompany } from '../utils/workflow';
 import { RoleDisplayLabel, StatusText } from './ui/StatusBadge';
 import { AppTooltip } from './ui/Tooltip';
+import { Select } from './ui/Select';
 
 interface CompanyViewPageProps {
   company: CompanyRecord;
@@ -523,7 +524,7 @@ export function CompanyViewPage({
                 <label htmlFor="edit-comp-facility" className="field-label">
                   Facility Type
                 </label>
-                <select
+                <Select
                   id="edit-comp-facility"
                   value={compFacility}
                   onChange={(e) => setCompFacility(e.target.value as CompanyRecord['facilityType'])}
@@ -533,7 +534,7 @@ export function CompanyViewPage({
                   <option value="Foundry">Foundry</option>
                   <option value="Foundry & Machine Shop">Foundry &amp; Machine Shop</option>
                   <option value="Corporate">Corporate</option>
-                </select>
+                </Select>
               </div>
               <div>
                 <label htmlFor="edit-comp-location" className="field-label">
@@ -1104,7 +1105,7 @@ export function CompanyViewPage({
               </div>
               <div className="min-w-0">
                 <h3 className="text-sm font-bold text-[#111318]">
-                  Components Manufactured by Sakthi Auto for {company.code} ({companyParts.length})
+                  Manufactured Components — {company.code} ({companyParts.length})
                 </h3>
               </div>
             </div>
@@ -1128,7 +1129,7 @@ export function CompanyViewPage({
               className="p-6 bg-[#F8F9FB] border-b border-[#E4E7EC] space-y-6"
             >
               <p className="text-xs font-bold text-[#111318] uppercase tracking-wider">
-                Add Component Manufactured by Sakthi Auto for {company.name}
+                Add Manufactured Component for {company.name}
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div>
@@ -1213,7 +1214,7 @@ export function CompanyViewPage({
                   <label htmlFor="cv-part-facility" className="field-label">
                     Facility Scope
                   </label>
-                  <select
+                  <Select
                     id="cv-part-facility"
                     value={partFacility}
                     onChange={(e) => setPartFacility(e.target.value as PartMasterRecord['facility'])}
@@ -1222,7 +1223,7 @@ export function CompanyViewPage({
                     <option value="Machine Shop">Machine Shop</option>
                     <option value="Foundry">Foundry</option>
                     <option value="Foundry & Machine Shop">Foundry &amp; Machine Shop</option>
-                  </select>
+                  </Select>
                 </div>
                 <div>
                   <label htmlFor="cv-part-specs" className="field-label">

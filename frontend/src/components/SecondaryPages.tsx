@@ -39,6 +39,7 @@ import {
 } from './print/OfficialFormsPrintTemplates';
 import { RoleDisplayLabel, StatusText } from './ui/StatusBadge';
 import { AppTooltip, NotificationHoverCard } from './ui/Tooltip';
+import { Select } from './ui/Select';
 import { notifyError, notifySuccess } from '../utils/notify';
 import {
   createEmptyOfficialFormTemplate,
@@ -579,11 +580,11 @@ export function ReportsAnalyticsPage({ pcrfs }: { pcrfs: ChangeRequestRecord[] }
         <h2 className="text-[28px] leading-[34px] font-bold text-[#111318] tracking-tight">
           Reports
         </h2>
-        <select
+        <Select
           aria-label="Filter analytics by department"
           value={deptFilter}
           onChange={(e) => setDeptFilter(e.target.value)}
-          className="h-10 px-4 text-xs font-semibold text-[#111318] border border-[#D5DAE1] rounded-lg bg-white"
+          className="h-10 min-w-[180px] px-3.5 text-xs font-semibold text-[#111318] border border-[#D4D8E0] rounded-md bg-white hover:border-[#98A2B3]"
         >
           <option value="ALL">All Departments</option>
           {departments.map((d) => (
@@ -591,7 +592,7 @@ export function ReportsAnalyticsPage({ pcrfs }: { pcrfs: ChangeRequestRecord[] }
               {d}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -788,7 +789,7 @@ export function UsersRolesPage({
             <label htmlFor="user-company" className="field-label">
               Account Scope / Customer Company
             </label>
-            <select
+            <Select
               id="user-company"
               value={companyId}
               onChange={(e) => {
@@ -802,13 +803,13 @@ export function UsersRolesPage({
               }}
               className="field-input"
             >
-              <option value="">Sakthi Auto Internal Staff</option>
+              <option value="">Internal Staff</option>
               {companies.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.code} — {c.name} (Customer)
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
           <div>
             <label htmlFor="user-username" className="field-label">
@@ -874,7 +875,7 @@ export function UsersRolesPage({
                 className="field-input bg-[#F4F5F7] text-xs font-bold text-[#D97700] cursor-not-allowed"
               />
             ) : (
-              <select
+              <Select
                 id="user-role"
                 value={role}
                 onChange={(e) => setRole(e.target.value as UserRole)}
@@ -896,24 +897,24 @@ export function UsersRolesPage({
                     {RoleDisplayLabel(r)}
                   </option>
                 ))}
-              </select>
+              </Select>
             )}
           </div>
           <div>
             <label htmlFor="user-change-access" className="field-label">
               Change Request Access
             </label>
-            <select
+            <Select
               id="user-change-access"
               disabled={Boolean(companyId)}
               value={companyId ? 'Both' : changeAccess}
               onChange={(e) => setChangeAccess(e.target.value as ChangeAccessPermission)}
-              className="field-input disabled:bg-[#F4F5F7]"
+              className="field-input"
             >
               <option value="Process">Process Change Only</option>
               <option value="Product">Product Change Only</option>
               <option value="Both">Process, Product &amp; Both</option>
-            </select>
+            </Select>
           </div>
           <div>
             <label htmlFor="user-dept" className="field-label">
@@ -1012,7 +1013,7 @@ export function UsersRolesPage({
                       </td>
                       <td className="py-4 px-4 text-xs whitespace-nowrap">
                         {onUpdateUser && u.role !== 'ADMIN' && u.role !== 'COMPANY' ? (
-                          <select
+                          <Select
                             aria-label={`Change request access for ${loginLabel}`}
                             disabled={updatingAccessUserId === u.id}
                             value={currentAccess}
@@ -1022,12 +1023,12 @@ export function UsersRolesPage({
                                 e.target.value as ChangeAccessPermission,
                               )
                             }
-                            className="h-8 px-2 text-xs font-semibold border border-[#D5DAE1] rounded-md bg-white text-[#111318] focus:outline-none focus:border-[#F28C00]"
+                            className="h-8 min-w-[144px] px-2.5 text-xs font-semibold border border-[#D4D8E0] rounded-md bg-white text-[#111318] hover:border-[#98A2B3]"
                           >
                             <option value="Process">Process Only</option>
                             <option value="Product">Product Only</option>
                             <option value="Both">Process &amp; Product</option>
-                          </select>
+                          </Select>
                         ) : (
                           <span className="font-semibold text-[#111318]">
                             {getChangeAccessLabel(currentAccess)}
@@ -1508,7 +1509,7 @@ export function AddCompanyPage({
                 <label htmlFor="comp-facility" className="field-label">
                   Supplied Facility Scope
                 </label>
-                <select
+                <Select
                   id="comp-facility"
                   value={facilityType}
                   onChange={(e) => setFacilityType(e.target.value as CompanyRecord['facilityType'])}
@@ -1518,7 +1519,7 @@ export function AddCompanyPage({
                   <option value="Foundry">Foundry</option>
                   <option value="Foundry & Machine Shop">Foundry &amp; Machine Shop</option>
                   <option value="Corporate">Corporate</option>
-                </select>
+                </Select>
               </div>
               <div>
                 <label htmlFor="comp-unit" className="field-label">
@@ -1851,7 +1852,7 @@ export function DepartmentsPage({
               <label htmlFor="dept-facility" className="field-label">
                 Facility
               </label>
-              <select
+              <Select
                 id="dept-facility"
                 value={facility}
                 onChange={(e) => setFacility(e.target.value as DepartmentRecord['facility'])}
@@ -1861,7 +1862,7 @@ export function DepartmentsPage({
                 <option value="Foundry">Foundry</option>
                 <option value="Quality">Quality</option>
                 <option value="Corporate">Corporate</option>
-              </select>
+              </Select>
             </div>
             <div>
               <label htmlFor="dept-hod" className="field-label">
@@ -2129,7 +2130,7 @@ export function CustomersPartsPage({
                   Customer
                 </label>
                 {customers.length > 0 ? (
-                  <select
+                  <Select
                     id="part-cust"
                     value={partCustomer}
                     onChange={(e) => setPartCustomer(e.target.value)}
@@ -2141,7 +2142,7 @@ export function CustomersPartsPage({
                         {c.name}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 ) : (
                   <input
                     id="part-cust"
@@ -2158,7 +2159,7 @@ export function CustomersPartsPage({
                   <label htmlFor="part-facility" className="field-label">
                     Facility
                   </label>
-                  <select
+                  <Select
                     id="part-facility"
                     value={partFacility}
                     onChange={(e) => setPartFacility(e.target.value as PartMasterRecord['facility'])}
@@ -2167,7 +2168,7 @@ export function CustomersPartsPage({
                     <option value="Machine Shop">Machine Shop</option>
                     <option value="Foundry">Foundry</option>
                     <option value="Foundry & Machine Shop">Foundry &amp; Machine Shop</option>
-                  </select>
+                  </Select>
                 </div>
                 <div>
                   <label htmlFor="part-rev" className="field-label">

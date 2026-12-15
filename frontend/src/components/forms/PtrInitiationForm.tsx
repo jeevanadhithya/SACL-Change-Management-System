@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Clock, Lock, Save } from 'lucide-react';
 import type { Form6PTR, PTRStageDetail, UserAccount } from '../../types/pcms';
 import { canAdvancePTRStage } from '../../utils/workflow';
+import { Select } from '../ui/Select';
 
 interface PtrInitiationFormProps {
   data: Form6PTR;
@@ -177,17 +178,17 @@ export function PtrInitiationForm({
               )}
 
               <div className="space-y-4 text-xs">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="font-semibold text-[#5C6470]">1. If Required</span>
-                  <select
-                    disabled={locked}
+                  <Select
+                    disabled={readOnly || locked}
                     value={st.required}
                     onChange={(e) => updateStage(key, { required: e.target.value as 'Yes' | 'No' })}
-                    className="h-8 px-3 border border-[#E4E7EC] rounded-lg bg-white font-semibold"
+                    className="h-8 min-w-[96px] px-2.5 border border-[#D4D8E0] rounded-md bg-white text-xs font-semibold text-[#111318] hover:border-[#98A2B3]"
                   >
                     <option value="Yes">Yes</option>
                     <option value="No">No</option>
-                  </select>
+                  </Select>
                 </div>
 
                 <div>
@@ -212,37 +213,37 @@ export function PtrInitiationForm({
                   />
                 </div>
 
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="font-semibold text-[#5C6470]">4. Meets Drawing Req.</span>
-                  <select
-                    disabled={locked}
+                  <Select
+                    disabled={readOnly || locked}
                     value={st.meetsDrawingReq}
                     onChange={(e) =>
                       updateStage(key, {
                         meetsDrawingReq: e.target.value as 'Yes' | 'No' | 'Pending',
                       })
                     }
-                    className="h-8 px-3 border border-[#E4E7EC] rounded-lg bg-white font-semibold"
+                    className="h-8 min-w-[104px] px-2.5 border border-[#D4D8E0] rounded-md bg-white text-xs font-semibold text-[#111318] hover:border-[#98A2B3]"
                   >
                     <option value="Pending">Pending</option>
                     <option value="Yes">Yes</option>
                     <option value="No">No</option>
-                  </select>
+                  </Select>
                 </div>
 
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="font-semibold text-[#5C6470]">5. Sample Submission Req.</span>
-                  <select
-                    disabled={locked}
+                  <Select
+                    disabled={readOnly || locked}
                     value={st.sampleSubmissionReq}
                     onChange={(e) =>
                       updateStage(key, { sampleSubmissionReq: e.target.value as 'Yes' | 'No' })
                     }
-                    className="h-8 px-3 border border-[#E4E7EC] rounded-lg bg-white font-semibold"
+                    className="h-8 min-w-[96px] px-2.5 border border-[#D4D8E0] rounded-md bg-white text-xs font-semibold text-[#111318] hover:border-[#98A2B3]"
                   >
                     <option value="Yes">Yes</option>
                     <option value="No">No</option>
-                  </select>
+                  </Select>
                 </div>
 
                 <div>

@@ -20,6 +20,7 @@ import type {
   PartMasterRecord,
   UserAccount,
 } from '../types/pcms';
+import { Select } from './ui/Select';
 import {
   getAllowedChangeTypes,
   getChangeAccessLabel,
@@ -307,7 +308,7 @@ export function CreatePCRFPage({
               <label htmlFor="pcrf-company" className="field-label">
                 Customer Company
               </label>
-              <select
+              <Select
                 id="pcrf-company"
                 value={companyId}
                 disabled={isLockedCompanyUser}
@@ -324,15 +325,15 @@ export function CreatePCRFPage({
                     {comp.code} — {comp.name} ({comp.unitName})
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label htmlFor="pcrf-part-select" className="field-label">
-                  Select Component Manufactured by Sakthi Auto
+                  Manufactured Component
                 </label>
-                <select
+                <Select
                   id="pcrf-part-select"
                   value={selectedPartNo}
                   onChange={(e) => handlePartPick(e.target.value)}
@@ -363,7 +364,7 @@ export function CreatePCRFPage({
                       ))}
                     </optgroup>
                   )}
-                </select>
+                </Select>
               </div>
 
               <div>
@@ -427,7 +428,7 @@ export function CreatePCRFPage({
                   Department
                 </label>
                 {departments.length > 0 ? (
-                  <select
+                  <Select
                     id="pcrf-dept"
                     value={department}
                     onChange={(e) => setDepartment(e.target.value)}
@@ -439,7 +440,7 @@ export function CreatePCRFPage({
                         {d.name}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 ) : (
                   <input
                     id="pcrf-dept"
@@ -456,7 +457,7 @@ export function CreatePCRFPage({
                 <label htmlFor="pcrf-priority" className="field-label">
                   Priority
                 </label>
-                <select
+                <Select
                   id="pcrf-priority"
                   value={priority}
                   onChange={(e) => setPriority(e.target.value as 'Critical' | 'High' | 'Normal')}
@@ -465,7 +466,7 @@ export function CreatePCRFPage({
                   <option value="Normal">Normal</option>
                   <option value="High">High</option>
                   <option value="Critical">Critical</option>
-                </select>
+                </Select>
               </div>
             </div>
           </section>

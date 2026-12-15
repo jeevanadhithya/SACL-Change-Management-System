@@ -28,6 +28,7 @@ import { partBelongsToCompany, WORKFLOW_STAGE_ORDER } from '../utils/workflow';
 import { notifyError, notifySuccess } from '../utils/notify';
 import { RoleDisplayLabel, StatusText } from './ui/StatusBadge';
 import { AppTooltip } from './ui/Tooltip';
+import { Select } from './ui/Select';
 import type { PrintFormSelection } from './print/OfficialFormsPrintTemplates';
 
 interface CompanyDashboardProps {
@@ -542,7 +543,7 @@ export function CompanyDashboard({
                   Manufactured Parts ({companyParts.length})
                 </h3>
                 <p className="text-xs text-[#5C6470]">
-                  Components supplied by Sakthi Auto to {companyName}.
+                  Components supplied to {companyName}.
                 </p>
               </div>
             </div>
@@ -644,7 +645,7 @@ export function CompanyDashboard({
                   <label htmlFor="cd-part-fac" className="field-label">
                     Facility
                   </label>
-                  <select
+                  <Select
                     id="cd-part-fac"
                     value={partFacility}
                     onChange={(e) => setPartFacility(e.target.value as PartMasterRecord['facility'])}
@@ -653,7 +654,7 @@ export function CompanyDashboard({
                     <option value="Machine Shop">Machine Shop</option>
                     <option value="Foundry">Foundry</option>
                     <option value="Foundry & Machine Shop">Foundry &amp; Machine Shop</option>
-                  </select>
+                  </Select>
                 </div>
                 <div>
                   <label htmlFor="cd-part-specs" className="field-label">

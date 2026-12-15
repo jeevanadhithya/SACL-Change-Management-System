@@ -15,6 +15,7 @@ import {
 import type { UserAccount } from '../types/pcms';
 import { notifyError, notifySuccess } from '../utils/notify';
 import { RoleDisplayLabel } from './ui/StatusBadge';
+import { Select } from './ui/Select';
 
 interface ProfilePageProps {
   user: UserAccount;
@@ -383,7 +384,7 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
                 <label htmlFor="profile-facility" className="field-label">
                   Primary Facility
                 </label>
-                <select
+                <Select
                   id="profile-facility"
                   value={facility}
                   onChange={(e) => setFacility(e.target.value as UserAccount['facility'])}
@@ -394,7 +395,7 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
                       {f}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
 
               <div>

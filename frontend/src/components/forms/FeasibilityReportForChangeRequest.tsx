@@ -5,6 +5,7 @@ import type {
   Form2Feasibility,
   UserAccount,
 } from '../../types/pcms';
+import { Select } from '../ui/Select';
 
 interface FeasibilityReportForChangeRequestProps {
   data: Form2Feasibility;
@@ -172,9 +173,10 @@ export function FeasibilityReportForChangeRequest({
         </div>
         <div className="md:col-span-2">
           <label className="field-label">
-            Category of Change (as per change request — Dropdown)
+            Category of Change
           </label>
-          <select
+          <Select
+            disabled={readOnly}
             value={
               CATEGORY_DROPDOWN.includes(form.categoryOfChange)
                 ? form.categoryOfChange
@@ -188,7 +190,7 @@ export function FeasibilityReportForChangeRequest({
                 {c}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
         <div>
           <label className="field-label">Report Date</label>
@@ -411,7 +413,8 @@ export function FeasibilityReportForChangeRequest({
               </button>
             </div>
             <div className="flex gap-2">
-              <select
+              <Select
+                disabled={readOnly}
                 value={form.acknowledgementStatus}
                 onChange={(e) =>
                   setForm({
@@ -423,7 +426,7 @@ export function FeasibilityReportForChangeRequest({
               >
                 <option value="Pending">Pending</option>
                 <option value="Acknowledged">Acknowledged</option>
-              </select>
+              </Select>
               <input
                 type="date"
                 value={form.acknowledgementDate}

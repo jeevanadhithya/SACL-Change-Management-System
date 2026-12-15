@@ -241,7 +241,7 @@ export function AppShell({
     return (
       <div className="flex flex-col h-full bg-[#121417] text-white select-none border-r border-white/[0.08]">
         {/* Brand Header */}
-        <div className="h-20 px-4 flex items-center justify-between gap-2 border-b border-white/[0.08] shrink-0">
+        <div className="h-16 px-4 flex items-center justify-between gap-2 border-b border-white/[0.08] shrink-0">
           <AppTooltip content="Dashboard" side="right" disabled={!isNarrow}>
             <button
               type="button"
@@ -249,9 +249,9 @@ export function AppShell({
                 onSelectNav('dashboard');
                 setMobileOpen(false);
               }}
-              className="flex items-center gap-3 min-w-0 text-left cursor-pointer"
+              className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer"
             >
-              <div className="w-10 h-10 rounded-lg bg-white flex items-center justify-center shrink-0 p-1.5">
+              <div className="w-9 h-9 rounded-lg bg-white flex items-center justify-center shrink-0 p-1.5">
                 {!logoLoadError ? (
                   <img
                     src="/assets/aistudio/SakthiLogo_37b22494.png"
@@ -261,7 +261,7 @@ export function AppShell({
                     onError={() => setLogoLoadError(true)}
                   />
                 ) : (
-                  <svg viewBox="0 0 36 36" className="w-7 h-7" aria-label="Sakthi Auto Trident">
+                  <svg viewBox="0 0 36 36" className="w-6 h-6" aria-label="Sakthi Auto Trident">
                     <path
                       d="M18 4v26M10 9c0 6 3 9 8 9s8-3 8-9M10 9l-2 2M26 9l2 2M18 4l-2 3h4l-2-3zM14 30h8"
                       fill="none"
@@ -274,14 +274,14 @@ export function AppShell({
                 )}
               </div>
               {!isNarrow && (
-                <div className="min-w-0">
-                  <p className="text-[13px] leading-4 font-extrabold tracking-[0.06em] text-white whitespace-nowrap">
+                <div className="min-w-0 leading-none">
+                  <p className="text-[12.5px] leading-[14px] font-extrabold tracking-[0.06em] text-white whitespace-nowrap">
                     SAKTHI AUTO
                   </p>
-                  <p className="text-[10px] leading-4 font-semibold tracking-[0.09em] text-neutral-400 uppercase whitespace-nowrap">
+                  <p className="text-[9.5px] leading-[13px] font-semibold tracking-[0.09em] text-neutral-400 uppercase whitespace-nowrap mt-0.5">
                     COMPONENT LIMITED
                   </p>
-                  <p className="text-[11px] leading-4 font-semibold text-[#F28C00] whitespace-nowrap">
+                  <p className="text-[10.5px] leading-[13px] font-semibold text-[#F28C00] whitespace-nowrap mt-0.5">
                     Change Management
                   </p>
                 </div>
@@ -498,28 +498,30 @@ export function AppShell({
                 <Menu className="w-5 h-5" />
               </button>
             </AppTooltip>
-            <div className="min-w-0 flex-1">
-              {breadcrumbs.length > 1 && (
-                <div className="flex items-center gap-1.5 text-[11px] leading-4 text-[#5C6470] font-medium truncate">
-                  {breadcrumbs.slice(0, -1).map((crumb, idx) => (
-                    <React.Fragment key={`${crumb}-${idx}`}>
-                      {idx > 0 && <span aria-hidden="true">/</span>}
-                      <span>{crumb}</span>
-                    </React.Fragment>
-                  ))}
-                </div>
-              )}
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 min-w-0 flex-1">
+              {breadcrumbs.length > 1 &&
+                breadcrumbs.slice(0, -1).map((crumb, idx) => (
+                  <React.Fragment key={`${crumb}-${idx}`}>
+                    <span className="text-[13px] leading-5 font-medium text-[#667085] whitespace-nowrap shrink-0 hidden sm:inline">
+                      {crumb}
+                    </span>
+                    <ChevronRight
+                      className="w-3.5 h-3.5 text-[#98A2B3] shrink-0 hidden sm:inline"
+                      aria-hidden="true"
+                    />
+                  </React.Fragment>
+                ))}
               <AppTooltip
                 content={pageTitle}
                 side="bottom"
                 align="start"
                 disabled={pageTitle.length < 30}
               >
-                <h1 className="text-[15px] leading-6 font-bold text-[#111318] truncate">
+                <h1 className="text-[15px] leading-6 font-semibold text-[#111318] tracking-[-0.01em] truncate">
                   {pageTitle}
                 </h1>
               </AppTooltip>
-            </div>
+            </nav>
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
@@ -646,11 +648,12 @@ export function AppShell({
             </div>
 
             {/* Account Profile Trigger */}
+            <div className="hidden sm:block h-5 w-px bg-[#E4E7EC]" aria-hidden="true" />
             <AppTooltip content="My Profile" side="bottom" align="end">
               <button
                 type="button"
                 onClick={() => onSelectNav('profile')}
-                className="hidden sm:flex items-center gap-2 pl-3 border-l border-[#E4E7EC] hover:opacity-80 transition-opacity text-left cursor-pointer"
+                className="hidden sm:flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-[#F4F5F7] transition-colors text-left cursor-pointer"
               >
                 <ShieldCheck className="w-4 h-4 text-[#F28C00] shrink-0" />
                 <div>

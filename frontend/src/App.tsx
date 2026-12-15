@@ -403,18 +403,18 @@ export default function App() {
   const canCreatePCRF = PCRF_CREATOR_ROLES.includes(user.role);
 
   const navMeta: Record<NavSectionKey, { title: string; crumbs: string[] }> = {
-    dashboard: { title: 'Dashboard', crumbs: ['Sakthi Auto', 'Dashboard'] },
-    pcrfs: { title: 'Change Requests', crumbs: ['Sakthi Auto', 'Change Requests'] },
+    dashboard: { title: 'Dashboard', crumbs: ['Dashboard'] },
+    pcrfs: { title: 'Change Requests', crumbs: ['Change Requests'] },
     'create-pcrf': {
       title: 'New Change Request',
-      crumbs: ['Change Requests', 'New Request'],
+      crumbs: ['Change Requests', 'New Change Request'],
     },
-    approvals: { title: 'Approval Center', crumbs: ['Sakthi Auto', 'Approval Center'] },
+    approvals: { title: 'Approval Center', crumbs: ['Approval Center'] },
     'forms-hub': { title: 'Quality Forms', crumbs: ['Engineering', 'Quality Forms'] },
-    tasks: { title: 'My Tasks', crumbs: ['Sakthi Auto', 'My Tasks'] },
-    notifications: { title: 'Notifications', crumbs: ['Sakthi Auto', 'Notifications'] },
+    tasks: { title: 'My Tasks', crumbs: ['My Tasks'] },
+    notifications: { title: 'Notifications', crumbs: ['Notifications'] },
     reports: { title: 'Reports', crumbs: ['Engineering', 'Reports'] },
-    documents: { title: 'Document Center', crumbs: ['Engineering', 'Documents'] },
+    documents: { title: 'Document Center', crumbs: ['Engineering', 'Document Center'] },
     users: { title: 'Users & Roles', crumbs: ['Administration', 'Users & Roles'] },
     companies: { title: 'Companies', crumbs: ['Administration', 'Companies'] },
     'add-company': { title: 'Add Company', crumbs: ['Administration', 'Companies', 'Add Company'] },

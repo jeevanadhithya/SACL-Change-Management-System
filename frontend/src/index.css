@@ -93,6 +93,12 @@
     display: none;
   }
 
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--color-sakthi-orange);
+    cursor: pointer;
+  }
+
   button:focus-visible,
   a:focus-visible,
   input:focus-visible,
@@ -114,8 +120,8 @@
   }
 
   .kpi-value {
-    font-size: 36px;
-    line-height: 1.1;
+    font-size: 32px;
+    line-height: 1.15;
     font-weight: 700;
     letter-spacing: -0.02em;
   }
@@ -168,9 +174,34 @@
     transition: border-color 140ms ease, box-shadow 140ms ease;
   }
 
-  select.field-input {
-    padding-right: 32px;
+  select.field-input,
+  .app-select-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    text-align: left;
     cursor: pointer;
+    transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+  }
+
+  .app-select-trigger.field-input {
+    display: flex;
+    width: 100%;
+    padding: 0 10px 0 12px;
+  }
+
+  .app-select-trigger-open {
+    border-color: var(--color-sakthi-orange) !important;
+    box-shadow: 0 0 0 3px rgba(242, 140, 0, 0.14);
+    background-color: #ffffff;
+  }
+
+  .app-select-trigger:disabled {
+    background-color: #f4f5f7;
+    border-color: #e4e7ec;
+    color: var(--color-sakthi-muted);
+    cursor: not-allowed;
   }
 
   .field-input::placeholder {

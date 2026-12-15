@@ -7,6 +7,7 @@ import type {
   PCRFParticularRow,
   UserAccount,
 } from '../../types/pcms';
+import { Select } from '../ui/Select';
 
 interface ProcessChangeRequisitionFormProps {
   data: Form1PCRF;
@@ -399,7 +400,8 @@ export function ProcessChangeRequisitionForm({
                     Approval Status: {form.foundryApprovalStatus || 'Pending'}
                   </p>
                 </div>
-                <select
+                <Select
+                  disabled={readOnly}
                   value={form.cftFoundryFeasibility}
                   onChange={(e) =>
                     updateField(
@@ -407,12 +409,12 @@ export function ProcessChangeRequisitionForm({
                       e.target.value as Form1PCRF['cftFoundryFeasibility'],
                     )
                   }
-                  className="h-8 px-3 text-xs font-semibold border border-[#E4E7EC] rounded-lg bg-white"
+                  className="h-8 min-w-[124px] px-2.5 text-xs font-semibold border border-[#D4D8E0] rounded-md bg-white text-[#111318] hover:border-[#98A2B3]"
                 >
                   <option value="Pending">Pending</option>
                   <option value="Feasible">Feasible</option>
                   <option value="Not Feasible">Not Feasible</option>
-                </select>
+                </Select>
               </div>
               <textarea
                 rows={3}
@@ -443,7 +445,8 @@ export function ProcessChangeRequisitionForm({
                     Approval Status: {form.machineShopApprovalStatus || 'Pending'}
                   </p>
                 </div>
-                <select
+                <Select
+                  disabled={readOnly}
                   value={form.cftMachineShopFeasibility}
                   onChange={(e) =>
                     updateField(
@@ -451,12 +454,12 @@ export function ProcessChangeRequisitionForm({
                       e.target.value as Form1PCRF['cftMachineShopFeasibility'],
                     )
                   }
-                  className="h-8 px-3 text-xs font-semibold border border-[#E4E7EC] rounded-lg bg-white"
+                  className="h-8 min-w-[124px] px-2.5 text-xs font-semibold border border-[#D4D8E0] rounded-md bg-white text-[#111318] hover:border-[#98A2B3]"
                 >
                   <option value="Pending">Pending</option>
                   <option value="Feasible">Feasible</option>
                   <option value="Not Feasible">Not Feasible</option>
-                </select>
+                </Select>
               </div>
               <textarea
                 rows={3}
