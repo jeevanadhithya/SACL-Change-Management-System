@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
-import { ArrowUpRight, Filter, Plus } from 'lucide-react';
+import { ArrowUpRight, Plus } from 'lucide-react';
 import type { ChangeRequestRecord, CompanyRecord } from '../types/pcms';
 import { StatusText } from './ui/StatusBadge';
-import { AppTooltip } from './ui/Tooltip';
 import { Select } from './ui/Select';
 import { getEffectiveStagePhase, WORKFLOW_STAGE_ORDER } from '../utils/workflow';
 
@@ -17,7 +16,6 @@ interface PCRFListPageProps {
 
 export function PCRFListPage({
   pcrfs,
-  companies = [],
   searchQuery,
   canCreatePCRF = true,
   onOpenPCRF,
@@ -25,7 +23,6 @@ export function PCRFListPage({
 }: PCRFListPageProps) {
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [facilityFilter, setFacilityFilter] = useState<string>('ALL');
-  const [companyFilter, setCompanyFilter] = useState<string>('ALL');
 
   const filtered = pcrfs.filter((p) => {
     const matchesSearch =
@@ -38,8 +35,7 @@ export function PCRFListPage({
     const matchesStatus = statusFilter === 'ALL' || p.overallStatus === statusFilter;
     const matchesFacility =
       facilityFilter === 'ALL' || p.form1.facilityScope.includes(facilityFilter);
-    const matchesCompany = companyFilter === 'ALL' || p.companyId === companyFilter;
-    return matchesSearch && matchesStatus && matchesFacility && matchesCompany;
+    return matchesSearch && matchesStatus && matchesFacility;
   });
 
   return (
@@ -81,24 +77,6 @@ export function PCRFListPage({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <AppTooltip content="Filters" side="top">
-              <Filter className="w-4 h-4 text-[#5C6470] shrink-0" />
-            </AppTooltip>
-            {companies.length > 0 && (
-              <Select
-                aria-label="Filter by company or plant unit"
-                value={companyFilter}
-                onChange={(e) => setCompanyFilter(e.target.value)}
-                className="h-9 min-w-[200px] max-w-[260px] px-3 text-xs font-semibold text-[#111318] border border-[#D4D8E0] rounded-md bg-white hover:border-[#98A2B3]"
-              >
-                <option value="ALL">All Companies / Units</option>
-                {companies.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.code} — {c.unitName || c.name}
-                  </option>
-                ))}
-              </Select>
-            )}
             <Select
               aria-label="Filter by facility"
               value={facilityFilter}
@@ -148,12 +126,7 @@ export function PCRFListPage({
                       className="hover:bg-[#F8FAFC] transition-colors cursor-pointer"
                     >
                       <td className="py-4 px-6 font-mono text-xs font-bold text-[#0F172A] whitespace-nowrap">
-                        <AppTooltip
-                          content="Product Code / Sequence / Iteration"
-                          side="right"
-                        >
-                          <span>{p.pcrfNo}</span>
-                        </AppTooltip>
+                        {p.pcrfNo}
                       </td>
                       <td className="py-4 px-4">
                         <p className="font-semibold text-[#0F172A]">{p.form1.partName}</p>

@@ -10,6 +10,7 @@ import {
   verifyJwtToken,
   verifyPassword,
 } from './jwtRbac.ts';
+import { buildSeedDatabase } from '../previewSeedData.ts';
 
 test('signJwtToken and verifyJwtToken produce valid HS256 JWTs with company & role claims', () => {
   const token = signJwtToken(
@@ -86,8 +87,8 @@ test('RBAC role helpers and Bearer token extraction enforce strict role boundari
   assert.equal(hasRequiredRole('HOD', RBAC_ROLES.ADMIN_ONLY), false);
   assert.equal(hasRequiredRole('EMPLOYEE', RBAC_ROLES.PCRF_CREATORS), true);
   assert.equal(hasRequiredRole('CFT', RBAC_ROLES.PCRF_CREATORS), false);
-  assert.equal(canApproveStageForRole('PLANT_HEAD', 'INTERNAL_APPROVAL'), true);
-  assert.equal(canApproveStageForRole('EMPLOYEE', 'INTERNAL_APPROVAL'), false);
+  assert.equal(canApproveStageForRole('PLANT_HEAD', 'CLOSURE'), true);
+  assert.equal(canApproveStageForRole('EMPLOYEE', 'CLOSURE'), false);
   assert.equal(hasRequiredRole('COMPANY', RBAC_ROLES.PCRF_CREATORS), true);
   assert.equal(hasRequiredRole('COMPANY', RBAC_ROLES.ADMIN_ONLY), false);
   assert.equal(canApproveStageForRole('COMPANY', 'PCRF'), false);
@@ -133,3 +134,68 @@ test('Password change RBAC boundary restricts access strictly to ADMIN across al
     );
   }
 });
+
+test('Seeded users contain Admin, Approvers, Authoriser, 20 exact Initiators, 0 CFT logins, 26 Reviewers, and strictly 1 login per company', () => {
+  const db = buildSeedDatabase();
+  const admin = db.users.find((u) => u.employeeId === 'ADM001');
+  assert.ok(admin && admin.role === 'ADMIN' && admin.email === 'admin@sakthiauto.com');
+
+  const castingLeader = db.users.find((u) => u.email === 'abdulnassir.j@sakthiauto.com');
+  assert.ok(castingLeader && castingLeader.role === 'CFT_LEADER' && castingLeader.facility === 'Foundry');
+
+  const machiningLeader = db.users.find((u) => u.email === 'mohanasundaram.kg@sakthiauto.com');
+  assert.ok(machiningLeader && machiningLeader.role === 'CFT_LEADER' && machiningLeader.facility === 'Machine Shop');
+
+  const authoriser = db.users.find((u) => u.email === 'gt.arasu@sakthiauto.com');
+  assert.ok(authoriser && authoriser.role === 'PLANT_HEAD' && authoriser.name === 'Mr.G.Thirunavukkarasu');
+
+  assert.equal(hasRequiredRole('CFT_LEADER', RBAC_ROLES.AUDIT_VIEWERS), true);
+
+  // Reviewers must NOT have login IDs in db.users
+  const cftLoginAccounts = db.users.filter((u) => u.role === 'CFT');
+  assert.equal(cftLoginAccounts.length, 0);
+
+  // All 20 Initiators from Slide 1
+  const initiators = db.users.filter((u) => u.role === 'EMPLOYEE');
+  assert.equal(initiators.length, 20);
+  const expectedInitiatorEmails = [
+    'cae_sacl@sakthiauto.com',
+    'qc_sacl@sakthiauto.com',
+    'moulding@sakthiauto.com',
+    'foundry_quality@sakthiauto.com',
+    'ponnusami.a@sakthiauto.com',
+    'coreshop@sakthiauto.com',
+    'baskaran.s@sakthiauto.com',
+    'fettling@sakthiauto.com',
+    'fdyqa_sacl@sakthiauto.com',
+    'dispatch@sakthiauto.com',
+    'ndt@sakthiauto.in',
+    'coating@sakthiauto.com',
+    'cncdesign_sacl@sakthiauto.com',
+    'mshop.tooling@sakthiauto.com',
+    'cncqa_sacl@sakthiauto.com',
+    'machineshop_quality@sakthiauto.com',
+    'cncprod_sacl@sakthiauto.com',
+    'cncmain_sacl@sakthiauto.com',
+    'mktg_sacl@sakthiauto.com',
+    'vae@sakthiauto.com',
+  ];
+  for (const email of expectedInitiatorEmails) {
+    assert.ok(
+      initiators.some((u) => u.username === email && u.email === email),
+      `Missing Initiator login for ${email}`,
+    );
+  }
+
+  // All 26 Reviewers from Slide 2 (11 Casting + 15 Machining)
+  assert.equal(db.reviewers.length, 26);
+  assert.equal(db.reviewers.filter((r) => r.processArea === 'Casting process').length, 11);
+  assert.equal(db.reviewers.filter((r) => r.processArea === 'Machining process').length, 15);
+  assert.ok(db.reviewers.some((r) => r.name === 'P.Ravi' && r.email === 'ravi.p@sakthiauto.in'));
+
+  for (const company of db.companies) {
+    const accounts = db.users.filter((u) => u.companyId === company.id);
+    assert.ok(accounts.length <= 1, `Company ${company.code} must have at most 1 login account`);
+  }
+});
+

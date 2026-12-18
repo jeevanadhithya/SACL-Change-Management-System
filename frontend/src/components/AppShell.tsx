@@ -98,7 +98,7 @@ const NAV_ITEMS: NavItemConfig[] = [
     key: 'forms-hub',
     label: 'Quality Forms',
     icon: ClipboardCheck,
-    roles: ['ADMIN'],
+    roles: ['ADMIN', 'CFT_LEADER'],
     group: 'Engineering & Forms',
   },
   {
@@ -147,14 +147,14 @@ const NAV_ITEMS: NavItemConfig[] = [
     key: 'departments',
     label: 'Departments',
     icon: Building2,
-    roles: ['ADMIN', 'COF', 'PLANT_HEAD'],
+    roles: ['ADMIN', 'COF', 'CFT_LEADER', 'PLANT_HEAD'],
     group: 'Administration',
   },
   {
     key: 'audit-logs',
     label: 'Audit Logs',
     icon: History,
-    roles: ['ADMIN', 'PLANT_HEAD'],
+    roles: ['ADMIN', 'CFT_LEADER', 'PLANT_HEAD'],
     group: 'Administration',
   },
 ];

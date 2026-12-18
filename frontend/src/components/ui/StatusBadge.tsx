@@ -69,16 +69,16 @@ export function RoleDisplayLabel(role: string): string {
     case 'HOD':
       return 'Head of Department (HOD)';
     case 'EMPLOYEE':
-      return 'Employee / Engineer';
+      return 'Initiator (Process Owner)';
     case 'COMPANY':
     case 'COMPANY_USER':
       return 'Company';
     case 'CFT':
-      return 'CFT Member';
+      return 'Reviewer (CFT Team)';
     case 'CFT_LEADER':
-      return 'CFT Leader';
+      return 'Approver (CFT Leader)';
     case 'PLANT_HEAD':
-      return 'Plant Head';
+      return 'Authoriser (Plant Head)';
     default:
       return role;
   }

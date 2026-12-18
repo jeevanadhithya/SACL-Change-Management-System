@@ -23,7 +23,7 @@ import type {
 import { Select } from './ui/Select';
 import {
   getAllowedChangeTypes,
-  getChangeAccessLabel,
+  getAllowedFacilityScopes,
   partBelongsToCompany,
 } from '../utils/workflow';
 import { notifyError } from '../utils/notify';
@@ -85,6 +85,7 @@ export function CreatePCRFPage({
   onCreate,
 }: CreatePCRFPageProps) {
   const allowedChangeTypes = getAllowedChangeTypes(user.changeAccess, user.role);
+  const allowedFacilityScopes = getAllowedFacilityScopes(user.role, user.facility);
   const isLockedCompanyUser = user.role === 'COMPANY' && !!user.companyId;
   const defaultCompany =
     (isLockedCompanyUser ? companies.find((c) => c.id === user.companyId) : undefined) ||
@@ -98,6 +99,16 @@ export function CreatePCRFPage({
   const defaultPart = isLockedCompanyUser
     ? initialPartsForCompany[0]
     : initialPartsForCompany[0] || parts[0];
+
+  const preferredFacilityScope: FacilityScope =
+    defaultCompany?.facilityType === 'Foundry'
+      ? 'Foundry'
+      : defaultCompany?.facilityType === 'Foundry & Machine Shop'
+      ? 'Foundry & Machine Shop'
+      : 'Machine Shop';
+  const initialFacilityScope: FacilityScope = allowedFacilityScopes.includes(preferredFacilityScope)
+    ? preferredFacilityScope
+    : allowedFacilityScopes[0] || 'Machine Shop';
 
   const [companyId, setCompanyId] = useState(defaultCompany?.id || '');
   const [customer, setCustomer] = useState(
@@ -116,13 +127,7 @@ export function CreatePCRFPage({
       : departments[0]?.name || user.department || '',
   );
   const [changeType, setChangeType] = useState<ChangeCategoryType>(allowedChangeTypes[0] || 'Process');
-  const [facilityScope, setFacilityScope] = useState<FacilityScope>(
-    defaultCompany?.facilityType === 'Foundry'
-      ? 'Foundry'
-      : defaultCompany?.facilityType === 'Foundry & Machine Shop'
-      ? 'Foundry & Machine Shop'
-      : 'Machine Shop',
-  );
+  const [facilityScope, setFacilityScope] = useState<FacilityScope>(initialFacilityScope);
   const [classifications, setClassifications] = useState<Classification4M[]>(['Method']);
   const [particulars, setParticulars] = useState('');
   const [currentStatus, setCurrentStatus] = useState('');
@@ -156,7 +161,9 @@ export function CreatePCRFPage({
       setPartName(found.partName);
       setPartNo(found.partNumber);
       setCustomer(isLockedCompanyUser ? selectedCompany?.name || customer : selectedCompany?.name || found.customer || customer);
-      setFacilityScope(found.facility);
+      if (allowedFacilityScopes.includes(found.facility)) {
+        setFacilityScope(found.facility);
+      }
       if (!currentStatus.trim()) {
         const autoDetails = [
           found.materialGrade ? `Material: ${found.materialGrade}` : '',
@@ -178,9 +185,14 @@ export function CreatePCRFPage({
     const comp = companies.find((c) => c.id === compId);
     if (comp) {
       setCustomer(comp.name);
-      if (comp.facilityType === 'Machine Shop') setFacilityScope('Machine Shop');
-      else if (comp.facilityType === 'Foundry') setFacilityScope('Foundry');
-      else if (comp.facilityType === 'Foundry & Machine Shop') {
+      if (comp.facilityType === 'Machine Shop' && allowedFacilityScopes.includes('Machine Shop')) {
+        setFacilityScope('Machine Shop');
+      } else if (comp.facilityType === 'Foundry' && allowedFacilityScopes.includes('Foundry')) {
+        setFacilityScope('Foundry');
+      } else if (
+        comp.facilityType === 'Foundry & Machine Shop' &&
+        allowedFacilityScopes.includes('Foundry & Machine Shop')
+      ) {
         setFacilityScope('Foundry & Machine Shop');
       }
       const compParts = parts.filter((pt) => partBelongsToCompany(pt, comp.id));
@@ -190,7 +202,9 @@ export function CreatePCRFPage({
         setPartName(firstPart.partName);
         setPartNo(firstPart.partNumber);
         setCustomer(comp.name);
-        setFacilityScope(firstPart.facility);
+        if (allowedFacilityScopes.includes(firstPart.facility)) {
+          setFacilityScope(firstPart.facility);
+        }
       } else {
         setSelectedPartNo('');
         setPartName('');
@@ -208,17 +222,19 @@ export function CreatePCRFPage({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!allowedChangeTypes.includes(changeType)) {
-      notifyError(
-        `Your account is authorized only for ${getChangeAccessLabel(user.changeAccess)}.`,
-      );
+      notifyError('Not authorized for this change type.');
+      return;
+    }
+    if (!allowedFacilityScopes.includes(facilityScope)) {
+      notifyError('Not authorized for this change process.');
       return;
     }
     if (!customer.trim() || !partName.trim() || !partNo.trim() || !reasonForChange.trim()) {
-      notifyError('Customer, Part Name, Part Number, and Reason for Change are required.');
+      notifyError('Required fields missing.');
       return;
     }
     if (!particulars.trim()) {
-      notifyError('Please enter Particulars describing the requested change.');
+      notifyError('Enter change particulars.');
       return;
     }
     setSubmitting(true);
@@ -251,7 +267,7 @@ export function CreatePCRFPage({
         specifications: selectedPartObj?.specifications,
       });
     } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Failed to initiate Process Change Requisition');
+      notifyError(err instanceof Error ? err.message : 'Submission failed.');
     } finally {
       setSubmitting(false);
     }
@@ -281,14 +297,6 @@ export function CreatePCRFPage({
             </p>
           </div>
         </div>
-
-        <button
-          type="button"
-          onClick={onCancel}
-          className="btn-secondary self-start sm:self-auto shrink-0"
-        >
-          Back to Change Requests
-        </button>
       </div>
 
       {/* Main 12-Column Workspace Layout */}
@@ -482,13 +490,7 @@ export function CreatePCRFPage({
 
             <div className="space-y-4">
               <div>
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                  <span className="field-label !mb-0">Change Type *</span>
-                  <span className="text-[11px] font-semibold text-[#5C6470]">
-                    Authorized Scope:{' '}
-                    <span className="text-[#D97700]">{getChangeAccessLabel(user.changeAccess)}</span>
-                  </span>
-                </div>
+                <span className="field-label mb-1.5">Change Type *</span>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   {CHANGE_TYPE_OPTIONS.map((opt) => {
                     const permitted = allowedChangeTypes.includes(opt.value);
@@ -519,6 +521,43 @@ export function CreatePCRFPage({
                         >
                           {opt.helper}
                         </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <span className="field-label mb-1.5">Allowed Change Process *</span>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {(
+                    [
+                      { value: 'Foundry', label: 'Casting Process (Foundry)' },
+                      { value: 'Machine Shop', label: 'Machining Process (Machine Shop)' },
+                      { value: 'Foundry & Machine Shop', label: 'Casting & Machining' },
+                    ] as const
+                  ).map((scopeOpt) => {
+                    const permitted = allowedFacilityScopes.includes(scopeOpt.value);
+                    const active = facilityScope === scopeOpt.value;
+                    return (
+                      <button
+                        key={scopeOpt.value}
+                        type="button"
+                        disabled={!permitted}
+                        aria-pressed={active}
+                        onClick={() => permitted && setFacilityScope(scopeOpt.value)}
+                        className={`p-3 rounded-md text-left border transition-colors ${
+                          !permitted
+                            ? 'bg-[#F8FAFC] text-[#94A3B8] border-[#E4E7EC] cursor-not-allowed opacity-70'
+                            : active
+                              ? 'bg-[#121417] text-white border-[#121417] cursor-pointer'
+                              : 'bg-white text-[#111318] border-[#D4D8E0] hover:bg-[#F8FAFC] cursor-pointer'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold">{scopeOpt.label}</span>
+                          {!permitted && <Lock className="w-3.5 h-3.5 shrink-0 text-[#94A3B8]" />}
+                        </div>
                       </button>
                     );
                   })}
@@ -699,7 +738,7 @@ export function CreatePCRFPage({
                     ? 'Foundry CFT'
                     : facilityScope === 'Machine Shop'
                     ? 'Machine Shop CFT'
-                    : 'Foundry CFT + Machine Shop CFT (Both Required)'}
+                    : 'Foundry & Machine Shop CFT'}
                 </dd>
               </div>
             </dl>

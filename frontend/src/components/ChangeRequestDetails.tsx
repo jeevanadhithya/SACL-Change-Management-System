@@ -79,10 +79,10 @@ interface ChangeRequestDetailsProps {
 }
 
 const BASE_FORM_TABS: Array<{ key: DetailsTabKey; label: string; fullTitle: string }> = [
-  { key: 'form1', label: '01 PCRF', fullTitle: 'Process Change Requisition Form (QF/07/MRO-15)' },
-  { key: 'form5', label: '02 Tracking', fullTitle: 'Checklist for Managing & Tracking Change (QF/07/MRO-03)' },
-  { key: 'form2', label: '03 Feasibility', fullTitle: 'Feasibility Report for Change Request (QF/07/MRO-02)' },
-  { key: 'form3', label: '04 Risk', fullTitle: 'Risk Analysis Check Sheet (QF/07/MKT-14)' },
+  { key: 'form1', label: '01 Initiation', fullTitle: 'Process Change Requisition Form (QF/07/MRO-15)' },
+  { key: 'form2', label: '02 Feasibility', fullTitle: 'Feasibility Report for Change Request (QF/07/MRO-02)' },
+  { key: 'form3', label: '03 Risk', fullTitle: 'Risk Analysis Check Sheet (QF/07/MKT-14)' },
+  { key: 'form5', label: '04 Tracking', fullTitle: 'Checklist for Managing & Tracking Change (QF/07/MRO-03)' },
   { key: 'form4', label: '05 Timing', fullTitle: 'Timing Plan — APQP Phase I (QF/07/MKT-08)' },
   { key: 'form6', label: '06 PTR', fullTitle: 'PTR Initiation Form (QF/07/MRO-16)' },
   { key: 'form7', label: '07 PPAP', fullTitle: 'PPAP Initiation & Production Report (QF/07/MRO-05)' },
@@ -160,10 +160,9 @@ export function ChangeRequestDetails({
 
   const stageToTabMap: Record<string, DetailsTabKey> = {
     PCRF: 'form1',
-    CHANGE_CHECKLIST: 'form5',
     FEASIBILITY: 'form2',
     RISK_ANALYSIS: 'form3',
-    INTERNAL_APPROVAL: 'form1',
+    CHANGE_CHECKLIST: 'form5',
     TIMING_PLAN: 'form4',
     PTR: 'form6',
     PPAP: 'form7',
@@ -174,9 +173,9 @@ export function ChangeRequestDetails({
   const recommendedTab: DetailsTabKey = stageToTabMap[record.currentStage] || 'form1';
   const FORM_SEQUENCE: DetailsTabKey[] = [
     'form1',
-    'form5',
     'form2',
     'form3',
+    'form5',
     'form4',
     'form6',
     'form7',
@@ -237,7 +236,7 @@ export function ChangeRequestDetails({
 
   async function handleSave<K extends FormIdentifier>(key: K, val: ChangeRequestRecord[K]) {
     if (!isFormEditable(key)) {
-      notifyError('This form is read-only in its current workflow phase.');
+      notifyError('Form is read-only.');
       return;
     }
     setSaving(true);
@@ -256,9 +255,7 @@ export function ChangeRequestDetails({
       record.form3.riskRows.some((row) => !row.riskLevel)
     ) {
       setActiveTab('form3');
-      notifyError(
-        'Please select a Risk Level (High, Med, or Low) for every added risk point and save Form 3 before submitting.',
-      );
+      notifyError('Select Risk Level for all rows.');
       return;
     }
     setSubmittingStage(true);
@@ -284,13 +281,9 @@ export function ChangeRequestDetails({
     try {
       await onDecision(record.id, decision, decisionComments.trim(), activeTrack);
       setDecisionComments('');
-      notifySuccess(
-        activeTrack
-          ? `${activeTrack} CFT decision recorded on Form 1.`
-          : 'Stage decision recorded.',
-      );
+      notifySuccess('Decision recorded.');
     } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Unable to submit decision.');
+      notifyError(err instanceof Error ? err.message : 'Decision failed.');
     } finally {
       setSubmittingDecision(false);
     }
@@ -529,7 +522,7 @@ export function ChangeRequestDetails({
         </button>
       </div>
 
-      {/* Executive Summary Header + Clean 10-Stage Progress Bar */}
+      {/* Executive Summary Header + Clean 9-Step Progress Bar */}
       <div className="surface-card p-6 space-y-6">
         <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
           <div className="space-y-1.5 min-w-0">
@@ -594,9 +587,9 @@ export function ChangeRequestDetails({
           </div>
         </div>
 
-        {/* 10-Stage Horizontal Stepper */}
+        {/* 7 Stages + 2 Close-Out Steps Horizontal Stepper */}
         <div className="pt-5 border-t border-[#E4E7EC]">
-          <div className="grid grid-cols-2 sm:grid-cols-5 xl:grid-cols-10 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-9 gap-2">
             {WORKFLOW_STAGE_ORDER.map((meta, idx) => {
               const st = record.workflow.find((w) => w.key === meta.key) || {
                 key: meta.key,
@@ -622,8 +615,14 @@ export function ChangeRequestDetails({
               return (
                 <AppTooltip
                   key={meta.key}
-                  content={`Stage ${meta.stageNumber}: ${meta.label}`}
-                  description={meta.formCode ? `${meta.formCode} · ${stageStatusLabel}` : stageStatusLabel}
+                  content={
+                    meta.stageNumber.startsWith('C')
+                      ? `Close-Out: ${meta.label}`
+                      : `Stage ${meta.stageNumber}: ${meta.label}`
+                  }
+                  description={[meta.gateQuestion, meta.formCode, stageStatusLabel]
+                    .filter(Boolean)
+                    .join(' · ')}
                   side="top"
                 >
                   <button
@@ -686,33 +685,17 @@ export function ChangeRequestDetails({
         <div className="surface-card px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-0.5 text-xs">
             {effectivePhase === 'FILLING' ? (
-              <>
-                <p className="font-bold text-[#111318]">
-                  {canSubmitStage
-                    ? `Action Required — Complete ${currentStageMeta?.label}`
-                    : `In Progress — ${currentStageMeta?.label}`}
-                </p>
-                <p className="text-[#5C6470]">
-                  {canSubmitStage
-                    ? `Fill and save the ${currentStageMeta?.label} form, then submit it for ${currentApproverLabel} approval.`
-                    : `Currently with the initiator for form entry. Approval will open once submitted.`}
-                </p>
-              </>
+              <p className="font-bold text-[#111318]">
+                {canSubmitStage
+                  ? `Action Required — Complete ${currentStageMeta?.label}`
+                  : `In Progress — ${currentStageMeta?.label}`}
+              </p>
             ) : (
-              <>
-                <p className="font-bold text-[#111318]">
-                  {canApproveCurrent
-                    ? `Pending Your Approval — ${currentStageMeta?.label}`
-                    : `Awaiting Approval — ${currentStageMeta?.label}`}
-                </p>
-                <p className="text-[#526075]">
-                  {canApproveCurrent
-                    ? record.currentStage === 'PCRF'
-                      ? `Record ${approvableTracks.join(' / ')} CFT remarks and approval on Form 1.`
-                      : `Review the submitted form and record your decision.`
-                    : `Submitted to ${currentApproverLabel}. Control will return to the initiator once approved.`}
-                </p>
-              </>
+              <p className="font-bold text-[#111318]">
+                {canApproveCurrent
+                  ? `Pending Your Approval — ${currentStageMeta?.label}`
+                  : `Awaiting ${currentApproverLabel} Approval — ${currentStageMeta?.label}`}
+              </p>
             )}
           </div>
 
@@ -810,22 +793,22 @@ export function ChangeRequestDetails({
                     `${record.form1.particularsRows.length} item(s)`,
                   ],
                   [
-                    'form5',
-                    '02 Change Tracking Sheet',
-                    'QF/07/MRO-03',
-                    `${checklistStats.affectedYes} change(s) added · ${checklistStats.completedAffected} completed`,
-                  ],
-                  [
                     'form2',
-                    '03 Feasibility Report',
+                    '02 Feasibility Report',
                     'QF/07/MRO-02',
                     record.form2.conclusion,
                   ],
                   [
                     'form3',
-                    '04 Risk Analysis Check Sheet',
+                    '03 Risk Analysis Check Sheet',
                     'QF/07/MKT-14',
                     `Risk Level ${record.form3.overallRiskLevel} · ${riskStats.evaluatedCount} risk point(s) added`,
+                  ],
+                  [
+                    'form5',
+                    '04 Change Tracking Sheet',
+                    'QF/07/MRO-03',
+                    `${checklistStats.affectedYes} change(s) added · ${checklistStats.completedAffected} completed`,
                   ],
                   [
                     'form4',
@@ -1094,8 +1077,8 @@ export function ChangeRequestDetails({
               </h3>
               <p className="text-xs text-[#526075]">
                 {record.overallStatus === 'Closed'
-                  ? 'All stages are complete. Print the complete Change Process Report.'
-                  : 'Complete report printing unlocks upon Final Closure. Preview format verification is available below.'}
+                  ? 'All stages are complete. Print the Change Process Report.'
+                  : 'Complete report printing unlocks upon closure; preview is available below.'}
               </p>
             </div>
             {record.overallStatus === 'Closed' ? (
@@ -1122,9 +1105,9 @@ export function ChangeRequestDetails({
             {(
               [
                 ['form1', 'QF/07/MRO-15', '01 Process Change Requisition Form'],
-                ['form5', 'QF/07/MRO-03', '02 Change Tracking Sheet'],
-                ['form2', 'QF/07/MRO-02', '03 Feasibility Report'],
-                ['form3', 'QF/07/MKT-14', '04 Risk Analysis Check Sheet'],
+                ['form2', 'QF/07/MRO-02', '02 Feasibility Report'],
+                ['form3', 'QF/07/MKT-14', '03 Risk Analysis Check Sheet'],
+                ['form5', 'QF/07/MRO-03', '04 Change Tracking Sheet'],
                 ['form4', 'QF/07/MKT-08', '05 Timing Plan'],
                 ['form6', 'QF/07/MRO-16', '06 PTR Initiation Form'],
                 ['form7', 'QF/07/MRO-05', '07 PPAP Initiation Report'],

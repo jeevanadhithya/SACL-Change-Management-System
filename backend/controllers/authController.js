@@ -96,7 +96,9 @@ exports.login = async (req, res) => {
     const { employeeId, username, password } = req.body || {};
     const identifier = (employeeId || username || '').trim();
     if (!identifier || !password) {
-      return res.status(400).json({ error: 'Username / Employee ID and Password are required.' });
+      return res.status(400).json({
+        error: 'Enter ID and password.',
+      });
     }
 
     const result = await query(
@@ -112,7 +114,9 @@ exports.login = async (req, res) => {
 
     const user = result.recordset[0];
     if (!user) {
-      return res.status(401).json({ error: 'Invalid Username / Employee ID or inactive account.' });
+      return res.status(401).json({
+        error: 'Account not found.',
+      });
     }
 
     const isBcrypt = user.passwordHash && user.passwordHash.startsWith('$2');
@@ -121,7 +125,9 @@ exports.login = async (req, res) => {
       : verifyStoredPassword(password, user.passwordHash);
 
     if (!valid) {
-      return res.status(401).json({ error: 'Incorrect password. Please try again.' });
+      return res.status(401).json({
+        error: 'Incorrect password.',
+      });
     }
 
     const { passwordHash: _removed, ...rest } = user;

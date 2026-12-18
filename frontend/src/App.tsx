@@ -40,6 +40,7 @@ import type {
   FormIdentifier,
   NotificationItem,
   PartMasterRecord,
+  ReviewerRecord,
   UserAccount,
   UserRole,
 } from './types/pcms';
@@ -89,6 +90,7 @@ export default function App() {
   const [departments, setDepartments] = useState<DepartmentRecord[]>([]);
   const [customers, setCustomers] = useState<CustomerRecord[]>([]);
   const [parts, setParts] = useState<PartMasterRecord[]>([]);
+  const [reviewers, setReviewers] = useState<ReviewerRecord[]>([]);
   const [users, setUsers] = useState<UserAccount[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
   const [loadingData, setLoadingData] = useState(false);
@@ -96,7 +98,7 @@ export default function App() {
   const autostartAttemptedRef = useRef(false);
   const sessionValidatedRef = useRef(false);
 
-  const handleLogout = useCallback(() => {
+  const clearSessionState = useCallback(() => {
     clearAuthSession();
     setUser(null);
     setSelectedPcrfId(null);
@@ -104,14 +106,25 @@ export default function App() {
     setCreatePcrfCompanyId(undefined);
     setActiveNav('dashboard');
     setUsers([]);
+    setReviewers([]);
     setAuditLogs([]);
     setPcrfs([]);
   }, []);
 
+  const handleLogout = useCallback(() => {
+    clearSessionState();
+    notifySuccess('Successfully logged out.');
+  }, [clearSessionState]);
+
+  const handleSessionExpired = useCallback(() => {
+    clearSessionState();
+    notifyError('Session expired. Sign in again.');
+  }, [clearSessionState]);
+
   useEffect(() => {
-    setUnauthorizedHandler(handleLogout);
+    setUnauthorizedHandler(handleSessionExpired);
     return () => setUnauthorizedHandler(null);
-  }, [handleLogout]);
+  }, [handleSessionExpired]);
 
   // Verify existing JWT with /api/auth/me on mount, or handle ?autostart=1
   useEffect(() => {
@@ -127,7 +140,7 @@ export default function App() {
           setUser(freshUser);
         })
         .catch(() => {
-          handleLogout();
+          clearSessionState();
         });
       return;
     }
@@ -144,7 +157,7 @@ export default function App() {
         })
         .catch(() => {});
     }
-  }, [user, handleLogout]);
+  }, [user, clearSessionState]);
 
   const activeUserId = user?.id ?? null;
   const activeUserRole = user?.role ?? null;
@@ -154,7 +167,10 @@ export default function App() {
     setLoadingData(true);
     try {
       const canLoadUsers = activeUserRole === 'ADMIN' || activeUserRole === 'COMPANY';
-      const canLoadAudits = activeUserRole === 'ADMIN' || activeUserRole === 'PLANT_HEAD';
+      const canLoadAudits =
+        activeUserRole === 'ADMIN' ||
+        activeUserRole === 'PLANT_HEAD' ||
+        activeUserRole === 'CFT_LEADER';
 
       const [pcrfRes, notifRes, masterRes, usersRes, auditRes] = await Promise.all([
         api.getPCRFs(),
@@ -169,10 +185,11 @@ export default function App() {
       setDepartments(masterRes.departments);
       setCustomers(masterRes.customers);
       setParts(masterRes.parts);
+      setReviewers(masterRes.reviewers || []);
       setUsers(usersRes.users);
       setAuditLogs(auditRes.auditLogs);
     } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Failed to load workspace data');
+      notifyError(err instanceof Error ? err.message : 'Failed to load data.');
     } finally {
       setLoadingData(false);
     }
@@ -222,7 +239,7 @@ export default function App() {
     const { pcrf } = await api.createPCRF(payload);
     setPcrfs((prev) => [pcrf, ...prev]);
     await loadWorkspaceData();
-    notifySuccess(`Requisition ${pcrf.pcrfNo} initiated and routed for review.`);
+    notifySuccess(`${pcrf.pcrfNo} created.`);
     setActiveNav('pcrfs');
     handleOpenPCRF(pcrf.id, 'overview');
     return pcrf;
@@ -238,7 +255,7 @@ export default function App() {
       const { pcrf } = await api.saveForm(pcrfId, formKey, data, user.name, user.role);
       setPcrfs((prev) => prev.map((item) => (item.id === pcrf.id ? pcrf : item)));
     } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Unable to save form');
+      notifyError(err instanceof Error ? err.message : 'Save failed.');
       throw err;
     }
   }
@@ -249,9 +266,9 @@ export default function App() {
       const { pcrf } = await api.submitStageForApproval(pcrfId, comments);
       setPcrfs((prev) => prev.map((item) => (item.id === pcrf.id ? pcrf : item)));
       await loadWorkspaceData();
-      notifySuccess(`Submitted for approval.`);
+      notifySuccess('Submitted for approval.');
     } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Unable to submit stage for approval');
+      notifyError(err instanceof Error ? err.message : 'Submission failed.');
       throw err;
     }
   }
@@ -498,7 +515,6 @@ export default function App() {
                     users={users}
                     parts={parts}
                     pcrfs={pcrfs}
-                    onCreateCompanyAccount={handleCreateCompanyAccount}
                     onCreatePart={handleCreatePart}
                     onDeletePart={handleDeletePart}
                     onOpenPCRF={(id) => handleOpenPCRF(id, 'overview')}
@@ -510,6 +526,7 @@ export default function App() {
                     user={user}
                     pcrfs={pcrfs}
                     companies={companies}
+                    reviewers={user.role === 'ADMIN' ? reviewers : []}
                     canCreatePCRF={canCreatePCRF}
                     onCreateCompany={
                       user.role === 'ADMIN'
@@ -571,12 +588,13 @@ export default function App() {
                 />
               )}
 
-              {activeNav === 'forms-hub' && user.role === 'ADMIN' && (
-                <ConsultancyFormsHub
-                  currentUser={user}
-                  onPreviewBlankForm={(formKey) => setBlankTemplatePreview(formKey)}
-                />
-              )}
+              {activeNav === 'forms-hub' &&
+                (user.role === 'ADMIN' || user.role === 'CFT_LEADER') && (
+                  <ConsultancyFormsHub
+                    currentUser={user}
+                    onPreviewBlankForm={(formKey) => setBlankTemplatePreview(formKey)}
+                  />
+                )}
 
               {activeNav === 'tasks' && (
                 <MyTasksPage
@@ -674,9 +692,9 @@ export default function App() {
               )}
 
               {activeNav === 'audit-logs' &&
-                (user.role === 'ADMIN' || user.role === 'PLANT_HEAD') && (
-                  <AuditLogsPage auditLogs={auditLogs} />
-                )}
+                (user.role === 'ADMIN' ||
+                  user.role === 'PLANT_HEAD' ||
+                  user.role === 'CFT_LEADER') && <AuditLogsPage auditLogs={auditLogs} />}
 
               {activeNav === 'profile' && (
                 <ProfilePage

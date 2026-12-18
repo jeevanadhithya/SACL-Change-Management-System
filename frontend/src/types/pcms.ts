@@ -38,6 +38,13 @@ export interface UserAccount {
   password?: string;
 }
 
+export interface ReviewerRecord {
+  id: string;
+  name: string;
+  email: string;
+  processArea: 'Casting process' | 'Machining process';
+}
+
 export interface CompanyRecord {
   id: string;
   code: string;
@@ -85,10 +92,9 @@ export interface PartMasterRecord {
 
 export type WorkflowStageKey =
   | 'PCRF'
-  | 'CHANGE_CHECKLIST'
   | 'FEASIBILITY'
   | 'RISK_ANALYSIS'
-  | 'INTERNAL_APPROVAL'
+  | 'CHANGE_CHECKLIST'
   | 'TIMING_PLAN'
   | 'PTR'
   | 'PPAP'

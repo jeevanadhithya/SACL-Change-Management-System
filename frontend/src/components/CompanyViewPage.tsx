@@ -174,7 +174,7 @@ export function CompanyViewPage({
   async function handleSaveCompany(e: React.FormEvent) {
     e.preventDefault();
     if (!compName.trim() || !compLocation.trim()) {
-      notifyError('Company Name and Plant Location are required.');
+      notifyError('Name and location required.');
       return;
     }
     setCompSaving(true);
@@ -188,10 +188,10 @@ export function CompanyViewPage({
         contactEmail: compEmail.trim(),
         active: compActive,
       });
-      notifySuccess('Company profile updated successfully.');
+      notifySuccess('Company updated.');
       setEditingCompany(false);
     } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Unable to update company details.');
+      notifyError(err instanceof Error ? err.message : 'Company update failed.');
     } finally {
       setCompSaving(false);
     }
@@ -200,11 +200,11 @@ export function CompanyViewPage({
   async function handleAddUser(e: React.FormEvent) {
     e.preventDefault();
     if (!newUsername.trim() || !newFullName.trim() || !newPassword.trim()) {
-      notifyError('Username, Full Name, and Password are required.');
+      notifyError('Username, name, and password required.');
       return;
     }
     if (newPassword.trim().length < 4) {
-      notifyError('Password must be at least 4 characters long.');
+      notifyError('Password min 4 characters.');
       return;
     }
     setUserSaving(true);
@@ -217,16 +217,14 @@ export function CompanyViewPage({
         role: 'COMPANY',
         department: newDept.trim() || company.unitName,
       });
-      notifySuccess(
-        `Added company user "${newUsername.trim()}" under ${company.code}.`,
-      );
+      notifySuccess('User added.');
       setNewUsername('');
       setNewFullName('');
       setNewEmail('');
       setNewPassword('');
       setShowAddUser(false);
     } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Unable to add user.');
+      notifyError(err instanceof Error ? err.message : 'Failed to add user.');
     } finally {
       setUserSaving(false);
     }
@@ -244,7 +242,7 @@ export function CompanyViewPage({
 
   async function handleSaveUserEdit(userId: string) {
     if (!editUserName.trim()) {
-      notifyError('User Full Name cannot be empty.');
+      notifyError('Full name required.');
       return;
     }
     setUserSaving(true);
@@ -256,10 +254,10 @@ export function CompanyViewPage({
         department: editUserDept.trim() || company.unitName,
         active: editUserActive,
       });
-      notifySuccess(`Updated company user "${editUserName.trim()}" successfully.`);
+      notifySuccess('User updated.');
       setEditingUserId(null);
     } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Unable to modify user.');
+      notifyError(err instanceof Error ? err.message : 'User update failed.');
     } finally {
       setUserSaving(false);
     }
@@ -274,26 +272,24 @@ export function CompanyViewPage({
     setShowResetPassword(false);
   }
 
-  async function handleSavePassword(userId: string, label: string) {
+  async function handleSavePassword(userId: string, _label: string) {
     if (resetPasswordVal.trim().length < 4) {
-      notifyError('New password must be at least 4 characters long.');
+      notifyError('Password min 4 characters.');
       return;
     }
     if (resetPasswordConfirm && resetPasswordVal !== resetPasswordConfirm) {
-      notifyError('New password and confirmation do not match.');
+      notifyError('Passwords do not match.');
       return;
     }
     setUserSaving(true);
     try {
       await onChangeUserPassword(userId, resetPasswordVal.trim());
-      notifySuccess(
-        `Password updated for "${label}". They can sign in with the new password immediately.`,
-      );
+      notifySuccess('Password updated.');
       setPasswordUserId(null);
       setResetPasswordVal('');
       setResetPasswordConfirm('');
     } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Unable to change password.');
+      notifyError(err instanceof Error ? err.message : 'Password update failed.');
     } finally {
       setUserSaving(false);
     }
@@ -303,10 +299,10 @@ export function CompanyViewPage({
     setUserSaving(true);
     try {
       await onDeleteUser(u.id);
-      notifySuccess(`Deleted user account "${u.username || u.employeeId}" (${u.name}).`);
+      notifySuccess('User deleted.');
       setConfirmDeleteUserId(null);
     } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Unable to delete user.');
+      notifyError(err instanceof Error ? err.message : 'Delete failed.');
     } finally {
       setUserSaving(false);
     }
@@ -315,7 +311,7 @@ export function CompanyViewPage({
   async function handleAddPart(e: React.FormEvent) {
     e.preventDefault();
     if (!partNumber.trim() || !partName.trim()) {
-      notifyError('Part Number and Part Name are required.');
+      notifyError('Part number and name required.');
       return;
     }
     const targetIds = partCompanyIds.length > 0 ? partCompanyIds : [company.id];
@@ -337,9 +333,7 @@ export function CompanyViewPage({
         processType: partProcess.trim(),
         specifications: partSpecs.trim(),
       });
-      notifySuccess(
-        `Added manufactured part "${partNumber.trim().toUpperCase()} — ${partName.trim()}" (${targetIds.length} ${targetIds.length === 1 ? 'company' : 'companies'}).`,
-      );
+      notifySuccess('Part added.');
       setPartNumber('');
       setPartName('');
       setPartDrawing('');
@@ -350,7 +344,7 @@ export function CompanyViewPage({
       setPartCompanyIds([company.id]);
       setShowAddPart(false);
     } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Unable to add manufactured part.');
+      notifyError(err instanceof Error ? err.message : 'Failed to add part.');
     } finally {
       setPartSaving(false);
     }
@@ -368,7 +362,7 @@ export function CompanyViewPage({
 
   async function handleSavePartEdit(partId: string) {
     if (!editPartData.partNumber?.trim() || !editPartData.partName?.trim()) {
-      notifyError('Part Number and Part Name are required.');
+      notifyError('Part number and name required.');
       return;
     }
     const targetIds = getPartCompanyIds({
@@ -387,10 +381,10 @@ export function CompanyViewPage({
         companyIds: safeIds,
         customer: derivedCustomerNames.join(', ') || editPartData.customer || company.name,
       });
-      notifySuccess(`Updated manufactured part "${editPartData.partNumber.trim().toUpperCase()}".`);
+      notifySuccess('Part updated.');
       setEditingPartId(null);
     } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Unable to update manufactured part.');
+      notifyError(err instanceof Error ? err.message : 'Part update failed.');
     } finally {
       setPartSaving(false);
     }
@@ -400,10 +394,10 @@ export function CompanyViewPage({
     setPartSaving(true);
     try {
       await onDeletePart(pt.id);
-      notifySuccess(`Deleted manufactured part "${pt.partNumber} — ${pt.partName}".`);
+      notifySuccess('Part deleted.');
       setConfirmDeletePartId(null);
     } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Unable to delete manufactured part.');
+      notifyError(err instanceof Error ? err.message : 'Delete failed.');
     } finally {
       setPartSaving(false);
     }
@@ -480,7 +474,10 @@ export function CompanyViewPage({
           </div>
           <div className="flex flex-wrap items-center gap-4 text-xs">
             <span className="font-semibold text-[#5C6470]">
-              Users: <strong className="font-mono tabular-nums text-[#111318]">{companyUsers.length}</strong>
+              Login Account:{' '}
+              <strong className="font-mono tabular-nums text-[#111318]">
+                {companyUsers.length > 0 ? 'Active' : 'Unassigned'}
+              </strong>
             </span>
             <span className="font-semibold text-[#5C6470]">
               Manufactured Parts:{' '}
@@ -510,7 +507,7 @@ export function CompanyViewPage({
               </div>
               <div>
                 <label htmlFor="edit-comp-unit" className="field-label">
-                  Unit / Division Name
+                  Plant / Unit
                 </label>
                 <input
                   id="edit-comp-unit"
@@ -641,7 +638,7 @@ export function CompanyViewPage({
         {(
           [
             { key: 'all', label: 'All Sections' },
-            { key: 'users', label: `Company Users (${companyUsers.length})` },
+            { key: 'users', label: 'Company Login' },
             { key: 'parts', label: `Manufactured Parts (${companyParts.length})` },
             { key: 'pcrfs', label: `Linked PCRFs (${companyPcrfs.length})` },
           ] as const
@@ -661,7 +658,7 @@ export function CompanyViewPage({
         ))}
       </div>
 
-      {/* SECTION A: Company Users & Access Management */}
+      {/* SECTION A: Company Login Account (Strictly 1 Account Per Company) */}
       {(activeTab === 'all' || activeTab === 'users') && (
         <section className="surface-card overflow-hidden">
           <div className="surface-header flex flex-wrap items-center justify-between gap-4">
@@ -671,31 +668,31 @@ export function CompanyViewPage({
               </div>
               <div className="min-w-0">
                 <h3 className="text-sm font-bold text-[#111318]">
-                  Company Users &amp; Individual Access ({companyUsers.length})
+                  Company Login Account
                 </h3>
               </div>
             </div>
 
-            {canManageCompanyAssets && (
+            {canManageCompanyAssets && companyUsers.length === 0 && (
               <button
                 type="button"
                 onClick={() => setShowAddUser((v) => !v)}
                 className="btn-dark hover:bg-[#F28C00] shrink-0"
               >
                 <UserPlus className="w-4 h-4" />
-                <span>{showAddUser ? 'Close Add User' : 'Add User to Company'}</span>
+                <span>{showAddUser ? 'Close Form' : 'Create Company Login'}</span>
               </button>
             )}
           </div>
 
-          {/* Add New User Form */}
-          {canManageCompanyAssets && showAddUser && (
+          {/* Create Single Company Login Form */}
+          {canManageCompanyAssets && companyUsers.length === 0 && showAddUser && (
             <form
               onSubmit={handleAddUser}
               className="p-6 bg-[#F8F9FB] border-b border-[#E4E7EC] space-y-6"
             >
               <p className="text-xs font-bold text-[#111318] uppercase tracking-wider">
-                New Account under {company.code}
+                Company Login for {company.code}
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div>
@@ -828,7 +825,7 @@ export function CompanyViewPage({
                 {companyUsers.length === 0 ? (
                   <tr>
                     <td colSpan={isAdmin ? 6 : 5} className="py-12 px-6 text-center text-xs text-[#5C6470]">
-                      No users assigned to {company.code} yet. Click &ldquo;Add User to Company&rdquo; above to create an account.
+                      No company login assigned to {company.code} yet. Click &ldquo;Create Company Login&rdquo; above.
                     </td>
                   </tr>
                 ) : (

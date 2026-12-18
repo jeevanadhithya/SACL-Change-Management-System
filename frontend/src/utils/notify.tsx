@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, X } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 
 export interface ToastItem {
   id: string;
@@ -10,23 +10,66 @@ export interface ToastItem {
 
 type ToastListener = (toasts: ToastItem[]) => void;
 
+interface ToastTimerMeta {
+  timeoutId: ReturnType<typeof setTimeout> | null;
+  startedAt: number;
+  remainingMs: number;
+  paused: boolean;
+}
+
 let activeToasts: ToastItem[] = [];
 const listeners = new Set<ToastListener>();
-const timers = new Map<string, ReturnType<typeof setTimeout>>();
+const timerMeta = new Map<string, ToastTimerMeta>();
 
 function emitToasts() {
   const snapshot = [...activeToasts];
   listeners.forEach((listener) => listener(snapshot));
 }
 
-export function dismissToast(id: string) {
-  const timer = timers.get(id);
-  if (timer) {
-    clearTimeout(timer);
-    timers.delete(id);
+function clearToastTimer(id: string) {
+  const meta = timerMeta.get(id);
+  if (meta?.timeoutId) {
+    clearTimeout(meta.timeoutId);
   }
+  timerMeta.delete(id);
+}
+
+export function dismissToast(id: string) {
+  clearToastTimer(id);
   activeToasts = activeToasts.filter((t) => t.id !== id);
   emitToasts();
+}
+
+function scheduleDismiss(id: string, delayMs: number) {
+  const meta = timerMeta.get(id);
+  if (!meta) return;
+  if (meta.timeoutId) {
+    clearTimeout(meta.timeoutId);
+  }
+  meta.startedAt = Date.now();
+  meta.remainingMs = delayMs;
+  meta.paused = false;
+  meta.timeoutId = setTimeout(() => {
+    dismissToast(id);
+  }, Math.max(0, delayMs));
+}
+
+export function pauseToast(id: string) {
+  const meta = timerMeta.get(id);
+  if (!meta || meta.paused) return;
+  if (meta.timeoutId) {
+    clearTimeout(meta.timeoutId);
+    meta.timeoutId = null;
+  }
+  const elapsed = Date.now() - meta.startedAt;
+  meta.remainingMs = Math.max(0, meta.remainingMs - elapsed);
+  meta.paused = true;
+}
+
+export function resumeToast(id: string) {
+  const meta = timerMeta.get(id);
+  if (!meta || !meta.paused) return;
+  scheduleDismiss(id, meta.remainingMs);
 }
 
 function pushToast(type: 'success' | 'error', message: string, durationMs: number) {
@@ -36,28 +79,104 @@ function pushToast(type: 'success' | 'error', message: string, durationMs: numbe
   const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const item: ToastItem = { id, type, message: text, durationMs };
   activeToasts = [item, ...activeToasts].slice(0, 4);
+  timerMeta.set(id, {
+    timeoutId: null,
+    startedAt: Date.now(),
+    remainingMs: durationMs,
+    paused: false,
+  });
+  scheduleDismiss(id, durationMs);
   emitToasts();
-
-  const timer = setTimeout(() => {
-    dismissToast(id);
-  }, durationMs);
-  timers.set(id, timer);
 }
 
 /**
- * Displays a top-right green success toast notification with a check symbol
- * that automatically vanishes after a short duration.
+ * Displays a top-right solid green success toast notification with a white circle
+ * check icon and bottom countdown loading bar.
  */
 export function notifySuccess(message: string) {
   pushToast('success', message, 3600);
 }
 
 /**
- * Displays a top-right red error/warning toast notification with a warning symbol
- * that automatically vanishes after a short duration.
+ * Displays a top-right solid coral-red error toast notification with a white circle
+ * exclamation icon and bottom countdown loading bar.
  */
 export function notifyError(message: string) {
-  pushToast('error', message, 4400);
+  pushToast('error', message, 4800);
+}
+
+function ExclamationGlyph({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 16 16" className={className} fill="none" aria-hidden="true">
+      <path
+        d="M8 3.6v5.2"
+        stroke="currentColor"
+        strokeWidth="2.3"
+        strokeLinecap="round"
+      />
+      <circle cx="8" cy="11.9" r="1.25" fill="currentColor" />
+    </svg>
+  );
+}
+
+function ToastCard({ item }: { item: ToastItem }) {
+  const [paused, setPaused] = useState(false);
+  const isSuccess = item.type === 'success';
+
+  return (
+    <div
+      role={isSuccess ? 'status' : 'alert'}
+      onMouseEnter={() => {
+        setPaused(true);
+        pauseToast(item.id);
+      }}
+      onMouseLeave={() => {
+        setPaused(false);
+        resumeToast(item.id);
+      }}
+      className={`toast-enter pointer-events-auto relative overflow-hidden rounded-[5px] shadow-[0_8px_22px_rgba(16,24,40,0.22)] text-white ${
+        isSuccess ? 'bg-[#1EA72D]' : 'bg-[#E3644B]'
+      }`}
+    >
+      <div className="flex items-start gap-3 px-3.5 py-3 pr-8">
+        <span
+          className={`w-[22px] h-[22px] rounded-full bg-white flex items-center justify-center shrink-0 mt-0.5 shadow-xs ${
+            isSuccess ? 'text-[#1EA72D]' : 'text-[#E3644B]'
+          }`}
+        >
+          {isSuccess ? (
+            <Check className="w-3.5 h-3.5" strokeWidth={3.2} />
+          ) : (
+            <ExclamationGlyph className="w-4 h-4" />
+          )}
+        </span>
+
+        <p className="flex-1 text-[13px] font-medium leading-[1.4] tracking-[-0.005em] text-white break-words">
+          {item.message}
+        </p>
+
+        <button
+          type="button"
+          aria-label="Dismiss notification"
+          onClick={() => dismissToast(item.id)}
+          className="absolute top-1.5 right-1.5 w-6 h-6 rounded flex items-center justify-center text-white/80 hover:text-white hover:bg-white/15 transition-colors cursor-pointer"
+        >
+          <X className="w-3.5 h-3.5" strokeWidth={2.5} />
+        </button>
+      </div>
+
+      {/* Animated Countdown Loading Bar */}
+      <div className="h-[4px] w-full bg-white/25 overflow-hidden" aria-hidden="true">
+        <div
+          className="toast-progress-bar h-full w-full bg-white/85"
+          style={{
+            animationDuration: `${item.durationMs}ms`,
+            animationPlayState: paused ? 'paused' : 'running',
+          }}
+        />
+      </div>
+    </div>
+  );
 }
 
 /**
@@ -80,41 +199,11 @@ export function Toaster() {
     <div
       aria-live="polite"
       aria-label="Notifications"
-      className="fixed top-4 right-4 z-[100] flex flex-col gap-2 w-full max-w-sm pointer-events-none px-4 sm:px-0 no-print"
+      className="fixed top-4 right-4 z-[120] flex flex-col gap-2.5 w-[calc(100vw-2rem)] sm:w-[348px] pointer-events-none no-print"
     >
-      {toasts.map((item) => {
-        const isSuccess = item.type === 'success';
-        return (
-          <div
-            key={item.id}
-            role={isSuccess ? 'status' : 'alert'}
-            className={`pointer-events-auto flex items-start gap-3 px-4 py-3 rounded-xl border shadow-[0_10px_28px_rgba(16,24,40,0.14)] transition-all ${
-              isSuccess
-                ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
-                : 'bg-red-50 border-red-300 text-red-950'
-            }`}
-          >
-            {isSuccess ? (
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-            ) : (
-              <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-            )}
-            <p className="flex-1 text-xs font-semibold leading-5 break-words">{item.message}</p>
-            <button
-              type="button"
-              aria-label="Dismiss notification"
-              onClick={() => dismissToast(item.id)}
-              className={`w-6 h-6 -mr-1 -mt-0.5 rounded-lg flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
-                isSuccess
-                  ? 'text-emerald-700 hover:bg-emerald-100'
-                  : 'text-red-700 hover:bg-red-100'
-              }`}
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        );
-      })}
+      {toasts.map((item) => (
+        <ToastCard key={item.id} item={item} />
+      ))}
     </div>
   );
 }

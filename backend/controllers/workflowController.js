@@ -179,7 +179,7 @@ exports.submitStage = async (req, res) => {
     const stageIdx = STAGE_ORDER.indexOf(existing.currentStage);
     const nextOverallStatus =
       existing.overallStatus === 'Returned' || existing.overallStatus === 'Draft'
-        ? stageIdx >= 5
+        ? stageIdx >= 4
           ? 'In Implementation'
           : 'In Review'
         : existing.overallStatus;
@@ -305,19 +305,16 @@ exports.submitDecision = async (req, res) => {
     let form7Updated = null;
     let actionLabel = `${decision} at ${STAGE_LABELS[existing.currentStage] || existing.currentStage}`;
 
-    const baseWorkflow =
-      Array.isArray(existing.workflow) && existing.workflow.length === STAGE_ORDER.length
-        ? existing.workflow
-        : STAGE_ORDER.map((key) => {
-            const match = (existing.workflow || []).find((w) => w.key === key);
-            return (
-              match || {
-                key,
-                label: STAGE_LABELS[key] || key,
-                status: key === existing.currentStage ? 'IN_PROGRESS' : 'PENDING',
-              }
-            );
-          });
+    const baseWorkflow = STAGE_ORDER.map((key) => {
+      const match = (existing.workflow || []).find((w) => w.key === key);
+      return (
+        match || {
+          key,
+          label: STAGE_LABELS[key] || key,
+          status: key === existing.currentStage ? 'IN_PROGRESS' : 'PENDING',
+        }
+      );
+    });
 
     // Stage 1 (PCRF): Facility-based Foundry / Machine Shop routing & dual approval gate
     if (existing.currentStage === 'PCRF' && form1Updated) {
@@ -464,7 +461,7 @@ exports.submitDecision = async (req, res) => {
         if (workflow[currentIdx + 1]) {
           workflow[currentIdx + 1].status = 'IN_PROGRESS';
         }
-        nextStatus = currentIdx >= 4 ? 'In Implementation' : 'In Review';
+        nextStatus = currentIdx >= 3 ? 'In Implementation' : 'In Review';
       } else {
         nextStatus = 'Closed';
       }
@@ -473,21 +470,14 @@ exports.submitDecision = async (req, res) => {
     } else {
       nextStatus = 'Returned';
       if (existing.currentStage === 'PTR') {
-        nextStage = 'TIMING_PLAN';
-        const timingIdx = STAGE_ORDER.indexOf('TIMING_PLAN');
-        if (timingIdx !== -1 && workflow[timingIdx]) {
-          workflow[timingIdx].status = 'IN_PROGRESS';
+        nextStage = 'PTR';
+        if (workflow[currentIdx]) {
+          workflow[currentIdx].status = 'IN_PROGRESS';
         }
       } else if (existing.currentStage === 'PPAP') {
         nextStage = 'PPAP';
         if (workflow[currentIdx]) {
           workflow[currentIdx].status = 'IN_PROGRESS';
-        }
-      } else if (existing.currentStage === 'INTERNAL_APPROVAL') {
-        nextStage = 'PCRF';
-        const pcrfIdx = STAGE_ORDER.indexOf('PCRF');
-        if (pcrfIdx !== -1 && workflow[pcrfIdx]) {
-          workflow[pcrfIdx].status = 'IN_PROGRESS';
         }
       }
     }
@@ -523,20 +513,6 @@ exports.submitDecision = async (req, res) => {
         conclusion: existing.form3.conclusion === 'Pending' ? 'Acceptable' : existing.form3.conclusion,
         cftSignatures: stampCftMember(existing.form3.cftSignatures, actorName, now),
       };
-    } else if (existing.currentStage === 'INTERNAL_APPROVAL' && form1Updated) {
-      form1Updated = {
-        ...form1Updated,
-        internalApprovalStatus:
-          decision === 'APPROVE' ? 'Approved' : decision === 'REJECT' ? 'Rejected' : 'Pending',
-        approvingAuthority: actorRole,
-        approvingAuthoritySign: decision === 'APPROVE' ? stamp : form1Updated.approvingAuthoritySign,
-        plantHeadApproval:
-          decision === 'APPROVE' ? 'Approved' : decision === 'REJECT' ? 'Rejected' : 'Pending',
-        plantHeadSign: decision === 'APPROVE' ? stamp : form1Updated.plantHeadSign,
-      };
-      if (decision === 'APPROVE' && existing.form4) {
-        form4Updated = { ...existing.form4, plantHeadSign: stamp };
-      }
     } else if (existing.currentStage === 'TIMING_PLAN' && decision === 'APPROVE' && existing.form4) {
       form4Updated = {
         ...existing.form4,
@@ -577,10 +553,32 @@ exports.submitDecision = async (req, res) => {
       if (form1Updated) {
         form1Updated = { ...form1Updated, changeReflectionInSOP: true };
       }
+    } else if (existing.currentStage === 'CLOSURE' && decision === 'APPROVE') {
+      if (form1Updated) {
+        form1Updated = {
+          ...form1Updated,
+          internalApprovalStatus: 'Approved',
+          approvingAuthority: actorRole,
+          approvingAuthoritySign: stamp,
+          plantHeadApproval: 'Approved',
+          plantHeadSign: stamp,
+        };
+      }
+      if (existing.form4) {
+        form4Updated = {
+          ...existing.form4,
+          plantHeadSign: existing.form4.plantHeadSign || stamp,
+        };
+      }
     }
 
     const dbWrites = [];
-    if (form1Updated && (existing.currentStage === 'PCRF' || existing.currentStage === 'INTERNAL_APPROVAL' || existing.currentStage === 'CLOSEOUT_SOPS')) {
+    if (
+      form1Updated &&
+      (existing.currentStage === 'PCRF' ||
+        existing.currentStage === 'CLOSEOUT_SOPS' ||
+        existing.currentStage === 'CLOSURE')
+    ) {
       dbWrites.push(
         query(
           `UPDATE dbo.Form1_PCRF SET formDataJson = @formDataJson, updatedAt = SYSUTCDATETIME() WHERE pcrfId = @id`,

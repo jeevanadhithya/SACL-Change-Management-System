@@ -9,24 +9,25 @@ import {
   FileText,
   Layers,
   Plus,
+  Users,
 } from 'lucide-react';
-import type { ChangeRequestRecord, CompanyRecord, UserAccount } from '../types/pcms';
+import type { ChangeRequestRecord, CompanyRecord, ReviewerRecord, UserAccount } from '../types/pcms';
 import type { CreateCompanyPayload } from '../api/client';
 import {
   canUserSubmitStageForApproval,
-  getChangeAccessLabel,
+  getAllowedProcessLabel,
   getEffectiveStagePhase,
   isRecordPendingApprovalForUser,
   WORKFLOW_STAGE_ORDER,
 } from '../utils/workflow';
 import { StatusText } from './ui/StatusBadge';
-import { AppTooltip } from './ui/Tooltip';
 import type { NavSectionKey } from './AppShell';
 
 interface RoleDashboardProps {
   user: UserAccount;
   pcrfs: ChangeRequestRecord[];
   companies?: CompanyRecord[];
+  reviewers?: ReviewerRecord[];
   canCreatePCRF?: boolean;
   onCreateCompany?: (payload: CreateCompanyPayload) => Promise<void>;
   onViewCompany?: (companyId: string) => void;
@@ -39,6 +40,7 @@ export function RoleDashboard({
   user,
   pcrfs,
   companies = [],
+  reviewers = [],
   canCreatePCRF = true,
   onViewCompany,
   onOpenPCRF,
@@ -93,7 +95,7 @@ export function RoleDashboard({
     HOF: 'Your foundry change review & approval workspace',
     COF: 'Your facility change coordination & approval workspace',
     HOD: 'Your department review & approval workspace',
-    EMPLOYEE: `Your change request workspace · ${getChangeAccessLabel(user.changeAccess)}`,
+    EMPLOYEE: `Your change request workspace · ${getAllowedProcessLabel(user)}`,
     COMPANY: `Your ${user.companyName || 'company'} change management workspace`,
     CFT: 'Your cross-functional engineering & quality workspace',
     CFT_LEADER: 'Your CFT leadership & cross-functional review workspace',
@@ -213,9 +215,7 @@ export function RoleDashboard({
           <p className="kpi-value text-emerald-700 mt-3">
             {closedCount}
           </p>
-          <AppTooltip content="Production Part Approval Process & Part Submission Warrant" side="bottom">
-            <p className="text-xs text-[#5C6470] mt-1 w-fit">PPAP &amp; PSW approved</p>
-          </AppTooltip>
+          <p className="text-xs text-[#5C6470] mt-1">PPAP &amp; PSW approved</p>
         </div>
       </div>
 
@@ -299,6 +299,65 @@ export function RoleDashboard({
         </section>
       )}
 
+      {/* Admin-Only Reviewers Directory (Name & Email ID only — No Login IDs) */}
+      {user.role === 'ADMIN' && reviewers.length > 0 && (
+        <section className="surface-card overflow-hidden">
+          <div className="surface-header flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-md bg-[#FFF6EB] text-[#F28C00] flex items-center justify-center shrink-0 border border-[#FDE0B6]">
+                <Users className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-[#111318]">
+                  Reviewers (CFT Team)
+                </h3>
+              </div>
+            </div>
+            <span className="text-xs font-mono font-semibold text-[#5C6470] tabular-nums">
+              {reviewers.length} Reviewers
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-[#E4E7EC]">
+            {(['Casting process', 'Machining process'] as const).map((area) => {
+              const areaReviewers = reviewers.filter((r) => r.processArea === area);
+              return (
+                <div key={area} className="overflow-x-auto no-scrollbar">
+                  <div className="px-6 py-3 bg-[#F8F9FB] border-b border-[#E4E7EC] flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#111318]">
+                      {area === 'Casting process' ? 'Casting Process' : 'Machining Process'}
+                    </span>
+                    <span className="text-[11px] font-mono font-semibold text-[#5C6470] tabular-nums">
+                      {areaReviewers.length}
+                    </span>
+                  </div>
+                  <table className="w-full text-left border-collapse text-sm">
+                    <thead>
+                      <tr className="border-b border-[#E4E7EC] text-[11px] font-semibold text-[#5C6470] uppercase tracking-[0.06em]">
+                        <th className="h-9 px-6">Name</th>
+                        <th className="h-9 px-6">Email ID</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#EAECF0]">
+                      {areaReviewers.map((rev) => (
+                        <tr key={rev.id} className="hover:bg-[#F8F9FB] transition-colors">
+                          <td className="py-2.5 px-6 text-xs font-semibold text-[#111318] whitespace-nowrap">
+                            {rev.name}
+                          </td>
+                          <td className="py-2.5 px-6 font-mono text-xs text-[#5C6470] whitespace-nowrap">
+                            {rev.email}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Visualizations Row */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Workflow Stage Distribution */}
@@ -310,11 +369,11 @@ export function RoleDashboard({
               onClick={() => onNavigate('pcrfs')}
               className="text-xs font-semibold text-[#D97700] hover:underline cursor-pointer"
             >
-              View All →
+              View All
             </button>
           </div>
           <div className="space-y-3.5">
-            {stageCounts.slice(0, 8).map((item) => {
+            {stageCounts.map((item) => {
               const pct = total === 0 ? 0 : Math.round((item.count / total) * 100);
               return (
                 <div

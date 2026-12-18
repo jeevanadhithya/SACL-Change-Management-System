@@ -13,7 +13,6 @@ import {
 } from '../utils/workflow';
 import { notifyError, notifySuccess } from '../utils/notify';
 import { StatusText } from './ui/StatusBadge';
-import { AppTooltip } from './ui/Tooltip';
 
 interface ApprovalCenterProps {
   user: UserAccount;
@@ -91,13 +90,9 @@ export function ApprovalCenter({
     try {
       await onDecision(selected.id, decision, comments.trim(), activeTrack);
       setComments('');
-      notifySuccess(
-        activeTrack
-          ? `${selected.pcrfNo}: ${activeTrack} CFT decision recorded on Form 1.`
-          : `${selected.pcrfNo}: stage decision recorded.`,
-      );
+      notifySuccess('Decision recorded.');
     } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Unable to record approval decision.');
+      notifyError(err instanceof Error ? err.message : 'Decision failed.');
     } finally {
       setSubmitting(false);
     }
@@ -168,23 +163,17 @@ export function ApprovalCenter({
                           <StatusText status={p.priority} />
                         </td>
                         <td className="py-3.5 px-5 text-right">
-                          <AppTooltip
-                            content={`Open ${p.pcrfNo}`}
-                            description="Inspect full forms before approving"
-                            side="left"
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onOpenPCRF(p.id);
+                            }}
+                            className="btn-secondary h-8 px-3 text-xs"
                           >
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onOpenPCRF(p.id);
-                              }}
-                              className="btn-secondary h-8 px-3 text-xs"
-                            >
-                              <Eye className="w-3.5 h-3.5" />
-                              <span>Open</span>
-                            </button>
-                          </AppTooltip>
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Open</span>
+                          </button>
                         </td>
                       </tr>
                     );
@@ -309,59 +298,41 @@ export function ApprovalCenter({
                   </div>
 
                   <div className="flex flex-wrap gap-2 pt-1">
-                    <AppTooltip
-                      content="Approve this stage"
-                      description="Records your sign-off and advances the workflow"
-                      side="top"
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => handleAction('APPROVE')}
+                      className="flex-1 btn-primary"
                     >
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>
+                        {selected.currentStage === 'PCRF' &&
+                        (selectedTrack || selectedApprovableTracks[0])
+                          ? `Approve ${selectedTrack || selectedApprovableTracks[0]} CFT`
+                          : gateCopy.approveLabel}
+                      </span>
+                    </button>
+                    {gateCopy.allowReturn && gateCopy.returnLabel && (
                       <button
                         type="button"
                         disabled={submitting}
-                        onClick={() => handleAction('APPROVE')}
-                        className="flex-1 btn-primary"
+                        onClick={() => handleAction('RETURN')}
+                        className="btn-secondary"
                       >
-                        <CheckCircle2 className="w-4 h-4" />
-                        <span>
-                          {selected.currentStage === 'PCRF' &&
-                          (selectedTrack || selectedApprovableTracks[0])
-                            ? `Approve ${selectedTrack || selectedApprovableTracks[0]} CFT`
-                            : gateCopy.approveLabel}
-                        </span>
+                        <RotateCcw className="w-4 h-4" />
+                        <span>{gateCopy.returnLabel}</span>
                       </button>
-                    </AppTooltip>
-                    {gateCopy.allowReturn && gateCopy.returnLabel && (
-                      <AppTooltip
-                        content="Return for correction"
-                        description="Sends this stage back to the initiator for updates"
-                        side="top"
-                      >
-                        <button
-                          type="button"
-                          disabled={submitting}
-                          onClick={() => handleAction('RETURN')}
-                          className="btn-secondary"
-                        >
-                          <RotateCcw className="w-4 h-4" />
-                          <span>{gateCopy.returnLabel}</span>
-                        </button>
-                      </AppTooltip>
                     )}
                     {gateCopy.allowReject && gateCopy.rejectLabel && (
-                      <AppTooltip
-                        content="Reject change request"
-                        description="Closes the request as rejected with your comments"
-                        side="top"
+                      <button
+                        type="button"
+                        disabled={submitting}
+                        onClick={() => handleAction('REJECT')}
+                        className="inline-flex items-center justify-center gap-2 h-[38px] px-4 rounded-md border border-[#B91C1C] text-[#B91C1C] text-[13px] font-semibold hover:bg-red-50 cursor-pointer disabled:opacity-55 transition-colors"
                       >
-                        <button
-                          type="button"
-                          disabled={submitting}
-                          onClick={() => handleAction('REJECT')}
-                          className="inline-flex items-center justify-center gap-2 h-[38px] px-4 rounded-md border border-[#B91C1C] text-[#B91C1C] text-[13px] font-semibold hover:bg-red-50 cursor-pointer disabled:opacity-55 transition-colors"
-                        >
-                          <XCircle className="w-4 h-4" />
-                          <span>{gateCopy.rejectLabel}</span>
-                        </button>
-                      </AppTooltip>
+                        <XCircle className="w-4 h-4" />
+                        <span>{gateCopy.rejectLabel}</span>
+                      </button>
                     )}
                   </div>
                 </div>

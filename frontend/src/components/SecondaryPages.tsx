@@ -70,19 +70,9 @@ const FORM_CARDS: Array<{
     orientation: 'Portrait',
   },
   {
-    formKey: 'form5',
-    tabKey: 'form5',
-    stageNo: '02',
-    code: 'QF/07/MRO-03',
-    title: 'Checklist for Managing & Tracking Change',
-    purpose:
-      'Tracks affected drawings, PFMEA, tooling, gauges, control plans, and SOP revisions across all four change management stages.',
-    orientation: 'Landscape',
-  },
-  {
     formKey: 'form2',
     tabKey: 'form2',
-    stageNo: '03',
+    stageNo: '02',
     code: 'QF/07/MRO-02',
     title: 'Feasibility Report for Change Request',
     purpose:
@@ -92,12 +82,22 @@ const FORM_CARDS: Array<{
   {
     formKey: 'form3',
     tabKey: 'form3',
-    stageNo: '04',
+    stageNo: '03',
     code: 'QF/07/MKT-14',
     title: 'Risk Analysis Check Sheet',
     purpose:
       'Assesses Man, Method, Machine, Material, Cost, Quality, and Delivery risks to determine overall risk level and mitigation actions.',
     orientation: 'Portrait',
+  },
+  {
+    formKey: 'form5',
+    tabKey: 'form5',
+    stageNo: '04',
+    code: 'QF/07/MRO-03',
+    title: 'Checklist for Managing & Tracking Change',
+    purpose:
+      'Tracks affected drawings, PFMEA, tooling, gauges, control plans, and SOP revisions across change management stages and close-out.',
+    orientation: 'Landscape',
   },
   {
     formKey: 'form4',
@@ -141,7 +141,7 @@ export function ConsultancyFormsHub({
   const [openedForm, setOpenedForm] = useState<FormIdentifier | null>(null);
   const blankTemplate = useMemo(() => createEmptyOfficialFormTemplate(), []);
 
-  if (currentUser.role !== 'ADMIN') {
+  if (currentUser.role !== 'ADMIN' && currentUser.role !== 'CFT_LEADER') {
     return null;
   }
 
@@ -174,14 +174,6 @@ export function ConsultancyFormsHub({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setOpenedForm(null)}
-              className="btn-secondary"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>All Forms</span>
-            </button>
             <button
               type="button"
               onClick={() => onPreviewBlankForm(openedForm)}
@@ -829,7 +821,6 @@ export function UsersRolesPage({
   onChangeUserPassword?: (id: string, password: string) => Promise<void>;
 }) {
   const isAdmin = !currentUser || currentUser.role === 'ADMIN';
-  const [companyId, setCompanyId] = useState('');
   const [username, setUsername] = useState('');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -838,6 +829,7 @@ export function UsersRolesPage({
   const [role, setRole] = useState<UserRole>('EMPLOYEE');
   const [changeAccess, setChangeAccess] = useState<ChangeAccessPermission>('Both');
   const [dept, setDept] = useState('Machine Shop');
+  const [facility, setFacility] = useState<UserAccount['facility']>('Machine Shop');
   const [submitting, setSubmitting] = useState(false);
   const [updatingAccessUserId, setUpdatingAccessUserId] = useState<string | null>(null);
 
@@ -859,27 +851,25 @@ export function UsersRolesPage({
     setShowResetPassword(false);
   }
 
-  async function handleSaveUserPassword(userId: string, label: string) {
+  async function handleSaveUserPassword(userId: string, _label: string) {
     if (!onChangeUserPassword) return;
     if (resetPasswordVal.trim().length < 4) {
-      notifyError('New password must be at least 4 characters long.');
+      notifyError('Password min 4 characters.');
       return;
     }
     if (resetPasswordConfirm && resetPasswordVal !== resetPasswordConfirm) {
-      notifyError('New password and confirmation do not match.');
+      notifyError('Passwords do not match.');
       return;
     }
     setPasswordSaving(true);
     try {
       await onChangeUserPassword(userId, resetPasswordVal.trim());
-      notifySuccess(
-        `Password updated for "${label}". They can sign in with the new password immediately.`,
-      );
+      notifySuccess('Password updated.');
       setPasswordUserId(null);
       setResetPasswordVal('');
       setResetPasswordConfirm('');
     } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Unable to update user password.');
+      notifyError(err instanceof Error ? err.message : 'Password update failed.');
     } finally {
       setPasswordSaving(false);
     }
@@ -887,38 +877,37 @@ export function UsersRolesPage({
 
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
-    if (!username.trim() || !name.trim() || !password.trim()) {
-      notifyError('Username / Employee ID, Full Name, and Password are required.');
+    const loginInput = username.trim() || email.trim();
+    if (!loginInput || !name.trim() || !password.trim()) {
+      notifyError('ID or Email, name, and password required.');
       return;
     }
     if (password.trim().length < 4) {
-      notifyError('Password must be at least 4 characters long.');
+      notifyError('Password min 4 characters.');
       return;
     }
     setSubmitting(true);
-    const effectiveRole: UserRole = companyId ? 'COMPANY' : role;
     try {
       await onCreateUser({
-        employeeId: username.trim(),
-        username: username.trim(),
+        employeeId: loginInput,
+        username: loginInput,
         name: name.trim(),
-        email: email.trim() || undefined,
+        email: email.trim() || (loginInput.includes('@') ? loginInput : undefined),
         password: password.trim(),
-        role: effectiveRole,
-        changeAccess: companyId ? 'Both' : changeAccess,
-        department: dept.trim() || (companyId ? 'Customer Portal' : 'Machine Shop'),
-        companyId: companyId || null,
+        role,
+        changeAccess,
+        department: dept.trim() || 'Machine Shop',
+        facility,
+        companyId: null,
       });
-      notifySuccess(
-        `Created account "${username.trim()}" (${RoleDisplayLabel(effectiveRole)} · ${getChangeAccessLabel(companyId ? 'Both' : changeAccess)}).`,
-      );
+      notifySuccess('Account created.');
       setUsername('');
       setName('');
       setEmail('');
       setPassword('');
       setChangeAccess('Both');
     } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Unable to create account');
+      notifyError(err instanceof Error ? err.message : 'Account creation failed.');
     } finally {
       setSubmitting(false);
     }
@@ -929,11 +918,9 @@ export function UsersRolesPage({
     setUpdatingAccessUserId(u.id);
     try {
       await onUpdateUser(u.id, { changeAccess: nextAccess });
-      notifySuccess(
-        `Updated change request access for "${u.name}" to ${getChangeAccessLabel(nextAccess)}.`,
-      );
+      notifySuccess('Access updated.');
     } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Unable to update change access.');
+      notifyError(err instanceof Error ? err.message : 'Update failed.');
     } finally {
       setUpdatingAccessUserId(null);
     }
@@ -953,41 +940,15 @@ export function UsersRolesPage({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div>
-            <label htmlFor="user-company" className="field-label">
-              Account Scope / Customer Company
-            </label>
-            <Select
-              id="user-company"
-              value={companyId}
-              onChange={(e) => {
-                const nextCompanyId = e.target.value;
-                setCompanyId(nextCompanyId);
-                if (nextCompanyId) {
-                  setRole('COMPANY');
-                } else if (role === 'COMPANY') {
-                  setRole('EMPLOYEE');
-                }
-              }}
-              className="field-input"
-            >
-              <option value="">Internal Staff</option>
-              {companies.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.code} — {c.name} (Customer)
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div>
             <label htmlFor="user-username" className="field-label">
-              Username / Employee ID *
+              User ID / E-mail *
             </label>
             <input
               id="user-username"
               type="text"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder="e.g., sacl_unit2_hod"
+              placeholder="e.g., name@sakthiauto.com"
               className="field-input font-mono"
             />
           </div>
@@ -1005,8 +966,21 @@ export function UsersRolesPage({
             />
           </div>
           <div>
+            <label htmlFor="user-email" className="field-label">
+              Email ID
+            </label>
+            <input
+              id="user-email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="user@sakthiauto.com"
+              className="field-input"
+            />
+          </div>
+          <div>
             <label htmlFor="user-password" className="field-label">
-              Account Password *
+              Password *
             </label>
             <div className="relative flex items-center">
               <input
@@ -1033,39 +1007,20 @@ export function UsersRolesPage({
             <label htmlFor="user-role" className="field-label">
               Role
             </label>
-            {companyId ? (
-              <input
-                id="user-role"
-                type="text"
-                readOnly
-                value="Company"
-                className="field-input bg-[#F4F5F7] text-xs font-bold text-[#D97700] cursor-not-allowed"
-              />
-            ) : (
-              <Select
-                id="user-role"
-                value={role}
-                onChange={(e) => setRole(e.target.value as UserRole)}
-                className="field-input"
-              >
-                {(
-                  [
-                    'EMPLOYEE',
-                    'HOD',
-                    'HOF',
-                    'COF',
-                    'CFT',
-                    'CFT_LEADER',
-                    'PLANT_HEAD',
-                    'ADMIN',
-                  ] as const
-                ).map((r) => (
-                  <option key={r} value={r}>
-                    {RoleDisplayLabel(r)}
-                  </option>
-                ))}
-              </Select>
-            )}
+            <Select
+              id="user-role"
+              value={role}
+              onChange={(e) => setRole(e.target.value as UserRole)}
+              className="field-input"
+            >
+              {(
+                ['EMPLOYEE', 'CFT_LEADER', 'PLANT_HEAD', 'ADMIN'] as const
+              ).map((r) => (
+                <option key={r} value={r}>
+                  {RoleDisplayLabel(r)}
+                </option>
+              ))}
+            </Select>
           </div>
           <div>
             <label htmlFor="user-change-access" className="field-label">
@@ -1073,8 +1028,7 @@ export function UsersRolesPage({
             </label>
             <Select
               id="user-change-access"
-              disabled={Boolean(companyId)}
-              value={companyId ? 'Both' : changeAccess}
+              value={changeAccess}
               onChange={(e) => setChangeAccess(e.target.value as ChangeAccessPermission)}
               className="field-input"
             >
@@ -1096,28 +1050,31 @@ export function UsersRolesPage({
             />
           </div>
           <div>
-            <label htmlFor="user-email" className="field-label">
-              Email (Optional)
+            <label htmlFor="user-facility" className="field-label">
+              Facility
             </label>
-            <input
-              id="user-email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="user@sakthiauto.com"
+            <Select
+              id="user-facility"
+              value={facility}
+              onChange={(e) => setFacility(e.target.value as UserAccount['facility'])}
               className="field-input"
-            />
-          </div>
-          <div className="flex items-end">
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full btn-primary"
             >
-              <UserPlus className="w-4 h-4" />
-              <span>{submitting ? 'Creating...' : 'Create Account'}</span>
-            </button>
+              <option value="Foundry">Foundry</option>
+              <option value="Machine Shop">Machine Shop</option>
+              <option value="Quality">Quality</option>
+              <option value="Corporate">Corporate</option>
+            </Select>
           </div>
+        </div>
+        <div className="flex justify-end pt-2 border-t border-[#E4E7EC]">
+          <button
+            type="submit"
+            disabled={submitting}
+            className="btn-primary"
+          >
+            <UserPlus className="w-4 h-4" />
+            <span>{submitting ? 'Creating...' : 'Create Account'}</span>
+          </button>
         </div>
       </form>
 
@@ -1126,7 +1083,7 @@ export function UsersRolesPage({
           <div className="flex items-center gap-2">
             <KeyRound className="w-4 h-4 text-[#F28C00] shrink-0" />
             <h3 className="text-sm font-bold text-[#111318]">
-              User Accounts ({users.length})
+              User Accounts ({users.filter((u) => u.role !== 'CFT').length})
             </h3>
           </div>
         </div>
@@ -1135,18 +1092,18 @@ export function UsersRolesPage({
           <table className="w-full text-left border-collapse text-sm">
             <thead>
               <tr className="bg-[#F8F9FB] border-b border-[#E4E7EC] text-[11px] font-semibold text-[#5C6470] uppercase tracking-wider">
-                <th className="h-10 px-6">Username / ID</th>
+                <th className="h-10 px-6">User ID / E-mail</th>
                 <th className="h-10 px-4">Name</th>
-                <th className="h-10 px-4">Company / Unit</th>
+                <th className="h-10 px-4">Organization</th>
                 <th className="h-10 px-4">Role</th>
                 <th className="h-10 px-4">Change Access</th>
                 <th className="h-10 px-4">Department</th>
                 <th className="h-10 px-4">Facility</th>
-                {onChangeUserPassword && <th className="h-10 px-6 text-right">Password Access</th>}
+                {onChangeUserPassword && <th className="h-10 px-6 text-right">Password</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E4E7EC]">
-              {users.map((u) => {
+              {users.filter((u) => u.role !== 'CFT').map((u) => {
                 const matchedCompany = u.companyId
                   ? companies.find((c) => c.id === u.companyId)
                   : undefined;
@@ -1376,7 +1333,7 @@ export function CompaniesPage({
         </div>
         <div className="surface-card p-6">
           <div className="flex items-center justify-between text-xs font-medium text-[#5C6470]">
-            <span>Company Accounts &amp; Users</span>
+            <span>Active Company Logins</span>
             <Users className="w-4 h-4 text-[#111318]" />
           </div>
           <p className="kpi-value text-[#D97700] mt-3">
@@ -1420,7 +1377,7 @@ export function CompaniesPage({
                 <th className="h-10 px-4">Company / Customer Name</th>
                 <th className="h-10 px-4">Facility Scope</th>
                 <th className="h-10 px-4">Location</th>
-                <th className="h-10 px-4">Company Login &amp; Users</th>
+                <th className="h-10 px-4">Company Login</th>
                 <th className="h-10 px-4">Manufactured Parts</th>
                 <th className="h-10 px-6 text-right">Actions</th>
               </tr>
@@ -1431,7 +1388,7 @@ export function CompaniesPage({
                   <td colSpan={7} className="py-12 px-6 text-center space-y-3">
                     <p className="text-sm font-bold text-[#111318]">No Companies Found</p>
                     <p className="text-xs text-[#5C6470]">
-                      Click &ldquo;Add Company&rdquo; at the top right to register a company and its dedicated company login.
+                      Click &ldquo;Add Company&rdquo; to register a company and its login account.
                     </p>
                   </td>
                 </tr>
@@ -1460,19 +1417,13 @@ export function CompaniesPage({
                       <td className="py-4 px-4 text-xs text-[#5C6470]">{c.location}</td>
                       <td className="py-4 px-4">
                         {primaryLogin ? (
-                          <div className="space-y-0.5">
-                            <div className="text-xs flex items-center gap-2">
-                              <span className="font-mono font-bold text-[#111318]">
-                                {primaryLogin.username || primaryLogin.employeeId}
-                              </span>
-                              <span className="text-[11px] text-[#D97700] font-semibold">
-                                ({primaryLogin.name})
-                              </span>
-                            </div>
-                            <p className="text-[11px] text-[#5C6470] font-mono tabular-nums">
-                              {companyAccounts.length}{' '}
-                              {companyAccounts.length === 1 ? 'user account' : 'user accounts'}
-                            </p>
+                          <div className="text-xs flex items-center gap-2">
+                            <span className="font-mono font-bold text-[#111318]">
+                              {primaryLogin.username || primaryLogin.employeeId}
+                            </span>
+                            <span className="text-[11px] text-[#5C6470]">
+                              · {primaryLogin.name}
+                            </span>
                           </div>
                         ) : (
                           <span className="text-xs text-[#8C95A4]">No login assigned</span>
@@ -1554,17 +1505,15 @@ export function AddCompanyPage({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!code.trim() || !name.trim() || !location.trim()) {
-      notifyError('Company Code, Customer Company Name, and Location are required.');
+      notifyError('Code, name, and location required.');
       return;
     }
     if (!initUsername.trim() || !initFullName.trim() || !initPassword.trim()) {
-      notifyError(
-        'Company Login Username, Account Holder Name, and Password are required to add a new company.',
-      );
+      notifyError('Login details required.');
       return;
     }
     if (initPassword.trim().length < 4) {
-      notifyError('Company Login Password must be at least 4 characters long.');
+      notifyError('Password min 4 characters.');
       return;
     }
 
@@ -1587,12 +1536,10 @@ export function AddCompanyPage({
           department: unitName.trim() || 'Customer Portal',
         },
       });
-      notifySuccess(
-        `Registered customer company ${name.trim()} (${code.trim().toUpperCase()}) with login "${initUsername.trim()}".`,
-      );
+      notifySuccess('Company registered.');
       onCompanyCreated(created ? created.id : undefined);
     } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Unable to add company');
+      notifyError(err instanceof Error ? err.message : 'Failed to add company.');
     } finally {
       setSubmitting(false);
     }
@@ -1617,14 +1564,6 @@ export function AddCompanyPage({
             Add Customer Company
           </h2>
         </div>
-
-        <button
-          type="button"
-          onClick={onCancel}
-          className="btn-secondary self-start sm:self-auto shrink-0"
-        >
-          Back to Companies
-        </button>
       </div>
 
       <form onSubmit={handleSubmit} className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
@@ -1690,14 +1629,14 @@ export function AddCompanyPage({
               </div>
               <div>
                 <label htmlFor="comp-unit" className="field-label">
-                  Division / Business Unit
+                  Plant / Unit
                 </label>
                 <input
                   id="comp-unit"
                   type="text"
                   value={unitName}
                   onChange={(e) => setUnitName(e.target.value)}
-                  placeholder="e.g., Commercial Vehicles Division"
+                  placeholder="e.g., Commercial Vehicles Plant"
                   className="field-input"
                 />
               </div>
@@ -1748,7 +1687,7 @@ export function AddCompanyPage({
             <div className="flex items-center gap-2 border-b border-[#E2E6EE] pb-4">
               <KeyRound className="w-4 h-4 text-[#F28C00]" />
               <h3 className="text-sm font-bold text-[#111318]">
-                2. Primary Company Login Account
+                2. Company Login Account
               </h3>
             </div>
 
@@ -1833,56 +1772,8 @@ export function AddCompanyPage({
           </section>
         </div>
 
-        {/* Right 4 Columns: Live Onboarding Summary & Registered Directory */}
+        {/* Right 4 Columns: Registered Companies */}
         <aside className="xl:col-span-4 space-y-6 xl:sticky xl:top-24">
-          <div className="surface-card p-6 space-y-4">
-            <div className="flex items-center gap-2 pb-4 border-b border-[#E2E6EE]">
-              <ShieldCheck className="w-4 h-4 text-[#F28C00]" />
-              <h3 className="text-sm font-bold text-[#111318]">Onboarding Summary</h3>
-            </div>
-            <dl className="space-y-3.5 text-xs">
-              <div className="flex justify-between gap-4">
-                <dt className="text-[#5C6470]">Company Code</dt>
-                <dd className="font-mono font-bold text-[#D97700] text-right">
-                  {code.trim() ? code.trim().toUpperCase() : '—'}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-4">
-                <dt className="text-[#526075]">Company Name</dt>
-                <dd className="font-semibold text-[#0F172A] text-right">
-                  {name.trim() || 'Not entered'}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-4">
-                <dt className="text-[#526075]">Division / Unit</dt>
-                <dd className="font-semibold text-[#0F172A] text-right">
-                  {unitName.trim() || 'OEM Customer Division'}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-4">
-                <dt className="text-[#526075]">Supplied Facility</dt>
-                <dd className="font-semibold text-[#0F172A] text-right">{facilityType}</dd>
-              </div>
-              <div className="flex justify-between gap-4">
-                <dt className="text-[#526075]">Location</dt>
-                <dd className="font-semibold text-[#0F172A] text-right">
-                  {location.trim() || 'Not entered'}
-                </dd>
-              </div>
-              <div className="pt-3 border-t border-[#E2E6EE] flex justify-between gap-4">
-                <dt className="text-[#526075]">Portal Username</dt>
-                <dd className="font-mono font-bold text-[#0F172A] text-right">
-                  {initUsername.trim() || '—'}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-4">
-                <dt className="text-[#526075]">Access Scope</dt>
-                <dd className="font-semibold text-[#156F5C] text-right">
-                  Isolated Customer Portal
-                </dd>
-              </div>
-            </dl>
-          </div>
 
           <div className="surface-card p-6 space-y-4">
             <div className="flex items-center justify-between gap-2 pb-4 border-b border-[#E2E6EE]">
@@ -1954,7 +1845,7 @@ export function DepartmentsPage({
     e.preventDefault();
     if (!onCreateDepartment) return;
     if (!code.trim() || !name.trim()) {
-      notifyError('Department Code and Department Name are required.');
+      notifyError('Code and name required.');
       return;
     }
     setSubmitting(true);
@@ -1966,13 +1857,13 @@ export function DepartmentsPage({
         hodName: hodName.trim(),
         memberCount: Math.max(0, Number(memberCount) || 0),
       });
-      notifySuccess(`Added department "${name.trim()}" (${code.trim().toUpperCase()}).`);
+      notifySuccess('Department added.');
       setCode('');
       setName('');
       setHodName('');
       setMemberCount('0');
     } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Unable to save department');
+      notifyError(err instanceof Error ? err.message : 'Failed to save department.');
     } finally {
       setSubmitting(false);
     }
@@ -2138,7 +2029,7 @@ export function CustomersPartsPage({
     e.preventDefault();
     if (!onCreateCustomer) return;
     if (!custCode.trim() || !custName.trim()) {
-      notifyError('Customer Code and Customer Name are required.');
+      notifyError('Code and name required.');
       return;
     }
     setCustSaving(true);
@@ -2149,13 +2040,13 @@ export function CustomersPartsPage({
         location: custLocation.trim(),
         contactPerson: custContact.trim(),
       });
-      notifySuccess(`Added customer "${custName.trim()}".`);
+      notifySuccess('Customer added.');
       setCustCode('');
       setCustName('');
       setCustLocation('');
       setCustContact('');
     } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Unable to save customer');
+      notifyError(err instanceof Error ? err.message : 'Failed to save customer.');
     } finally {
       setCustSaving(false);
     }
@@ -2165,7 +2056,7 @@ export function CustomersPartsPage({
     e.preventDefault();
     if (!onCreatePart) return;
     if (!partNo.trim() || !partName.trim()) {
-      notifyError('Part Number and Part Name are required.');
+      notifyError('Part number and name required.');
       return;
     }
     setPartSaving(true);
@@ -2177,13 +2068,13 @@ export function CustomersPartsPage({
         facility: partFacility,
         currentRevision: partRev.trim() || 'Rev 01',
       });
-      notifySuccess(`Added part "${partNo.trim()}".`);
+      notifySuccess('Part added.');
       setPartNo('');
       setPartName('');
       setPartCustomer('');
       setPartRev('Rev 01');
     } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Unable to save part');
+      notifyError(err instanceof Error ? err.message : 'Failed to save part.');
     } finally {
       setPartSaving(false);
     }

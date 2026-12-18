@@ -1,28 +1,32 @@
 -- ============================================================================
--- SAKTHI AUTO COMPONENT LIMITED (SACL) - 4M CHANGE MANAGEMENT SYSTEM
--- Master Database Creation & Seed Script (Microsoft SQL Server 2019 / 2022 / 2025)
+-- SAKTHI AUTO COMPONENT LIMITED (SACL) - 4M CHANGE MANAGEMENT SYSTEM (MCMS)
+-- Complete Master Database Creation & Seed Script (SQL Server 2019 / 2022 / 2025)
 -- File: mssql/sacl_database.sql
 --
--- CLEAN REBUILD SCRIPT (ZERO CONFLICTS & ZERO SSMS INTELLISENSE ERRORS):
---   SECTION 1 : Drop Existing [SACL] Database (with Safe Session Rollback)
+-- CLEAN REBUILD SCRIPT:
+--   SECTION 1 : Delete Existing [SACL] Database (DROP DATABASE IF EXISTS)
 --               & Recreate Fresh [SACL] Database
---   SECTION 2 : All 16 Relational Tables (Guarded with IF OBJECT_ID IS NULL)
---   SECTION 3 : Performance Indexes (Guarded with IF NOT EXISTS on sys.indexes)
---   SECTION 4 : Management, Risk Analytics & Directory Views (CREATE OR ALTER)
---   SECTION 5 : Operational Stored Procedures (CREATE OR ALTER)
---   SECTION 6 : Initial Seed Data (Idempotent MERGE)
+--   SECTION 2 : All 17 Relational Tables (in FK Dependency Order)
+--   SECTION 3 : Performance & Integrity Indexes (Incl. 1 Account Per Company)
+--   SECTION 4 : Management, Reviewer Directory & Analytics Views
+--   SECTION 5 : Operational Stored Procedures
+--   SECTION 6 : Complete Seed Data (Idempotent MERGE)
 --                 - 4 OEM Customer Companies (TML-PV, MM-AUTO, MSIL-01, ALL-CV)
---                 - 9 Core Sakthi Auto Internal Accounts (incl. CFT Leader -> CFT Member 1 & 2)
---                   + 4 OEM Portal Accounts (Default password: password123)
---                 - 5 Core Plant Departments & CFT Units
+--                 - 28 Portal Login Accounts (Default password: password123):
+--                     * 1 System Administrator (ADM001)
+--                     * 2 Approvers / CFT Leaders (Casting & Machining)
+--                     * 1 Authoriser / Plant Head (Mr.G.Thirunavukkarasu)
+--                     * 20 Initiators (12 Casting, 6 Machining, 2 General)
+--                     * 4 OEM Customer Portal Accounts (Strictly 1 per Company)
+--                     * 0 Reviewer (CFT) Login Accounts (No login access)
+--                 - 26 Reviewers (CFT Team) Directory (11 Casting, 15 Machining)
+--                 - 3 Process Departments (Casting Process, Machining Process, General)
 --                 - 4 Manufactured Parts Linked to OEM Customer Companies
 --   SECTION 7 : Verification & Table Health Check Queries
 -- ============================================================================
 
 -- ============================================================================
--- SECTION 1: DROP EXISTING DATABASE (IF PRESENT) & RECREATE FRESH [SACL]
--- Switches to [master] first and terminates any open sessions on [SACL] so
--- dropping and recreating the database never fails or causes object conflicts.
+-- SECTION 1: DELETE DATABASE IF EXISTS & RECREATE FRESH [SACL]
 -- ============================================================================
 USE [master];
 GO
@@ -32,20 +36,19 @@ SET QUOTED_IDENTIFIER ON;
 SET NOCOUNT ON;
 GO
 
+-- Safely disconnect active sessions before deleting the database if it exists
 IF DB_ID(N'SACL') IS NOT NULL
 BEGIN
-  PRINT N'Existing database [SACL] found. Closing active connections and dropping database...';
+  PRINT N'Existing database [SACL] found. Closing active connections...';
   ALTER DATABASE [SACL] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
-  DROP DATABASE [SACL];
-  PRINT N'Existing database [SACL] dropped cleanly.';
 END;
 GO
 
-IF DB_ID(N'SACL') IS NULL
-BEGIN
-  CREATE DATABASE [SACL];
-  PRINT N'Fresh database [SACL] created successfully.';
-END;
+DROP DATABASE IF EXISTS [SACL];
+GO
+
+PRINT N'Creating fresh database [SACL]...';
+CREATE DATABASE [SACL];
 GO
 
 USE [SACL];
@@ -57,10 +60,10 @@ SET NOCOUNT ON;
 GO
 
 -- ============================================================================
--- SECTION 2: ALL 16 PROJECT TABLES (CREATED IN FOREIGN-KEY DEPENDENCY ORDER)
+-- SECTION 2: ALL 17 PROJECT TABLES (CREATED IN FOREIGN-KEY DEPENDENCY ORDER)
 -- ============================================================================
 
--- 2.1 Companies / OEM Customer Partners (Admin-managed)
+-- 2.1 Companies / OEM Customer Partners (Strictly 1 portal account per company)
 IF OBJECT_ID(N'dbo.Companies', N'U') IS NULL
 BEGIN
   CREATE TABLE dbo.Companies (
@@ -82,12 +85,13 @@ END;
 GO
 
 -- 2.2 Portal Users, JWT RBAC Roles & Self-Service Profile Customization
+-- Note: Reviewers (CFT Team) do not have login access and are stored in dbo.Reviewers.
 IF OBJECT_ID(N'dbo.Users', N'U') IS NULL
 BEGIN
   CREATE TABLE dbo.Users (
     id                  NVARCHAR(64)  NOT NULL CONSTRAINT PK_Users PRIMARY KEY,
     employeeId          NVARCHAR(32)  NOT NULL CONSTRAINT UQ_Users_EmployeeId UNIQUE,
-    username            NVARCHAR(64)  NULL,
+    username            NVARCHAR(150) NULL,
     name                NVARCHAR(150) NOT NULL,
     email               NVARCHAR(150) NOT NULL,
     phone               NVARCHAR(32)  NULL,
@@ -115,7 +119,6 @@ BEGIN
         N'HOD',
         N'HOF',
         N'COF',
-        N'CFT',
         N'CFT_LEADER',
         N'PLANT_HEAD'
       )
@@ -130,7 +133,23 @@ BEGIN
 END;
 GO
 
--- 2.3 Plant Departments & CFT Units
+-- 2.3 Reviewers (CFT Team) Directory — Tracked on Admin Dashboard (No Login IDs)
+IF OBJECT_ID(N'dbo.Reviewers', N'U') IS NULL
+BEGIN
+  CREATE TABLE dbo.Reviewers (
+    id           NVARCHAR(64)  NOT NULL CONSTRAINT PK_Reviewers PRIMARY KEY,
+    name         NVARCHAR(150) NOT NULL,
+    email        NVARCHAR(150) NOT NULL,
+    processArea  NVARCHAR(64)  NOT NULL,
+    createdAt    DATETIME2     NOT NULL CONSTRAINT DF_Reviewers_CreatedAt DEFAULT (SYSUTCDATETIME()),
+    CONSTRAINT CK_Reviewers_ProcessArea CHECK (
+      processArea IN (N'Casting process', N'Machining process')
+    )
+  );
+END;
+GO
+
+-- 2.4 Plant Process Departments
 IF OBJECT_ID(N'dbo.Departments', N'U') IS NULL
 BEGIN
   CREATE TABLE dbo.Departments (
@@ -148,7 +167,7 @@ BEGIN
 END;
 GO
 
--- 2.4 OEM Customers Master (Optionally Linked to a Company Record)
+-- 2.5 OEM Customers Master (Optionally Linked to a Company Record)
 IF OBJECT_ID(N'dbo.Customers', N'U') IS NULL
 BEGIN
   CREATE TABLE dbo.Customers (
@@ -163,7 +182,7 @@ BEGIN
 END;
 GO
 
--- 2.5 Company Manufactured Parts Master (Reflected Across PCRF & Forms 1-7)
+-- 2.6 Company Manufactured Parts Master (Reflected Across PCRF & Forms 1-7)
 IF OBJECT_ID(N'dbo.Parts', N'U') IS NULL
 BEGIN
   CREATE TABLE dbo.Parts (
@@ -190,7 +209,7 @@ BEGIN
 END;
 GO
 
--- 2.6 Master Change Request Workflow Record (10-Stage Lifecycle + Turn-Based stagePhase)
+-- 2.7 Master Change Request Workflow Record (7 Stages + Close-Out Lifecycle)
 IF OBJECT_ID(N'dbo.ChangeRequests', N'U') IS NULL
 BEGIN
   CREATE TABLE dbo.ChangeRequests (
@@ -217,10 +236,9 @@ BEGIN
     CONSTRAINT CK_ChangeRequests_Stage CHECK (
       currentStage IN (
         N'PCRF',
-        N'CHANGE_CHECKLIST',
         N'FEASIBILITY',
         N'RISK_ANALYSIS',
-        N'INTERNAL_APPROVAL',
+        N'CHANGE_CHECKLIST',
         N'TIMING_PLAN',
         N'PTR',
         N'PPAP',
@@ -249,7 +267,7 @@ BEGIN
 END;
 GO
 
--- 2.7 Form 1: Process Change Requisition Form (QF/07/MRO-15)
+-- 2.8 Form 1: Process Change Requisition Form (QF/07/MRO-15)
 IF OBJECT_ID(N'dbo.Form1_PCRF', N'U') IS NULL
 BEGIN
   CREATE TABLE dbo.Form1_PCRF (
@@ -263,7 +281,7 @@ BEGIN
 END;
 GO
 
--- 2.8 Form 2: Feasibility Report for Change Request (QF/07/MRO-02)
+-- 2.9 Form 2: Feasibility Report for Change Request (QF/07/MRO-02)
 IF OBJECT_ID(N'dbo.Form2_Feasibility', N'U') IS NULL
 BEGIN
   CREATE TABLE dbo.Form2_Feasibility (
@@ -277,9 +295,7 @@ BEGIN
 END;
 GO
 
--- 2.9 Form 3: Risk Analysis Check Sheet (QF/07/MKT-14)
--- Stores selected risk analysis metadata; only applicable risk points (HIGH/MEDIUM/LOW)
--- are stored without NA or AP/NAP flags.
+-- 2.10 Form 3: Risk Analysis Check Sheet (QF/07/MKT-14)
 IF OBJECT_ID(N'dbo.Form3_RiskAnalysis', N'U') IS NULL
 BEGIN
   CREATE TABLE dbo.Form3_RiskAnalysis (
@@ -297,7 +313,7 @@ BEGIN
 END;
 GO
 
--- 2.9b Form 3 Selected Risk Analysis Points (Selective Per-Category Items; No NA / No AP-NAP)
+-- 2.11 Form 3 Selected Risk Analysis Points (Selective Per-Category Items; HIGH/MEDIUM/LOW)
 IF OBJECT_ID(N'dbo.Form3_RiskAnalysisItems', N'U') IS NULL
 BEGIN
   CREATE TABLE dbo.Form3_RiskAnalysisItems (
@@ -322,7 +338,7 @@ BEGIN
 END;
 GO
 
--- 2.10 Form 4: Timing Plan (QF/07/MKT-08)
+-- 2.12 Form 4: Timing Plan (QF/07/MKT-08)
 IF OBJECT_ID(N'dbo.Form4_TimingPlan', N'U') IS NULL
 BEGIN
   CREATE TABLE dbo.Form4_TimingPlan (
@@ -336,7 +352,7 @@ BEGIN
 END;
 GO
 
--- 2.11 Form 5: Checklist for Managing and Tracking Change (QF/07/MRO-03 - 4 Pages)
+-- 2.13 Form 5: Checklist for Managing and Tracking Change (QF/07/MRO-03)
 IF OBJECT_ID(N'dbo.Form5_ChangeChecklist', N'U') IS NULL
 BEGIN
   CREATE TABLE dbo.Form5_ChangeChecklist (
@@ -349,7 +365,7 @@ BEGIN
 END;
 GO
 
--- 2.12 Form 6: PTR Initiation Form (QF/07/MRO-16 - PTR 1 -> PTR 2 -> PTR 3)
+-- 2.14 Form 6: PTR Initiation Form (QF/07/MRO-16 - PTR 1 -> PTR 2 -> PTR 3)
 IF OBJECT_ID(N'dbo.Form6_PTR', N'U') IS NULL
 BEGIN
   CREATE TABLE dbo.Form6_PTR (
@@ -365,7 +381,7 @@ BEGIN
 END;
 GO
 
--- 2.13 Form 7: PPAP Initiation Form cum Production Report (QF/07/MRO-05)
+-- 2.15 Form 7: PPAP Initiation Form cum Production Report (QF/07/MRO-05)
 IF OBJECT_ID(N'dbo.Form7_PPAP', N'U') IS NULL
 BEGIN
   CREATE TABLE dbo.Form7_PPAP (
@@ -379,7 +395,7 @@ BEGIN
 END;
 GO
 
--- 2.14 Workflow Notifications
+-- 2.16 Workflow Notifications
 IF OBJECT_ID(N'dbo.Notifications', N'U') IS NULL
 BEGIN
   CREATE TABLE dbo.Notifications (
@@ -397,7 +413,7 @@ BEGIN
 END;
 GO
 
--- 2.15 Immutable Audit Trail Logs
+-- 2.17 Immutable Audit Trail Logs
 IF OBJECT_ID(N'dbo.AuditLogs', N'U') IS NULL
 BEGIN
   CREATE TABLE dbo.AuditLogs (
@@ -415,8 +431,16 @@ END;
 GO
 
 -- ============================================================================
--- SECTION 3: PERFORMANCE INDEXES (GUARDED FOR ZERO SSMS INTELLISENSE ERRORS)
+-- SECTION 3: PERFORMANCE & INTEGRITY INDEXES
 -- ============================================================================
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UQ_Users_OneAccountPerCompany' AND object_id = OBJECT_ID(N'dbo.Users'))
+BEGIN
+  CREATE UNIQUE NONCLUSTERED INDEX UQ_Users_OneAccountPerCompany
+    ON dbo.Users (companyId)
+    WHERE companyId IS NOT NULL;
+END;
+GO
+
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Users_Role_Active' AND object_id = OBJECT_ID(N'dbo.Users'))
 BEGIN
   CREATE NONCLUSTERED INDEX IX_Users_Role_Active
@@ -425,11 +449,27 @@ BEGIN
 END;
 GO
 
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Users_Username' AND object_id = OBJECT_ID(N'dbo.Users'))
+BEGIN
+  CREATE NONCLUSTERED INDEX IX_Users_Username
+    ON dbo.Users (username, active)
+    INCLUDE (employeeId, name, role, facility, changeAccess);
+END;
+GO
+
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Users_CompanyId' AND object_id = OBJECT_ID(N'dbo.Users'))
 BEGIN
   CREATE NONCLUSTERED INDEX IX_Users_CompanyId
     ON dbo.Users (companyId, active)
     INCLUDE (employeeId, username, name, role);
+END;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Reviewers_ProcessArea' AND object_id = OBJECT_ID(N'dbo.Reviewers'))
+BEGIN
+  CREATE NONCLUSTERED INDEX IX_Reviewers_ProcessArea
+    ON dbo.Reviewers (processArea, name)
+    INCLUDE (email);
 END;
 GO
 
@@ -514,10 +554,10 @@ END;
 GO
 
 -- ============================================================================
--- SECTION 4: MANAGEMENT, USER DIRECTORY & ANALYTICS VIEWS
+-- SECTION 4: MANAGEMENT, USER & REVIEWER DIRECTORY & ANALYTICS VIEWS
 -- ============================================================================
 
--- 4.1 User Directory & Profile Overview (Excludes Password Hashes; Includes CFT Reporting Hierarchy)
+-- 4.1 User Directory & Profile Overview (Excludes Password Hashes; Includes Reporting Hierarchy)
 CREATE OR ALTER VIEW dbo.vw_UserDirectory AS
 SELECT
   u.id,
@@ -550,7 +590,18 @@ LEFT JOIN dbo.Companies c ON u.companyId = c.id
 LEFT JOIN dbo.Users mgr   ON u.reportsToUserId = mgr.id;
 GO
 
--- 4.2 Complete 7-Form Interconnected Change Request Overview
+-- 4.2 Reviewers (CFT Team) Directory View for Admin Dashboard (Name & Email ID Only)
+CREATE OR ALTER VIEW dbo.vw_ReviewersDirectory AS
+SELECT
+  r.id,
+  r.name,
+  r.email,
+  r.processArea,
+  r.createdAt
+FROM dbo.Reviewers r;
+GO
+
+-- 4.3 Complete 7-Form Interconnected Change Request Overview
 CREATE OR ALTER VIEW dbo.vw_ChangeRequestOverview AS
 SELECT
   cr.id,
@@ -596,7 +647,7 @@ LEFT JOIN dbo.Form6_PTR f6             ON cr.id = f6.pcrfId
 LEFT JOIN dbo.Form7_PPAP f7            ON cr.id = f7.pcrfId;
 GO
 
--- 4.3 Company / OEM Partner Workload KPIs (Zero NULL-Aggregate Warnings)
+-- 4.4 Company / OEM Partner Workload KPIs
 CREATE OR ALTER VIEW dbo.vw_CompanyUnitKPI AS
 SELECT
   c.id AS companyId,
@@ -616,7 +667,7 @@ LEFT JOIN dbo.Form3_RiskAnalysis f3 ON cr.id = f3.pcrfId
 GROUP BY c.id, c.code, c.name, c.unitName, c.facilityType, c.location, c.active;
 GO
 
--- 4.4 Active Pending Approvals Queue (Includes Turn-Based stagePhase & Facility Scope)
+-- 4.5 Active Pending Approvals Queue (Includes Turn-Based stagePhase & Facility Scope)
 CREATE OR ALTER VIEW dbo.vw_PendingApprovalsQueue AS
 SELECT
   cr.id,
@@ -649,7 +700,7 @@ LEFT JOIN dbo.Form7_PPAP f7           ON cr.id = f7.pcrfId
 WHERE cr.overallStatus NOT IN (N'Closed', N'Rejected');
 GO
 
--- 4.5 Form 3 Risk Analysis Breakdown (Added Risk Points Only — HIGH / MEDIUM / LOW)
+-- 4.6 Form 3 Risk Analysis Breakdown (Added Risk Points Only — HIGH / MEDIUM / LOW)
 CREATE OR ALTER VIEW dbo.vw_RiskAnalysisSummary AS
 SELECT
   cr.id AS pcrfId,
@@ -744,7 +795,7 @@ BEGIN
 END;
 GO
 
--- 5.3 Executive Dashboard KPI Summary (Includes Stage Phase Breakdown)
+-- 5.3 Executive Dashboard KPI Summary (Includes Reviewers & Stage Phase Breakdown)
 CREATE OR ALTER PROCEDURE dbo.sp_GetDashboardSummary
 AS
 BEGIN
@@ -759,7 +810,8 @@ BEGIN
     SUM(CASE WHEN priority = N'Critical' THEN 1 ELSE 0 END) AS criticalPriorityCount,
     (SELECT COUNT(*) FROM dbo.Form3_RiskAnalysis WHERE overallRiskLevel = N'H') AS highRiskCount,
     (SELECT COUNT(*) FROM dbo.Companies WHERE active = 1) AS activeCompaniesCount,
-    (SELECT COUNT(*) FROM dbo.Users WHERE active = 1) AS activeUsersCount
+    (SELECT COUNT(*) FROM dbo.Users WHERE active = 1) AS activeUsersCount,
+    (SELECT COUNT(*) FROM dbo.Reviewers) AS reviewersCount
   FROM dbo.ChangeRequests;
 
   SELECT currentStage, stagePhase, COUNT(*) AS stageCount
@@ -796,7 +848,7 @@ BEGIN
 END;
 GO
 
--- 5.5 Sync Form 3 Selected Risk Analysis Items (Strict HIGH / MEDIUM / LOW; No NA or AP/NAP)
+-- 5.5 Sync Form 3 Selected Risk Analysis Items (Strict HIGH / MEDIUM / LOW)
 CREATE OR ALTER PROCEDURE dbo.sp_SyncForm3RiskItems
   @pcrfId       NVARCHAR(64),
   @conclusion   NVARCHAR(32)  = N'Pending',
@@ -948,11 +1000,10 @@ END;
 GO
 
 -- ============================================================================
--- SECTION 6: SEED DATA — SAKTHI AUTO USERS, OEM CUSTOMER COMPANIES & PARTS
--- Uses idempotent MERGE so partial re-runs never raise duplicate key errors.
+-- SECTION 6: SEED DATA — COMPANIES, 28 USERS, 26 REVIEWERS, DEPTS & PARTS
 -- ============================================================================
 
--- 6.1 Seed OEM Customer Companies
+-- 6.1 Seed 4 OEM Customer Companies
 MERGE dbo.Companies AS target
 USING (VALUES
   (
@@ -987,90 +1038,234 @@ WHEN NOT MATCHED THEN
   VALUES (src.id, src.code, src.name, src.unitName, src.facilityType, src.location, src.gstOrRegNo, src.contactEmail, src.active);
 GO
 
--- 6.2 Seed 9 Internal Sakthi Auto Users (CFT Leader -> CFT Member 1 & CFT Member 2) + 4 Customer Company Portal Users
+-- 6.2 Seed 28 Portal User Accounts (Admin + 2 Approvers + 1 Authoriser + 20 Initiators + 4 Company Accounts)
+-- Note: Default password for all seeded accounts is password123. Zero CFT Reviewer login accounts exist.
 MERGE dbo.Users AS target
 USING (VALUES
-  (
-    N'u-emp', N'EMP101', N'EMP101', N'R. Karthik', N'karthik.r@sakthiauto.com', N'+91 4259 234101',
-    N'EMPLOYEE', N'Both', N'Machine Shop', N'Senior Process Engineer', N'Machine Shop',
-    N'Pollachi Machine Shop Unit I, Tamil Nadu',
-    N'CNC turning, VMC fixture engineering, and 4M process change initiation.',
-    N'RK', 1, 1, NULL, NULL,
-    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
-    1
-  ),
-  (
-    N'u-hod', N'HOD201', N'HOD201', N'S. Muruganandam', N'murugan.s@sakthiauto.com', N'+91 4259 234201',
-    N'HOD', N'Both', N'Machine Shop', N'Head of Department — Machining', N'Machine Shop',
-    N'Pollachi Machine Shop Unit I, Tamil Nadu',
-    N'Department-level technical review and PCRF approval authority for Machining.',
-    N'SM', 1, 1, NULL, NULL,
-    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
-    1
-  ),
-  (
-    N'u-hof', N'HOF301', N'HOF301', N'K. Natarajan', N'natarajan.k@sakthiauto.com', N'+91 4259 234301',
-    N'HOF', N'Both', N'Foundry Operations', N'Head of Foundry (HOF)', N'Foundry',
-    N'Pollachi Foundry Division, Tamil Nadu',
-    N'Melting, SG Iron metallurgy, molding line governance, and foundry change sign-off.',
-    N'KN', 1, 1, NULL, NULL,
-    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
-    1
-  ),
-  (
-    N'u-cof', N'COF302', N'COF302', N'M. Senthil Kumar', N'senthil.m@sakthiauto.com', N'+91 4259 234302',
-    N'COF', N'Both', N'Machining & Assembly', N'Chief of Operations / Facility (COF)', N'Machine Shop',
-    N'Pollachi Operations Complex, Tamil Nadu',
-    N'Cross-plant manufacturing operations, capacity planning, and facility sign-off.',
-    N'MS', 1, 1, NULL, NULL,
-    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
-    1
-  ),
-  (
-    N'u-cftl', N'CFTL01', N'CFTL01', N'D. Prakash Raj', N'prakash.d@sakthiauto.com', N'+91 4259 234501',
-    N'CFT_LEADER', N'Both', N'New Product Development', N'CFT Leader — APQP & Change Control', N'Corporate',
-    N'Pollachi APQP & NPD Center, Tamil Nadu',
-    N'Leads Cross-Functional Team (CFT Member 1 & CFT Member 2), APQP Timing Plans, and customer PPAP sign-offs.',
-    N'DP', 1, 1, NULL, NULL,
-    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
-    1
-  ),
-  (
-    N'u-cft', N'CFT401', N'CFT401', N'P. Anitha', N'anitha.p@sakthiauto.com', N'+91 4259 234401',
-    N'CFT', N'Both', N'Quality Assurance', N'CFT Member 1 — Quality Assurance', N'Quality',
-    N'Pollachi Quality & Metrology Lab, Tamil Nadu',
-    N'Reports to CFT Leader. Feasibility evaluation, 4M Risk Analysis, PTR inspection, and PPAP verification.',
-    N'PA', 1, 1, NULL, N'u-cftl',
-    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
-    1
-  ),
-  (
-    N'u-cft2', N'CFT402', N'CFT402', N'K. Vignesh', N'vignesh.k@sakthiauto.com', N'+91 4259 234402',
-    N'CFT', N'Both', N'Production & Process Engineering', N'CFT Member 2 — Production & Process', N'Machine Shop',
-    N'Pollachi Machine Shop Unit I, Tamil Nadu',
-    N'Reports to CFT Leader. Manufacturing feasibility, tooling readiness, PTR trials, and production run sign-off.',
-    N'KV', 1, 1, NULL, N'u-cftl',
-    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
-    1
-  ),
-  (
-    N'u-ph', N'PH001', N'PH001', N'N. Chandrasekhar', N'chandrasekhar.n@sakthiauto.com', N'+91 4259 234001',
-    N'PLANT_HEAD', N'Both', N'Plant Management', N'Plant Head — Pollachi Operations', N'Corporate',
-    N'Pollachi Plant HQ, Tamil Nadu',
-    N'Executive plant leadership and final internal approval authority for 4M changes.',
-    N'NC', 1, 1, NULL, NULL,
-    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
-    1
-  ),
+  -- System Administrator
   (
     N'u-admin', N'ADM001', N'ADM001', N'V. Balasubramanian', N'admin@sakthiauto.com', N'+91 4259 234100',
     N'ADMIN', N'Both', N'Corporate IT & Systems', N'System Administrator', N'Corporate',
     N'Pollachi Corporate HQ, Tamil Nadu',
-    N'System governance, JWT access control, and plant master administration.',
+    N'System governance, user management, and company tracking.',
     N'VB', 1, 1, NULL, NULL,
     N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
     1
   ),
+  -- A. Casting Process Approver (Foundry CFT Leader)
+  (
+    N'u-cftl-casting', N'CAST_CFTL', N'abdulnassir.j@sakthiauto.com', N'Mr. P.A.J.Abdulnassir', N'abdulnassir.j@sakthiauto.com', N'+91 4259 234210',
+    N'CFT_LEADER', N'Both', N'Casting Process', N'Approver — Casting CFT Leader', N'Foundry',
+    N'Pollachi Foundry Division, Tamil Nadu',
+    N'Casting CFT Leader with full approval rights across Casting process change management forms.',
+    N'PA', 1, 1, NULL, NULL,
+    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
+    1
+  ),
+  -- B. Machining Process Approver (Machine Shop CFT Leader)
+  (
+    N'u-cftl-machining', N'MACH_CFTL', N'mohanasundaram.kg@sakthiauto.com', N'Mr.K.G.Mohanasundaram', N'mohanasundaram.kg@sakthiauto.com', N'+91 4259 234310',
+    N'CFT_LEADER', N'Both', N'Machining Process', N'Approver — Machining CFT Leader', N'Machine Shop',
+    N'Pollachi Machine Shop Unit, Tamil Nadu',
+    N'Machining CFT Leader with full approval rights across Machining process change management forms.',
+    N'KM', 1, 1, NULL, NULL,
+    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
+    1
+  ),
+  -- C. General Authoriser (Plant Head)
+  (
+    N'u-plant-head', N'PLANT_HEAD', N'gt.arasu@sakthiauto.com', N'Mr.G.Thirunavukkarasu', N'gt.arasu@sakthiauto.com', N'+91 4259 234001',
+    N'PLANT_HEAD', N'Both', N'General', N'Authoriser — Plant Head', N'Foundry',
+    N'Pollachi Plant HQ, Tamil Nadu',
+    N'Executive plant leadership and final change request authoriser.',
+    N'GT', 1, 1, NULL, NULL,
+    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
+    1
+  ),
+  -- A. Casting Process Initiators (12 Process Owners)
+  (
+    N'u-init-cast-design', N'CAST_DESIGN', N'cae_sacl@sakthiauto.com', N'Design & Tooling', N'cae_sacl@sakthiauto.com', N'+91 4259 234211',
+    N'EMPLOYEE', N'Both', N'Casting Process', N'Initiator — Design & Tooling', N'Foundry',
+    N'Pollachi Foundry Division, Tamil Nadu',
+    N'Casting design, CAE simulation, pattern, and tooling change initiator.',
+    N'DT', 1, 1, NULL, N'u-cftl-casting',
+    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
+    1
+  ),
+  (
+    N'u-init-cast-qc', N'CAST_QC', N'qc_sacl@sakthiauto.com', N'Quality control', N'qc_sacl@sakthiauto.com', N'+91 4259 234212',
+    N'EMPLOYEE', N'Process', N'Casting Process', N'Initiator — Quality control', N'Foundry',
+    N'Pollachi Foundry Division, Tamil Nadu',
+    N'Casting quality control and metallurgical verification change initiator.',
+    N'QC', 1, 1, NULL, N'u-cftl-casting',
+    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
+    1
+  ),
+  (
+    N'u-init-cast-molding', N'CAST_MOLDING', N'moulding@sakthiauto.com', N'Molding', N'moulding@sakthiauto.com', N'+91 4259 234213',
+    N'EMPLOYEE', N'Process', N'Casting Process', N'Initiator — Molding', N'Foundry',
+    N'Pollachi Foundry Division, Tamil Nadu',
+    N'Foundry molding line process owner.',
+    N'ML', 1, 1, NULL, N'u-cftl-casting',
+    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
+    1
+  ),
+  (
+    N'u-init-cast-sand', N'CAST_SAND', N'foundry_quality@sakthiauto.com', N'Sand plant', N'foundry_quality@sakthiauto.com', N'+91 4259 234214',
+    N'EMPLOYEE', N'Process', N'Casting Process', N'Initiator — Sand plant', N'Foundry',
+    N'Pollachi Foundry Division, Tamil Nadu',
+    N'Green sand preparation and sand plant process owner.',
+    N'SP', 1, 1, NULL, N'u-cftl-casting',
+    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
+    1
+  ),
+  (
+    N'u-init-cast-melting', N'CAST_MELTING', N'ponnusami.a@sakthiauto.com', N'Melting', N'ponnusami.a@sakthiauto.com', N'+91 4259 234215',
+    N'EMPLOYEE', N'Process', N'Casting Process', N'Initiator — Melting', N'Foundry',
+    N'Pollachi Foundry Division, Tamil Nadu',
+    N'Induction furnace melting, charge mix, and pouring process owner.',
+    N'MT', 1, 1, NULL, N'u-cftl-casting',
+    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
+    1
+  ),
+  (
+    N'u-init-cast-core', N'CAST_CORE', N'coreshop@sakthiauto.com', N'Core making', N'coreshop@sakthiauto.com', N'+91 4259 234216',
+    N'EMPLOYEE', N'Process', N'Casting Process', N'Initiator — Core making', N'Foundry',
+    N'Pollachi Foundry Division, Tamil Nadu',
+    N'Core shooter and cold-box/shell core making process owner.',
+    N'CM', 1, 1, NULL, N'u-cftl-casting',
+    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
+    1
+  ),
+  (
+    N'u-init-cast-maint', N'CAST_MAINT', N'baskaran.s@sakthiauto.com', N'Maintenance', N'baskaran.s@sakthiauto.com', N'+91 4259 234217',
+    N'EMPLOYEE', N'Process', N'Casting Process', N'Initiator — Maintenance', N'Foundry',
+    N'Pollachi Foundry Division, Tamil Nadu',
+    N'Foundry equipment, furnace, and molding line maintenance process owner.',
+    N'MN', 1, 1, NULL, N'u-cftl-casting',
+    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
+    1
+  ),
+  (
+    N'u-init-cast-fettling-1', N'CAST_FETTLING_1', N'fettling@sakthiauto.com', N'Fettling (Finishing/Hardness/QA)', N'fettling@sakthiauto.com', N'+91 4259 234218',
+    N'EMPLOYEE', N'Process', N'Casting Process', N'Initiator — Fettling (Finishing/Hardness/QA)', N'Foundry',
+    N'Pollachi Foundry Division, Tamil Nadu',
+    N'Fettling, grinding, shot blasting, and hardness finishing process owner.',
+    N'F1', 1, 1, NULL, N'u-cftl-casting',
+    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
+    1
+  ),
+  (
+    N'u-init-cast-fettling-2', N'CAST_FETTLING_2', N'fdyqa_sacl@sakthiauto.com', N'Fettling (Finishing/Hardness/QA)', N'fdyqa_sacl@sakthiauto.com', N'+91 4259 234219',
+    N'EMPLOYEE', N'Process', N'Casting Process', N'Initiator — Fettling (Finishing/Hardness/QA)', N'Foundry',
+    N'Pollachi Foundry Division, Tamil Nadu',
+    N'Foundry finishing QA, hardness inspection, and gate quality process owner.',
+    N'F2', 1, 1, NULL, N'u-cftl-casting',
+    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
+    1
+  ),
+  (
+    N'u-init-cast-insp-1', N'CAST_INSP_1', N'dispatch@sakthiauto.com', N'Inspection (Visual/NDT)', N'dispatch@sakthiauto.com', N'+91 4259 234220',
+    N'EMPLOYEE', N'Process', N'Casting Process', N'Initiator — Inspection (Visual/NDT)', N'Foundry',
+    N'Pollachi Foundry Division, Tamil Nadu',
+    N'Final visual inspection and casting dispatch quality process owner.',
+    N'I1', 1, 1, NULL, N'u-cftl-casting',
+    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
+    1
+  ),
+  (
+    N'u-init-cast-insp-2', N'CAST_INSP_2', N'ndt@sakthiauto.in', N'Inspection (Visual/NDT)', N'ndt@sakthiauto.in', N'+91 4259 234221',
+    N'EMPLOYEE', N'Process', N'Casting Process', N'Initiator — Inspection (Visual/NDT)', N'Foundry',
+    N'Pollachi Foundry Division, Tamil Nadu',
+    N'NDT ultrasonic, MPI, and radiography casting inspection process owner.',
+    N'I2', 1, 1, NULL, N'u-cftl-casting',
+    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
+    1
+  ),
+  (
+    N'u-init-cast-coating', N'CAST_COATING', N'coating@sakthiauto.com', N'Coating', N'coating@sakthiauto.com', N'+91 4259 234222',
+    N'EMPLOYEE', N'Process', N'Casting Process', N'Initiator — Coating', N'Foundry',
+    N'Pollachi Foundry Division, Tamil Nadu',
+    N'Surface coating and protective treatment process owner.',
+    N'CC', 1, 1, NULL, N'u-cftl-casting',
+    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
+    1
+  ),
+  -- B. Machining Process Initiators (6 Process Owners)
+  (
+    N'u-init-mach-design', N'MACH_DESIGN', N'cncdesign_sacl@sakthiauto.com', N'Design', N'cncdesign_sacl@sakthiauto.com', N'+91 4259 234311',
+    N'EMPLOYEE', N'Both', N'Machining Process', N'Initiator — Design', N'Machine Shop',
+    N'Pollachi Machine Shop Unit, Tamil Nadu',
+    N'Machining fixture, drawing revision, and component engineering initiator.',
+    N'MD', 1, 1, NULL, N'u-cftl-machining',
+    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
+    1
+  ),
+  (
+    N'u-init-mach-tooling', N'MACH_TOOLING', N'mshop.tooling@sakthiauto.com', N'Tooling', N'mshop.tooling@sakthiauto.com', N'+91 4259 234312',
+    N'EMPLOYEE', N'Process', N'Machining Process', N'Initiator — Tooling', N'Machine Shop',
+    N'Pollachi Machine Shop Unit, Tamil Nadu',
+    N'CNC cutting tools, inserts, jigs, and fixture process owner.',
+    N'MT', 1, 1, NULL, N'u-cftl-machining',
+    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
+    1
+  ),
+  (
+    N'u-init-mach-npd', N'MACH_NPD', N'cncqa_sacl@sakthiauto.com', N'NPD', N'cncqa_sacl@sakthiauto.com', N'+91 4259 234313',
+    N'EMPLOYEE', N'Both', N'Machining Process', N'Initiator — NPD', N'Machine Shop',
+    N'Pollachi Machine Shop Unit, Tamil Nadu',
+    N'New Product Development, APQP timing plan, and PPAP initiator.',
+    N'NP', 1, 1, NULL, N'u-cftl-machining',
+    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
+    1
+  ),
+  (
+    N'u-init-mach-qa', N'MACH_QA', N'machineshop_quality@sakthiauto.com', N'QA', N'machineshop_quality@sakthiauto.com', N'+91 4259 234314',
+    N'EMPLOYEE', N'Process', N'Machining Process', N'Initiator — QA', N'Machine Shop',
+    N'Pollachi Machine Shop Unit, Tamil Nadu',
+    N'CMM metrology, gauges, control plan, and machining QA process owner.',
+    N'MQ', 1, 1, NULL, N'u-cftl-machining',
+    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
+    1
+  ),
+  (
+    N'u-init-mach-prod', N'MACH_PROD', N'cncprod_sacl@sakthiauto.com', N'Production', N'cncprod_sacl@sakthiauto.com', N'+91 4259 234315',
+    N'EMPLOYEE', N'Process', N'Machining Process', N'Initiator — Production', N'Machine Shop',
+    N'Pollachi Machine Shop Unit, Tamil Nadu',
+    N'CNC turning and VMC/HMC machining line production process owner.',
+    N'MP', 1, 1, NULL, N'u-cftl-machining',
+    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
+    1
+  ),
+  (
+    N'u-init-mach-maint', N'MACH_MAINT', N'cncmain_sacl@sakthiauto.com', N'Maintenance', N'cncmain_sacl@sakthiauto.com', N'+91 4259 234316',
+    N'EMPLOYEE', N'Process', N'Machining Process', N'Initiator — Maintenance', N'Machine Shop',
+    N'Pollachi Machine Shop Unit, Tamil Nadu',
+    N'CNC/VMC machine maintenance and capability readiness process owner.',
+    N'MM', 1, 1, NULL, N'u-cftl-machining',
+    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
+    1
+  ),
+  -- C. General Initiators (2 Process Owners)
+  (
+    N'u-init-gen-mktg', N'GEN_MKT', N'mktg_sacl@sakthiauto.com', N'Marketing', N'mktg_sacl@sakthiauto.com', N'+91 4259 234401',
+    N'EMPLOYEE', N'Both', N'General', N'Initiator — Marketing', N'Corporate',
+    N'Pollachi Corporate HQ, Tamil Nadu',
+    N'Customer change interface and commercial requisition initiator across Casting & Machining.',
+    N'MK', 1, 1, NULL, N'u-plant-head',
+    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
+    1
+  ),
+  (
+    N'u-init-gen-vae', N'GEN_VAE', N'vae@sakthiauto.com', N'VAE (Quality system)', N'vae@sakthiauto.com', N'+91 4259 234402',
+    N'EMPLOYEE', N'Both', N'General', N'Initiator — VAE (Quality system)', N'Quality',
+    N'Pollachi Quality Systems, Tamil Nadu',
+    N'Quality management system, IATF compliance, and SOP change initiator across Casting & Machining.',
+    N'VQ', 1, 1, NULL, N'u-plant-head',
+    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
+    1
+  ),
+  -- Customer Company Portal Accounts (Strictly 1 account per company)
   (
     N'u-comp-tml', N'TATA_PORTAL', N'TATA_PORTAL', N'A. Deshmukh', N'sqa.tata@tatamotors.com', N'+91 20 6613 2100',
     N'COMPANY', N'Both', N'Passenger Vehicles Sourcing', N'Tata Motors Customer Portal User', N'Machine Shop',
@@ -1116,16 +1311,21 @@ USING (VALUES
 ON UPPER(target.employeeId) = UPPER(src.employeeId)
 WHEN MATCHED THEN
   UPDATE SET
-    target.username        = COALESCE(target.username, src.username),
+    target.username        = COALESCE(src.username, target.username),
+    target.name            = src.name,
+    target.email           = src.email,
     target.role            = src.role,
+    target.department      = src.department,
     target.title           = src.title,
-    target.changeAccess    = COALESCE(target.changeAccess, src.changeAccess),
+    target.facility        = src.facility,
+    target.changeAccess    = src.changeAccess,
     target.companyId       = COALESCE(src.companyId, target.companyId),
     target.reportsToUserId = src.reportsToUserId,
     target.phone           = COALESCE(target.phone, src.phone),
     target.plantLocation   = COALESCE(target.plantLocation, src.plantLocation),
     target.bio             = COALESCE(target.bio, src.bio),
-    target.avatarInitials  = COALESCE(target.avatarInitials, src.avatarInitials)
+    target.avatarInitials  = COALESCE(target.avatarInitials, src.avatarInitials),
+    target.updatedAt       = SYSUTCDATETIME()
 WHEN NOT MATCHED THEN
   INSERT (
     id, employeeId, username, name, email, phone,
@@ -1141,14 +1341,55 @@ WHEN NOT MATCHED THEN
   );
 GO
 
--- 6.3 Seed Sakthi Auto Departments & CFT Units
+-- 6.3 Seed 26 Reviewers (CFT Team) Directory (11 Casting Process + 15 Machining Process)
+MERGE dbo.Reviewers AS target
+USING (VALUES
+  -- Casting process (11)
+  (N'rev-cast-1',  N'Mr.V.M.Krishnan',         N'krishnan.vm@sakthiauto.com',         N'Casting process'),
+  (N'rev-cast-2',  N'Mr.S.Baskaran',           N'baskaran.s@sakthiauto.com',          N'Casting process'),
+  (N'rev-cast-3',  N'Mr.K.G.Mohanasundaram',   N'mohanasundaram.kg@sakthiauto.com',   N'Casting process'),
+  (N'rev-cast-4',  N'Mr.K.Dharmaraja',         N'dharmaraja.k@sakthiauto.com',        N'Casting process'),
+  (N'rev-cast-5',  N'Mr. A.Ponnusami',         N'ponnusami.a@sakthiauto.com',         N'Casting process'),
+  (N'rev-cast-6',  N'Mr.K.Saravanan',          N'saravanank@sakthiauto.com',          N'Casting process'),
+  (N'rev-cast-7',  N'Mr.A.K.Senthilkumar',     N'moulding@sakthiauto.com',            N'Casting process'),
+  (N'rev-cast-8',  N'P.Ravi',                  N'ravi.p@sakthiauto.in',               N'Casting process'),
+  (N'rev-cast-9',  N'Mr.A.K.Senthilkumar',     N'fettling@sakthiauto.com',            N'Casting process'),
+  (N'rev-cast-10', N'Mr.P.Rajaravishankar',    N'rajaravishankar.p@sakthiauto.com',   N'Casting process'),
+  (N'rev-cast-11', N'Mr.R.Sachithanandham',    N'qc_sacl@sakthiauto.com',             N'Casting process'),
+  -- Machining process (15)
+  (N'rev-mach-1',  N'Mr.R.Samidurai',          N'samidurai@sakthiauto.com',           N'Machining process'),
+  (N'rev-mach-2',  N'Mr.S.Periyasamy',         N'periasamys@sakthiauto.com',          N'Machining process'),
+  (N'rev-mach-3',  N'Mr.P.Sanaulla',           N'cncdesign_sacl@sakthiauto.com',      N'Machining process'),
+  (N'rev-mach-4',  N'M.Nagarathinam',          N'nagarathinam.m@sakthiauto.com',      N'Machining process'),
+  (N'rev-mach-5',  N'E.Murugasamy',            N'murugasamy.e@sakthiauto.com',        N'Machining process'),
+  (N'rev-mach-6',  N'P.Paul Rajanayagam',      N'cncprod_sacl@sakthiauto.com',        N'Machining process'),
+  (N'rev-mach-7',  N'E.Sadishkumar',           N'sadishkumar.e@sakthiauto.com',       N'Machining process'),
+  (N'rev-mach-8',  N'Mr.P.Rajaravishankar',    N'rajaravishankar.p@sakthiauto.com',   N'Machining process'),
+  (N'rev-mach-9',  N'Mr.P.Prakash',            N'prakash.p@sakthiauto.com',           N'Machining process'),
+  (N'rev-mach-10', N'Mr.C.Karthikeyan',        N'karthikeyan.c@sakthiauto.com',       N'Machining process'),
+  (N'rev-mach-11', N'Mr.C.Kali Kumara Azhagar',N'kkazhagar.c@sakthiauto.com',         N'Machining process'),
+  (N'rev-mach-12', N'Mr.K.Nagarajan',          N'mshop.tooling@sakthiauto.com',       N'Machining process'),
+  (N'rev-mach-13', N'Mr.Rajamuhamed',          N'coating@sakthiauto.com',             N'Machining process'),
+  (N'rev-mach-14', N'A.Sundhar',               N'mshop.tooling@sakthiauto.com',       N'Machining process'),
+  (N'rev-mach-15', N'Mr.M.Srinivasan',         N'machineshop_quality@sakthiauto.com', N'Machining process')
+) AS src (id, name, email, processArea)
+ON target.id = src.id
+WHEN MATCHED THEN
+  UPDATE SET
+    target.name        = src.name,
+    target.email       = src.email,
+    target.processArea = src.processArea
+WHEN NOT MATCHED THEN
+  INSERT (id, name, email, processArea)
+  VALUES (src.id, src.name, src.email, src.processArea);
+GO
+
+-- 6.4 Seed 3 Process Departments
 MERGE dbo.Departments AS target
 USING (VALUES
-  (N'dept-msh', N'MSH', N'Machine Shop',                  N'Machine Shop', N'S. Muruganandam', 42),
-  (N'dept-fnd', N'FND', N'Foundry Operations',            N'Foundry',      N'K. Natarajan',    58),
-  (N'dept-qa',  N'QA',  N'Quality Assurance & Metrology', N'Quality',      N'P. Anitha',       19),
-  (N'dept-npd', N'NPD', N'New Product Development & CFT', N'Corporate',    N'D. Prakash Raj',  14),
-  (N'dept-tlg', N'TLG', N'Tooling, Jigs & Fixtures',      N'Machine Shop', N'R. Karthik',      16)
+  (N'dept-cast', N'CAST', N'Casting Process',   N'Foundry',      N'Mr. P.A.J.Abdulnassir',  12),
+  (N'dept-mach', N'MACH', N'Machining Process', N'Machine Shop', N'Mr.K.G.Mohanasundaram',  6),
+  (N'dept-gen',  N'GEN',  N'General',           N'Quality',      N'Mr.G.Thirunavukkarasu',  2)
 ) AS src (id, code, name, facility, hodName, memberCount)
 ON target.id = src.id OR UPPER(target.code) = UPPER(src.code)
 WHEN MATCHED THEN
@@ -1162,7 +1403,7 @@ WHEN NOT MATCHED THEN
   VALUES (src.id, src.code, src.name, src.facility, src.hodName, src.memberCount);
 GO
 
--- 6.4 Seed Components Manufactured by Sakthi Auto for OEM Customer Companies
+-- 6.5 Seed Components Manufactured by Sakthi Auto for OEM Customer Companies
 MERGE dbo.Parts AS target
 USING (VALUES
   (
@@ -1225,7 +1466,7 @@ GO
 -- SECTION 7: VERIFICATION & HEALTH CHECK QUERIES
 -- ============================================================================
 
--- 7.1 Verify Active Database Portal Accounts (Internal + CFT Hierarchy + Customer Companies)
+-- 7.1 Verify All 28 Active Portal Login Accounts (0 Reviewer Logins)
 SELECT
   employeeId,
   username,
@@ -1243,22 +1484,28 @@ SELECT
 FROM dbo.vw_UserDirectory
 ORDER BY
   CASE role
-    WHEN N'EMPLOYEE'   THEN 1
-    WHEN N'HOD'        THEN 2
-    WHEN N'HOF'        THEN 3
-    WHEN N'COF'        THEN 4
-    WHEN N'CFT_LEADER' THEN 5
-    WHEN N'CFT'        THEN 6
-    WHEN N'PLANT_HEAD' THEN 7
-    WHEN N'ADMIN'      THEN 8
-    WHEN N'COMPANY'    THEN 9
-    ELSE 10
+    WHEN N'ADMIN'      THEN 1
+    WHEN N'CFT_LEADER' THEN 2
+    WHEN N'PLANT_HEAD' THEN 3
+    WHEN N'EMPLOYEE'   THEN 4
+    WHEN N'COMPANY'    THEN 5
+    ELSE 6
   END,
+  department ASC,
   employeeId ASC;
 
--- 7.2 Row Count Health Check Across All 16 Tables
+-- 7.2 Verify All 26 Reviewers (CFT Team) Shown on Admin Dashboard
+SELECT
+  processArea,
+  name,
+  email
+FROM dbo.vw_ReviewersDirectory
+ORDER BY processArea ASC, id ASC;
+
+-- 7.3 Row Count Health Check Across All 17 Tables
 SELECT N'Companies'                AS TableName, COUNT(*) AS TotalRows FROM dbo.Companies
 UNION ALL SELECT N'Users',                     COUNT(*) FROM dbo.Users
+UNION ALL SELECT N'Reviewers',                 COUNT(*) FROM dbo.Reviewers
 UNION ALL SELECT N'Departments',               COUNT(*) FROM dbo.Departments
 UNION ALL SELECT N'Customers',                 COUNT(*) FROM dbo.Customers
 UNION ALL SELECT N'Parts',                     COUNT(*) FROM dbo.Parts

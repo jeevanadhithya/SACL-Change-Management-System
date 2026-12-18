@@ -114,15 +114,15 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
     e.preventDefault();
 
     if (name.trim().length < 2) {
-      notifyError('Full Name must be at least 2 characters long.');
+      notifyError('Enter a valid full name.');
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      notifyError('Please enter a valid email address.');
+      notifyError('Enter a valid email.');
       return;
     }
     if (!department.trim() || !title.trim()) {
-      notifyError('Department and Designation / Job Title are required.');
+      notifyError('Department and title required.');
       return;
     }
 
@@ -141,9 +141,9 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
         emailNotifications,
         inAppNotifications,
       });
-      notifySuccess('Profile details updated successfully.');
+      notifySuccess('Profile updated.');
     } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Unable to save profile details.');
+      notifyError(err instanceof Error ? err.message : 'Profile update failed.');
     } finally {
       setProfileSaving(false);
     }
@@ -153,24 +153,24 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
     e.preventDefault();
 
     if (!currentPassword.trim()) {
-      notifyError('Please enter your current password.');
+      notifyError('Enter current password.');
       return;
     }
     if (newPassword.trim().length < 4) {
-      notifyError('New password must be at least 4 characters long.');
+      notifyError('Password min 4 characters.');
       return;
     }
     if (newPassword.trim() !== confirmPassword.trim()) {
-      notifyError('New password and confirmation do not match.');
+      notifyError('Passwords do not match.');
       return;
     }
     if (newPassword.trim() === currentPassword.trim()) {
-      notifyError('New password must be different from your current password.');
+      notifyError('Choose a different password.');
       return;
     }
 
     if (!isAdmin || !onChangePassword) {
-      notifyError('Password changes are restricted to System Administrators only.');
+      notifyError('Admin access required.');
       return;
     }
 
@@ -180,9 +180,9 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      notifySuccess('Password updated successfully. Use your new password on your next sign-in.');
+      notifySuccess('Password updated.');
     } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Unable to update password.');
+      notifyError(err instanceof Error ? err.message : 'Password update failed.');
     } finally {
       setPasswordSaving(false);
     }

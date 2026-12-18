@@ -23,9 +23,9 @@ const FORM_OPTIONS: Array<{
 }> = [
   { key: 'complete', label: 'All 7 Forms', code: 'ALL', orientation: 'mixed' },
   { key: 'form1', label: '01 PCRF', code: 'QF/07/MRO-15', orientation: 'portrait' },
-  { key: 'form5', label: '02 Change Tracking', code: 'QF/07/MRO-03', orientation: 'landscape' },
-  { key: 'form2', label: '03 Feasibility', code: 'QF/07/MRO-02', orientation: 'portrait' },
-  { key: 'form3', label: '04 Risk Analysis', code: 'QF/07/MKT-14', orientation: 'portrait' },
+  { key: 'form2', label: '02 Feasibility', code: 'QF/07/MRO-02', orientation: 'portrait' },
+  { key: 'form3', label: '03 Risk Analysis', code: 'QF/07/MKT-14', orientation: 'portrait' },
+  { key: 'form5', label: '04 Change Tracking', code: 'QF/07/MRO-03', orientation: 'landscape' },
   { key: 'form4', label: '05 Timing Plan', code: 'QF/07/MKT-08', orientation: 'landscape' },
   { key: 'form6', label: '06 PTR Form', code: 'QF/07/MRO-16', orientation: 'portrait' },
   { key: 'form7', label: '07 PPAP Report', code: 'QF/07/MRO-05', orientation: 'portrait' },

@@ -2214,9 +2214,9 @@ export function PrintCompleteChangeProcessReport({
   return (
     <>
       <PrintForm1PCRF record={record} isBlankTemplate={isBlankTemplate} />
-      <PrintForm5Checklist record={record} isBlankTemplate={isBlankTemplate} />
       <PrintForm2Feasibility record={record} isBlankTemplate={isBlankTemplate} />
       <PrintForm3RiskAnalysis record={record} isBlankTemplate={isBlankTemplate} />
+      <PrintForm5Checklist record={record} isBlankTemplate={isBlankTemplate} />
       <PrintForm4TimingPlan record={record} isBlankTemplate={isBlankTemplate} />
       <PrintForm6PTR record={record} isBlankTemplate={isBlankTemplate} />
       <PrintForm7PPAP record={record} isBlankTemplate={isBlankTemplate} />

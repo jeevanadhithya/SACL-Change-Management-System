@@ -18,9 +18,11 @@ import {
   canUserApproveStage,
   canUserEditStageForm,
   canUserRaiseChangeType,
+  canUserRaiseFacilityScope,
   canUserSubmitStageForApproval,
   generateChangeRequestNumber,
   getActiveRiskRows,
+  getAllowedFacilityScopes,
   getEffectiveStagePhase,
   getPartCompanyIds,
   getStageApproverLabel,
@@ -76,39 +78,68 @@ function loadDatabase(): DatabaseSchema {
       Array.isArray(parsed.companies) && parsed.companies.length > 0
         ? parsed.companies
         : initial.companies;
+    const legacySeedUserIds = new Set([
+      'u-emp',
+      'u-hod',
+      'u-hof',
+      'u-cof',
+      'u-cftl',
+      'u-cft',
+      'u-cft2',
+      'u-ph',
+      'u-cast-tooling',
+      'u-cast-quality',
+      'u-cast-production',
+      'u-cast-maint',
+      'u-cast-qafinish',
+      'u-cast-coating',
+      'u-mach-tooling',
+      'u-mach-design',
+      'u-mach-npd',
+      'u-mach-qa',
+      'u-mach-prod',
+      'u-mach-maint',
+      'u-gen-marketing',
+      'u-gen-vae',
+    ]);
     const existingUsers =
       Array.isArray(parsed.users) && parsed.users.length > 0 ? parsed.users : initial.users;
-    const users = existingUsers.map((u) => {
+    const seenCompanyIds = new Set<string>();
+    const users: UserAccount[] = [];
+    for (const u of existingUsers) {
+      if (legacySeedUserIds.has(u.id)) continue;
+      if (u.companyId) {
+        if (seenCompanyIds.has(u.companyId)) continue;
+        seenCompanyIds.add(u.companyId);
+      }
       const normalizedRole = normalizeUserRole(u.role);
-      const isLegacyCft1 = u.id === 'u-cft' && u.title === 'CFT Quality Engineer';
-      const defaultReportsTo =
-        u.reportsToUserId !== undefined
-          ? u.reportsToUserId
-          : normalizedRole === 'CFT'
-            ? 'u-cftl'
-            : null;
-      return {
+      // Reviewers (CFT Team) do not hold login accounts
+      if (!u.companyId && normalizedRole === 'CFT') continue;
+      const matchedSeed = initial.users.find((su) => su.id === u.id);
+      users.push({
+        ...(matchedSeed || {}),
         ...u,
         role: u.companyId ? ('COMPANY' as UserRole) : normalizedRole,
-        title: isLegacyCft1 ? 'CFT Member 1 — Quality Assurance' : u.title,
-        reportsToUserId: defaultReportsTo,
-        reportsToName:
-          u.reportsToName !== undefined
-            ? u.reportsToName
-            : defaultReportsTo === 'u-cftl'
-              ? 'D. Prakash Raj'
-              : null,
         changeAccess: normalizeChangeAccess(u.changeAccess),
-      };
-    });
+      });
+    }
     for (const seedUser of initial.users) {
+      if (seedUser.companyId && seenCompanyIds.has(seedUser.companyId)) {
+        continue;
+      }
       if (
         !users.some(
           (u) =>
+            u.id === seedUser.id ||
             u.employeeId.toUpperCase() === seedUser.employeeId.toUpperCase() ||
-            u.id === seedUser.id,
+            (u.username &&
+              seedUser.username &&
+              u.username.toUpperCase() === seedUser.username.toUpperCase()),
         )
       ) {
+        if (seedUser.companyId) {
+          seenCompanyIds.add(seedUser.companyId);
+        }
         users.push(seedUser);
       }
     }
@@ -122,16 +153,39 @@ function loadDatabase(): DatabaseSchema {
         companyIds: cids,
       };
     });
+    const pcrfs = (Array.isArray(parsed.pcrfs) ? parsed.pcrfs : []).map((rec) => {
+      const normalizedCurrentStage =
+        (rec.currentStage as string) === 'INTERNAL_APPROVAL' ? 'TIMING_PLAN' : rec.currentStage;
+      const syncedWorkflow = WORKFLOW_STAGE_ORDER.map((stage) => {
+        const match = (rec.workflow || []).find((w) => w.key === stage.key);
+        return (
+          match || {
+            key: stage.key,
+            label: stage.label,
+            formCode: stage.formCode,
+            status:
+              stage.key === normalizedCurrentStage ? ('IN_PROGRESS' as const) : ('PENDING' as const),
+          }
+        );
+      });
+      return {
+        ...rec,
+        currentStage: normalizedCurrentStage,
+        workflow: syncedWorkflow,
+      };
+    });
+    const legacyDeptIds = new Set(['dept-msh', 'dept-fnd', 'dept-qa', 'dept-npd', 'dept-tlg', 'dept-tool', 'dept-prod']);
+    const existingDepts = Array.isArray(parsed.departments) ? parsed.departments : [];
+    const hasLegacyDepts = existingDepts.some((d) => legacyDeptIds.has(d.id));
     return {
       companies,
       users,
+      reviewers: initial.reviewers,
       departments:
-        Array.isArray(parsed.departments) && parsed.departments.length > 0
-          ? parsed.departments
-          : initial.departments,
+        existingDepts.length > 0 && !hasLegacyDepts ? existingDepts : initial.departments,
       customers: Array.isArray(parsed.customers) ? parsed.customers : [],
       parts,
-      pcrfs: Array.isArray(parsed.pcrfs) ? parsed.pcrfs : [],
+      pcrfs,
       notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
       auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
     };
@@ -267,22 +321,35 @@ function createCompanyAccountInDb(
     return { ok: false, error: 'Password must be at least 4 characters long.' };
   }
 
+  if (company && db.users.some((u) => u.companyId === company.id)) {
+    return {
+      ok: false,
+      error: `Only one login account is permitted per company (${company.code}).`,
+    };
+  }
+
   const normalizedLogin = rawLogin.toUpperCase();
+  const normalizedEmail = (payload.email || '').trim().toUpperCase();
   const duplicate = db.users.some(
     (u) =>
       u.employeeId.toUpperCase() === normalizedLogin ||
-      (u.username && u.username.toUpperCase() === normalizedLogin),
+      (u.username && u.username.toUpperCase() === normalizedLogin) ||
+      (normalizedEmail && u.email && u.email.toUpperCase() === normalizedEmail),
   );
   if (duplicate) {
-    return { ok: false, error: `Username / Employee ID "${rawLogin}" is already registered.` };
+    return { ok: false, error: `Username / E-mail ID "${rawLogin}" is already registered.` };
   }
 
   const validRoles = RBAC_ROLES.ALL_AUTHENTICATED;
   // Strictly enforce JWT role 'COMPANY' for every user attached to a customer company
+  const normalizedPayloadRole = payload.role ? normalizeUserRole(payload.role) : null;
+  if (!company && normalizedPayloadRole === 'CFT') {
+    return { ok: false, error: 'Reviewers do not have login access.' };
+  }
   const role: UserRole = company
     ? 'COMPANY'
-    : payload.role && validRoles.includes(normalizeUserRole(payload.role)) && normalizeUserRole(payload.role) !== 'COMPANY'
-    ? normalizeUserRole(payload.role)
+    : normalizedPayloadRole && validRoles.includes(normalizedPayloadRole) && normalizedPayloadRole !== 'COMPANY'
+    ? normalizedPayloadRole
     : 'EMPLOYEE';
 
   const newUser: UserAccount = {
@@ -292,11 +359,13 @@ function createCompanyAccountInDb(
     name: fullName,
     email:
       payload.email?.trim() ||
-      `${rawLogin.toLowerCase().replace(/[^a-z0-9._-]/g, '')}@sakthiauto.com`,
+      (rawLogin.includes('@')
+        ? rawLogin.toLowerCase()
+        : `${rawLogin.toLowerCase().replace(/[^a-z0-9._-]/g, '')}@sakthiauto.com`),
     role,
     changeAccess: normalizeChangeAccess(payload.changeAccess),
-    department: payload.department?.trim() || (company ? company.unitName : 'Machine Shop'),
-    title: payload.title?.trim() || (company ? `${company.code} Company User` : 'Engineer'),
+    department: payload.department?.trim() || (company ? company.unitName : 'Casting Process'),
+    title: payload.title?.trim() || (company ? `${company.code} Company Login` : 'Process Owner'),
     facility: payload.facility || mapFacilityFromCompany(company?.facilityType),
     companyId: company?.id ?? null,
     companyCode: company?.code ?? null,
@@ -455,7 +524,7 @@ async function startServer() {
     };
 
     const accounts = db.users
-      .filter((u) => u.active)
+      .filter((u) => u.active && u.role !== 'CFT')
       .sort((a, b) => {
         const rankDiff = (roleOrder[a.role] ?? 99) - (roleOrder[b.role] ?? 99);
         if (rankDiff !== 0) return rankDiff;
@@ -470,9 +539,13 @@ async function startServer() {
           id: u.id,
           employeeId: u.employeeId,
           username: u.username || u.employeeId,
+          email: u.email,
           name: u.name,
           role: u.role,
+          changeAccess: normalizeChangeAccess(u.changeAccess),
           title: u.title,
+          department: u.department,
+          facility: u.facility,
           companyCode: company?.code ?? u.companyCode ?? null,
           reportsToUserId: u.reportsToUserId ?? null,
           reportsToName: manager?.name ?? u.reportsToName ?? null,
@@ -482,7 +555,7 @@ async function startServer() {
     res.json({ accounts });
   });
 
-  // Public Authentication: Login by Employee ID or Company Username + Password -> HS256 JWT
+  // Public Authentication: Login by E-mail ID, Username, or Employee ID + Password -> HS256 JWT
   app.post('/api/auth/login', (req, res) => {
     const { employeeId, username, password } = req.body as {
       employeeId?: string;
@@ -491,7 +564,9 @@ async function startServer() {
     };
     const identifier = (employeeId || username || '').trim();
     if (!identifier || !password) {
-      res.status(400).json({ error: 'Username / Employee ID and Password are required.' });
+      res.status(400).json({
+        error: 'Enter User ID and password.',
+      });
       return;
     }
 
@@ -501,16 +576,28 @@ async function startServer() {
       (u) =>
         u.active &&
         (u.employeeId.toUpperCase() === normalized ||
-          (u.username && u.username.toUpperCase() === normalized)),
+          (u.username && u.username.toUpperCase() === normalized) ||
+          (u.email && u.email.toUpperCase() === normalized)),
     );
 
     if (!user) {
-      res.status(401).json({ error: 'Invalid Username / Employee ID or inactive account.' });
+      res.status(401).json({
+        error: 'Account not found.',
+      });
+      return;
+    }
+
+    if (user.role === 'CFT') {
+      res.status(403).json({
+        error: 'Reviewers do not have login access.',
+      });
       return;
     }
 
     if (!verifyPassword(password, user.password)) {
-      res.status(401).json({ error: 'Incorrect password. Please try again.' });
+      res.status(401).json({
+        error: 'Incorrect password.',
+      });
       return;
     }
 
@@ -658,6 +745,13 @@ async function startServer() {
       ? db.companies.find((c) => c.id === payload.companyId) || null
       : null;
 
+    if (company && db.users.some((u) => u.companyId === company.id)) {
+      res.status(409).json({
+        error: `Only one login account is permitted per company (${company.code}).`,
+      });
+      return;
+    }
+
     const result = createCompanyAccountInDb(db, company, {
       ...payload,
       password: payload.password || 'password123',
@@ -701,6 +795,10 @@ async function startServer() {
       res.status(400).json({ error: `Invalid role "${body.role}".` });
       return;
     }
+    if (body.role === 'CFT') {
+      res.status(400).json({ error: 'Reviewers do not have login access.' });
+      return;
+    }
 
     // Prevent admin from deactivating or demoting themselves
     if (existing.id === req.authUser?.id) {
@@ -719,6 +817,16 @@ async function startServer() {
     const linkedCompany = nextCompanyId
       ? db.companies.find((c) => c.id === nextCompanyId) || null
       : null;
+
+    if (
+      linkedCompany &&
+      db.users.some((u) => u.id !== existing.id && u.companyId === linkedCompany.id)
+    ) {
+      res.status(409).json({
+        error: `Only one login account is permitted per company (${linkedCompany.code}).`,
+      });
+      return;
+    }
 
     // Users attached to a customer company strictly hold JWT role 'COMPANY'
     const resolvedRole: UserRole = linkedCompany
@@ -980,7 +1088,14 @@ async function startServer() {
 
       if (req.authUser?.role === 'COMPANY' && req.authUser.companyId !== company.id) {
         res.status(403).json({
-          error: 'You can only create user accounts for your own company.',
+          error: 'You can only manage the login account for your own company.',
+        });
+        return;
+      }
+
+      if (db.users.some((u) => u.companyId === company.id)) {
+        res.status(409).json({
+          error: `Only one login account is permitted per company (${company.code}).`,
         });
         return;
       }
@@ -1037,6 +1152,7 @@ async function startServer() {
         departments: [],
         customers: [],
         parts: ownParts,
+        reviewers: [],
       });
       return;
     }
@@ -1045,6 +1161,7 @@ async function startServer() {
       departments: db.departments,
       customers: db.customers,
       parts: db.parts,
+      reviewers: req.authUser?.role === 'ADMIN' ? db.reviewers : [],
     });
   });
 
@@ -1550,6 +1667,21 @@ async function startServer() {
         return;
       }
 
+      const effectiveFacility = liveUser?.facility ?? req.authUser?.facility;
+      const allowedFacilityScopes = getAllowedFacilityScopes(req.authUser!.role, effectiveFacility);
+      const resolvedFacilityScope = body.facilityScope || allowedFacilityScopes[0] || 'Machine Shop';
+      if (
+        !canUserRaiseFacilityScope(
+          { role: req.authUser!.role, facility: effectiveFacility },
+          resolvedFacilityScope,
+        )
+      ) {
+        res.status(403).json({
+          error: `Your account is only authorized to initiate ${allowedFacilityScopes[0]} change requisitions.`,
+        });
+        return;
+      }
+
       const requestedCompanyId = isCompanyActor
         ? req.authUser!.companyId || undefined
         : body.companyId || req.authUser?.companyId || undefined;
@@ -1602,7 +1734,7 @@ async function startServer() {
         partName: body.partName,
         partNo: body.partNo,
         changeType: resolvedChangeType,
-        facilityScope: body.facilityScope || 'Machine Shop',
+        facilityScope: resolvedFacilityScope,
         classifications: body.classifications?.length ? body.classifications : ['Method'],
         reasonForChange: body.reasonForChange,
         particulars: body.particulars?.trim() || 'Process Parameter Modification',

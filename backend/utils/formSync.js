@@ -1,9 +1,8 @@
 const STAGE_ORDER = [
   'PCRF',
-  'CHANGE_CHECKLIST',
   'FEASIBILITY',
   'RISK_ANALYSIS',
-  'INTERNAL_APPROVAL',
+  'CHANGE_CHECKLIST',
   'TIMING_PLAN',
   'PTR',
   'PPAP',
@@ -13,35 +12,33 @@ const STAGE_ORDER = [
 
 const STAGE_LABELS = {
   PCRF: 'Change Initiation',
-  CHANGE_CHECKLIST: 'Change Tracking',
   FEASIBILITY: 'Feasibility Report',
   RISK_ANALYSIS: 'Risk Analysis',
-  INTERNAL_APPROVAL: 'Unit Head Approval',
+  CHANGE_CHECKLIST: 'Change Tracking',
   TIMING_PLAN: 'Timing Plan',
   PTR: 'PTR Initiation',
   PPAP: 'PPAP Initiation',
-  CLOSEOUT_SOPS: 'SOP & Control Update',
-  CLOSURE: 'Final Closure',
+  CLOSEOUT_SOPS: 'Update SOPs & Controls',
+  CLOSURE: 'Close & Record Impact',
 };
 
 const STAGE_APPROVER_ROLES = {
-  PCRF: ['HOD', 'HOF', 'COF', 'CFT', 'CFT_LEADER', 'ADMIN'],
-  CHANGE_CHECKLIST: ['CFT', 'CFT_LEADER', 'HOD', 'COF', 'ADMIN'],
-  FEASIBILITY: ['CFT', 'CFT_LEADER', 'COF', 'ADMIN'],
-  RISK_ANALYSIS: ['CFT', 'CFT_LEADER', 'ADMIN'],
-  INTERNAL_APPROVAL: ['PLANT_HEAD', 'HOF', 'COF', 'ADMIN'],
-  TIMING_PLAN: ['CFT_LEADER', 'PLANT_HEAD', 'COF', 'ADMIN'],
-  PTR: ['CFT', 'CFT_LEADER', 'HOD', 'ADMIN'],
-  PPAP: ['CFT_LEADER', 'PLANT_HEAD', 'HOF', 'CFT', 'ADMIN'],
+  PCRF: ['HOD', 'HOF', 'COF', 'CFT', 'CFT_LEADER', 'PLANT_HEAD', 'ADMIN'],
+  FEASIBILITY: ['CFT', 'CFT_LEADER', 'PLANT_HEAD', 'COF', 'ADMIN'],
+  RISK_ANALYSIS: ['CFT', 'CFT_LEADER', 'PLANT_HEAD', 'ADMIN'],
+  CHANGE_CHECKLIST: ['CFT', 'CFT_LEADER', 'PLANT_HEAD', 'HOD', 'COF', 'ADMIN'],
+  TIMING_PLAN: ['CFT', 'CFT_LEADER', 'PLANT_HEAD', 'COF', 'ADMIN'],
+  PTR: ['CFT', 'CFT_LEADER', 'PLANT_HEAD', 'HOD', 'ADMIN'],
+  PPAP: ['CFT', 'CFT_LEADER', 'PLANT_HEAD', 'HOF', 'ADMIN'],
   CLOSEOUT_SOPS: ['CFT', 'CFT_LEADER', 'HOD', 'PLANT_HEAD', 'ADMIN'],
-  CLOSURE: ['PLANT_HEAD', 'CFT_LEADER', 'ADMIN'],
+  CLOSURE: ['PLANT_HEAD', 'ADMIN'],
 };
 
 function doesStageRequireInitiatorInput(stageKey) {
   return [
-    'CHANGE_CHECKLIST',
     'FEASIBILITY',
     'RISK_ANALYSIS',
+    'CHANGE_CHECKLIST',
     'TIMING_PLAN',
     'PTR',
     'PPAP',
@@ -62,15 +59,14 @@ function getEffectiveStagePhase(record) {
 function getStageFormKey(stageKey) {
   switch (stageKey) {
     case 'PCRF':
-    case 'INTERNAL_APPROVAL':
       return 'form1';
-    case 'CHANGE_CHECKLIST':
-    case 'CLOSEOUT_SOPS':
-      return 'form5';
     case 'FEASIBILITY':
       return 'form2';
     case 'RISK_ANALYSIS':
       return 'form3';
+    case 'CHANGE_CHECKLIST':
+    case 'CLOSEOUT_SOPS':
+      return 'form5';
     case 'TIMING_PLAN':
       return 'form4';
     case 'PTR':
@@ -88,14 +84,12 @@ function getStageApproverLabel(stageKey, facilityScope) {
       if (facilityScope === 'Foundry') return 'Foundry CFT';
       if (facilityScope === 'Machine Shop') return 'Machine Shop CFT';
       return 'Foundry & Machine Shop CFT';
-    case 'CHANGE_CHECKLIST':
-      return 'CFT / HOD';
     case 'FEASIBILITY':
       return 'CFT Feasibility Gate';
     case 'RISK_ANALYSIS':
       return 'CFT Risk Review';
-    case 'INTERNAL_APPROVAL':
-      return 'Unit Head / Plant Head';
+    case 'CHANGE_CHECKLIST':
+      return 'CFT / HOD';
     case 'TIMING_PLAN':
       return 'CFT Leader / Plant Head';
     case 'PTR':
@@ -105,7 +99,7 @@ function getStageApproverLabel(stageKey, facilityScope) {
     case 'CLOSEOUT_SOPS':
       return 'CFT / HOD Verification';
     case 'CLOSURE':
-      return 'Plant Head / CFT Leader';
+      return 'Plant Head';
     default:
       return 'Approving Authority';
   }
@@ -116,7 +110,7 @@ function canUserEditStageForm(user, record, formKey) {
   if (record.overallStatus === 'Closed' || record.overallStatus === 'Rejected') {
     return user.role === 'ADMIN';
   }
-  if (user.role === 'ADMIN') return true;
+  if (user.role === 'ADMIN' || user.role === 'CFT_LEADER') return true;
   const phase = getEffectiveStagePhase(record);
   const activeFormKey = getStageFormKey(record.currentStage);
 
@@ -148,13 +142,13 @@ function canUserSubmitStageForApproval(user, record) {
 
 function canUserApproveFacilityTrack(user, track) {
   if (!user) return false;
-  if (user.role === 'ADMIN' || user.role === 'CFT_LEADER' || user.role === 'COF') {
+  if (user.role === 'ADMIN' || user.role === 'COF' || user.role === 'PLANT_HEAD') {
     return true;
   }
   if (user.role === 'HOF') {
     return track === 'Foundry' || user.facility === 'Foundry';
   }
-  if (user.role === 'HOD' || user.role === 'CFT') {
+  if (user.role === 'HOD' || user.role === 'CFT' || user.role === 'CFT_LEADER') {
     if (user.facility === 'Foundry') return track === 'Foundry';
     if (user.facility === 'Machine Shop') return track === 'Machine Shop';
     return true;

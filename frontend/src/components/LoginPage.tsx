@@ -11,7 +11,8 @@ import {
 } from 'lucide-react';
 import { api, type PortalAccountOption } from '../api/client';
 import type { UserAccount, UserRole } from '../types/pcms';
-import { notifyError } from '../utils/notify';
+import { notifyError, notifySuccess } from '../utils/notify';
+import { getAllowedProcessLabel } from '../utils/workflow';
 import { AppTooltip } from './ui/Tooltip';
 
 interface LoginPageProps {
@@ -19,13 +20,13 @@ interface LoginPageProps {
 }
 
 const SHORT_ROLE_LABELS: Record<UserRole, string> = {
-  EMPLOYEE: 'Employee',
+  EMPLOYEE: 'Initiator',
   HOD: 'HOD',
   HOF: 'HOF',
   COF: 'COF',
-  CFT: 'CFT Member',
-  CFT_LEADER: 'CFT Leader',
-  PLANT_HEAD: 'Plant Head',
+  CFT: 'Reviewer (CFT)',
+  CFT_LEADER: 'Approver (CFT Leader)',
+  PLANT_HEAD: 'Authoriser (Plant Head)',
   ADMIN: 'Admin',
   COMPANY: 'Company',
 };
@@ -48,7 +49,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
     setAccountsError(null);
     try {
       const { accounts } = await api.getPortalAccounts();
-      setPortalAccounts(accounts || []);
+      setPortalAccounts((accounts || []).filter((acc) => acc.role !== 'CFT'));
     } catch (err) {
       setAccountsError(
         err instanceof Error ? err.message : 'Unable to load database accounts.',
@@ -67,9 +68,10 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
     setLoading(true);
     try {
       const { user } = await api.login(empId, pass);
+      notifySuccess('Successfully logged in.');
       onLoginSuccess(user);
     } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Unable to sign in');
+      notifyError(err instanceof Error ? err.message : 'Login failed.');
     } finally {
       setLoading(false);
     }
@@ -78,7 +80,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!employeeId.trim() || !password.trim()) {
-      notifyError('Please enter both Username / Employee ID and Password.');
+      notifyError('Enter ID and password.');
       return;
     }
     void performLogin(employeeId, password);
@@ -162,7 +164,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
               Sign In
             </h2>
             <p className="text-[11px] leading-4 font-semibold tracking-[0.06em] uppercase text-[#5C6470] mt-1.5">
-              ENTER YOUR USERNAME OR EMPLOYEE ID
+              ENTER YOUR E-MAIL ID OR USER ID
             </p>
           </div>
 
@@ -172,7 +174,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                 htmlFor="login-employee-id"
                 className="block text-[11px] leading-4 font-bold tracking-[0.06em] uppercase text-[#111318] mb-2"
               >
-                USERNAME / EMPLOYEE ID
+                E-MAIL ID / USER ID
               </label>
               <div className="relative flex items-center">
                 <User
@@ -186,7 +188,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                   required
                   value={employeeId}
                   onChange={(e) => setEmployeeId(e.target.value)}
-                  placeholder="Enter Username or Employee ID"
+                  placeholder="Enter E-mail ID or User ID"
                   autoComplete="username"
                   className="w-full h-11 pl-10 pr-4 text-[13.5px] text-[#111318] bg-white border border-[#D4D8E0] rounded-lg placeholder:text-[#98A2B3] hover:border-[#98A2B3] focus:outline-none focus:border-[#F28C00] focus:ring-2 focus:ring-[#F28C00]/15 transition-colors"
                 />
@@ -295,52 +297,44 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                     aria-label="Database portal accounts"
                     className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[296px] overflow-y-auto no-scrollbar pr-0.5"
                   >
-                    {(() => {
-                      let cftMemberSeq = 0;
-                      return portalAccounts.map((acc) => {
-                        const loginCode = acc.username || acc.employeeId;
-                        const isSelected =
-                          employeeId.trim().toUpperCase() === loginCode.toUpperCase();
-                        let roleLabel = SHORT_ROLE_LABELS[acc.role] || acc.role;
-                        if (acc.role === 'CFT') {
-                          cftMemberSeq += 1;
-                          const matchedTitle = acc.title?.match(/CFT Member\s+\d+/i);
-                          roleLabel = matchedTitle ? matchedTitle[0] : `CFT Member ${cftMemberSeq}`;
-                        }
-                        const reportsUnderCftLeader =
-                          acc.role === 'CFT' && Boolean(acc.reportsToUserId || acc.reportsToName);
+                    {portalAccounts.map((acc) => {
+                      const loginCode = acc.username || acc.employeeId;
+                      const isSelected =
+                        employeeId.trim().toLowerCase() === loginCode.toLowerCase();
+                      const roleLabel = SHORT_ROLE_LABELS[acc.role] || acc.role;
+                      const contextLabel = acc.companyCode
+                        ? acc.companyCode
+                        : acc.role === 'EMPLOYEE'
+                        ? getAllowedProcessLabel(acc)
+                        : acc.department || acc.facility || '';
 
-                        return (
-                          <button
-                            key={acc.id}
-                            type="button"
-                            onClick={() => handleSelectPortalAccount(acc)}
-                            className={`w-full min-h-[56px] text-left px-3.5 py-2.5 rounded-lg border flex flex-col justify-center transition-colors cursor-pointer ${
-                              isSelected
-                                ? 'border-[#F28C00] bg-[#FFF6EB]'
-                                : 'border-[#E4E7EC] bg-white hover:border-[#F28C00]/70 hover:bg-[#FAFAFB]'
-                            }`}
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs leading-4 font-bold text-[#111318] truncate">
-                                {reportsUnderCftLeader ? `↳ ${roleLabel}` : roleLabel}
-                              </span>
-                              <span className="text-[11px] leading-4 font-mono font-semibold text-[#F28C00] shrink-0">
-                                {loginCode}
-                              </span>
-                            </div>
-                            <p className="text-[11px] leading-4 text-[#5C6470] truncate mt-0.5">
-                              {acc.name}
-                              {reportsUnderCftLeader
-                                ? ' · Under CFT Leader'
-                                : acc.companyCode
-                                  ? ` · ${acc.companyCode}`
-                                  : ''}
-                            </p>
-                          </button>
-                        );
-                      });
-                    })()}
+                      return (
+                        <button
+                          key={acc.id}
+                          type="button"
+                          onClick={() => handleSelectPortalAccount(acc)}
+                          className={`w-full min-h-[56px] text-left px-3.5 py-2.5 rounded-lg border flex flex-col justify-center transition-colors cursor-pointer ${
+                            isSelected
+                              ? 'border-[#F28C00] bg-[#FFF6EB]'
+                              : 'border-[#E4E7EC] bg-white hover:border-[#F28C00]/70 hover:bg-[#FAFAFB]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs leading-4 font-bold text-[#111318] truncate">
+                              {acc.role === 'EMPLOYEE' ? `${roleLabel} · ${acc.name}` : roleLabel}
+                            </span>
+                            <span className="text-[11px] leading-4 font-mono font-semibold text-[#F28C00] truncate max-w-[55%]">
+                              {loginCode}
+                            </span>
+                          </div>
+                          <p className="text-[11px] leading-4 text-[#5C6470] truncate mt-0.5">
+                            {acc.role === 'EMPLOYEE'
+                              ? contextLabel
+                              : `${acc.name}${contextLabel ? ` · ${contextLabel}` : ''}`}
+                          </p>
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
               </div>

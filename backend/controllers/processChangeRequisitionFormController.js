@@ -250,15 +250,14 @@ exports.createPCRF = async (req, res) => {
         dueDate: body.dueDate || today,
         workflowJson: JSON.stringify([
           { key: 'PCRF', label: 'Change Initiation', formCode: 'QF/07/MRO-15', status: 'IN_PROGRESS' },
-          { key: 'CHANGE_CHECKLIST', label: 'Change Tracking', formCode: 'QF/07/MRO-03', status: 'PENDING' },
           { key: 'FEASIBILITY', label: 'Feasibility Report', formCode: 'QF/07/MRO-02', status: 'PENDING' },
           { key: 'RISK_ANALYSIS', label: 'Risk Analysis', formCode: 'QF/07/MKT-14', status: 'PENDING' },
-          { key: 'INTERNAL_APPROVAL', label: 'Unit Head Approval', formCode: 'QF/07/MRO-15', status: 'PENDING' },
+          { key: 'CHANGE_CHECKLIST', label: 'Change Tracking', formCode: 'QF/07/MRO-03', status: 'PENDING' },
           { key: 'TIMING_PLAN', label: 'Timing Plan', formCode: 'QF/07/MKT-08', status: 'PENDING' },
           { key: 'PTR', label: 'PTR Initiation', formCode: 'QF/07/MRO-16', status: 'PENDING' },
           { key: 'PPAP', label: 'PPAP Initiation', formCode: 'QF/07/MRO-05', status: 'PENDING' },
-          { key: 'CLOSEOUT_SOPS', label: 'SOP & Control Update', formCode: 'QF/07/MRO-03', status: 'PENDING' },
-          { key: 'CLOSURE', label: 'Final Closure', status: 'PENDING' },
+          { key: 'CLOSEOUT_SOPS', label: 'Update SOPs & Controls', formCode: 'QF/07/MRO-03', status: 'PENDING' },
+          { key: 'CLOSURE', label: 'Close & Record Impact', formCode: 'QF/07/MRO-15', status: 'PENDING' },
         ]),
         documentsJson: JSON.stringify([]),
         activityHistoryJson: JSON.stringify([

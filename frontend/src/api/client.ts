@@ -1,6 +1,7 @@
 import { buildApiUrl } from '../config/apiConfig';
 import type {
   AuditLogItem,
+  ChangeAccessPermission,
   ChangeRequestRecord,
   CompanyRecord,
   CustomerRecord,
@@ -8,6 +9,7 @@ import type {
   FormIdentifier,
   NotificationItem,
   PartMasterRecord,
+  ReviewerRecord,
   UserAccount,
   UserRole,
 } from '../types/pcms';
@@ -67,7 +69,11 @@ export interface PortalAccountOption {
   employeeId: string;
   username: string;
   name: string;
+  email?: string;
+  department?: string;
+  facility?: string;
   role: UserRole;
+  changeAccess?: ChangeAccessPermission;
   title?: string;
   companyCode?: string | null;
   reportsToUserId?: string | null;
@@ -199,6 +205,7 @@ export const api = {
       departments: DepartmentRecord[];
       customers: CustomerRecord[];
       parts: PartMasterRecord[];
+      reviewers: ReviewerRecord[];
     }>('/api/master-data');
   },
   createDepartment(payload: Partial<DepartmentRecord>) {

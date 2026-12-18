@@ -4,7 +4,6 @@ import {
   CheckCircle2,
   Cog,
   Eye,
-  EyeOff,
   FileText,
   FolderOpen,
   Mail,
@@ -14,10 +13,8 @@ import {
   Printer,
   ShieldCheck,
   Trash2,
-  UserPlus,
   Users,
 } from 'lucide-react';
-import type { CreateCompanyAccountPayload } from '../api/client';
 import type {
   ChangeRequestRecord,
   CompanyRecord,
@@ -27,7 +24,6 @@ import type {
 import { partBelongsToCompany, WORKFLOW_STAGE_ORDER } from '../utils/workflow';
 import { notifyError, notifySuccess } from '../utils/notify';
 import { RoleDisplayLabel, StatusText } from './ui/StatusBadge';
-import { AppTooltip } from './ui/Tooltip';
 import { Select } from './ui/Select';
 import type { PrintFormSelection } from './print/OfficialFormsPrintTemplates';
 
@@ -37,7 +33,6 @@ interface CompanyDashboardProps {
   users: UserAccount[];
   parts: PartMasterRecord[];
   pcrfs: ChangeRequestRecord[];
-  onCreateCompanyAccount: (companyId: string, payload: CreateCompanyAccountPayload) => Promise<void>;
   onCreatePart: (payload: Partial<PartMasterRecord>) => Promise<void>;
   onDeletePart: (id: string) => Promise<void>;
   onOpenPCRF: (id: string) => void;
@@ -51,7 +46,6 @@ export function CompanyDashboard({
   users,
   parts,
   pcrfs,
-  onCreateCompanyAccount,
   onCreatePart,
   onDeletePart,
   onOpenPCRF,
@@ -61,7 +55,6 @@ export function CompanyDashboard({
   const companyId = company?.id || user.companyId || '';
   const companyCode = company?.code || user.companyCode || 'COMPANY';
   const companyName = company?.name || user.companyName || user.department || 'Customer Company Workspace';
-  const unitName = company?.unitName || user.department || 'Customer Division';
   const facilityScope = company?.facilityType || user.facility || 'Machine Shop';
 
   const companyUsers = users.filter((u) => u.companyId === companyId);
@@ -77,17 +70,7 @@ export function CompanyDashboard({
     })),
   );
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'users' | 'parts' | 'documents'>('overview');
-
-  // Create Company User state (strictly JWT role COMPANY)
-  const [showAddUser, setShowAddUser] = useState(false);
-  const [newUsername, setNewUsername] = useState('');
-  const [newFullName, setNewFullName] = useState('');
-  const [newEmail, setNewEmail] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [showNewPassword, setShowNewPassword] = useState(false);
-  const [newDept, setNewDept] = useState(unitName);
-  const [userSaving, setUserSaving] = useState(false);
+  const [activeTab, setActiveTab] = useState<'overview' | 'account' | 'parts' | 'documents'>('overview');
 
   // Add Manufactured Part state
   const [showAddPart, setShowAddPart] = useState(false);
@@ -107,45 +90,10 @@ export function CompanyDashboard({
   const [partSpecs, setPartSpecs] = useState('');
   const [partSaving, setPartSaving] = useState(false);
 
-  async function handleCreateUser(e: React.FormEvent) {
-    e.preventDefault();
-    if (!companyId) {
-      notifyError('No company unit is linked to this login account.');
-      return;
-    }
-    if (!newUsername.trim() || !newFullName.trim() || newPassword.trim().length < 4) {
-      notifyError('Username, Full Name, and Password (min 4 characters) are required.');
-      return;
-    }
-    setUserSaving(true);
-    try {
-      await onCreateCompanyAccount(companyId, {
-        username: newUsername.trim(),
-        name: newFullName.trim(),
-        email: newEmail.trim() || undefined,
-        password: newPassword.trim(),
-        role: 'COMPANY',
-        department: newDept.trim() || unitName,
-      });
-      notifySuccess(
-        `Created company user "${newUsername.trim()}" for ${companyCode}.`,
-      );
-      setNewUsername('');
-      setNewFullName('');
-      setNewEmail('');
-      setNewPassword('');
-      setShowAddUser(false);
-    } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Unable to create company user.');
-    } finally {
-      setUserSaving(false);
-    }
-  }
-
   async function handleCreateManufacturedPart(e: React.FormEvent) {
     e.preventDefault();
     if (!partNumber.trim() || !partName.trim()) {
-      notifyError('Part Number and Part Name are required.');
+      notifyError('Part number and name required.');
       return;
     }
     setPartSaving(true);
@@ -162,7 +110,7 @@ export function CompanyDashboard({
         processType: partProcess.trim(),
         specifications: partSpecs.trim(),
       });
-      notifySuccess(`Registered part "${partNumber.trim().toUpperCase()} — ${partName.trim()}".`);
+      notifySuccess('Part added.');
       setPartNumber('');
       setPartName('');
       setPartDrawing('');
@@ -172,7 +120,7 @@ export function CompanyDashboard({
       setPartSpecs('');
       setShowAddPart(false);
     } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Unable to register part.');
+      notifyError(err instanceof Error ? err.message : 'Failed to add part.');
     } finally {
       setPartSaving(false);
     }
@@ -192,17 +140,6 @@ export function CompanyDashboard({
         </div>
 
         <div className="flex flex-wrap items-center gap-4 shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('users');
-              setShowAddUser(true);
-            }}
-            className="btn-secondary"
-          >
-            <UserPlus className="w-4 h-4" />
-            <span>Add User</span>
-          </button>
           <button
             type="button"
             onClick={() => onCreatePCRF(companyId || undefined)}
@@ -250,23 +187,8 @@ export function CompanyDashboard({
         </section>
       )}
 
-      {/* 4 KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <button
-          type="button"
-          onClick={() => setActiveTab('users')}
-          className="surface-card p-6 text-left hover:border-[#F28C00] transition-colors cursor-pointer"
-        >
-          <div className="flex items-center justify-between text-xs font-medium text-[#5C6470]">
-            <span>Company Users</span>
-            <Users className="w-4 h-4 text-[#F28C00]" />
-          </div>
-          <p className="kpi-value text-[#111318] mt-4">
-            {companyUsers.length}
-          </p>
-          <p className="text-xs text-[#D97700] font-semibold mt-2">Manage Team Logins →</p>
-        </button>
-
+      {/* 3 KPI Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <button
           type="button"
           onClick={() => setActiveTab('parts')}
@@ -279,7 +201,6 @@ export function CompanyDashboard({
           <p className="kpi-value text-[#D97700] mt-4">
             {companyParts.length}
           </p>
-          <p className="text-xs text-[#5C6470] mt-2">Parts &amp; drawings →</p>
         </button>
 
         <button
@@ -294,7 +215,6 @@ export function CompanyDashboard({
           <p className="kpi-value text-[#111318] mt-4">
             {companyPcrfs.length}
           </p>
-          <p className="text-xs text-[#5C6470] mt-2">Company PCRFs →</p>
         </button>
 
         <div className="surface-card p-6 text-left">
@@ -305,7 +225,6 @@ export function CompanyDashboard({
           <p className="kpi-value text-emerald-700 mt-4">
             {closedPcrfsCount}
           </p>
-          <p className="text-xs text-[#5C6470] mt-2">PPAP &amp; PSW approved</p>
         </div>
       </div>
 
@@ -314,7 +233,7 @@ export function CompanyDashboard({
         {(
           [
             { key: 'overview', label: 'Overview' },
-            { key: 'users', label: `Users (${companyUsers.length})` },
+            { key: 'account', label: 'Company Login' },
             { key: 'parts', label: `Parts (${companyParts.length})` },
             { key: 'documents', label: `Documents (${companyPcrfs.length})` },
           ] as const
@@ -334,186 +253,50 @@ export function CompanyDashboard({
         ))}
       </div>
 
-      {/* SECTION 1: Company Users (Create & View Company Team Users) */}
-      {(activeTab === 'overview' || activeTab === 'users') && (
+      {/* SECTION 1: Single Company Login Account */}
+      {(activeTab === 'overview' || activeTab === 'account') && (
         <section className="surface-card overflow-hidden">
           <div className="surface-header flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-4">
               <div className="w-9 h-9 rounded-lg bg-[#FFF6EB] text-[#D97700] flex items-center justify-center shrink-0">
                 <Users className="w-4 h-4" />
               </div>
-              <div>
-                <h3 className="text-sm font-bold text-[#111318]">
-                  Company Users &amp; Team Accounts ({companyUsers.length})
-                </h3>
-                <p className="text-xs text-[#5C6470]">
-                  Create portal user accounts for {companyName}.
-                </p>
-              </div>
+              <h3 className="text-sm font-bold text-[#111318]">
+                Company Login Account
+              </h3>
             </div>
-            <button
-              type="button"
-              onClick={() => setShowAddUser((v) => !v)}
-              className="btn-dark hover:bg-[#F28C00]"
-            >
-              <UserPlus className="w-4 h-4" />
-              <span>{showAddUser ? 'Close Form' : 'Add Company User'}</span>
-            </button>
           </div>
-
-          {showAddUser && (
-            <form
-              onSubmit={handleCreateUser}
-              className="p-6 bg-[#F8F9FB] border-b border-[#E4E7EC] space-y-6"
-            >
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                <div>
-                  <label htmlFor="cd-user-username" className="field-label">
-                    Username / Login ID *
-                  </label>
-                  <input
-                    id="cd-user-username"
-                    type="text"
-                    value={newUsername}
-                    onChange={(e) => setNewUsername(e.target.value)}
-                    placeholder="e.g., u1_eng02"
-                    className="field-input font-mono"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="cd-user-name" className="field-label">
-                    Full Name *
-                  </label>
-                  <input
-                    id="cd-user-name"
-                    type="text"
-                    value={newFullName}
-                    onChange={(e) => setNewFullName(e.target.value)}
-                    placeholder="e.g., S. Prakash"
-                    className="field-input"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="cd-user-pass" className="field-label">
-                    Initial Password (min 4 chars) *
-                  </label>
-                  <div className="relative flex items-center">
-                    <input
-                      id="cd-user-pass"
-                      type={showNewPassword ? 'text' : 'password'}
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="Set login password"
-                      className="field-input !pr-10"
-                    />
-                    <AppTooltip
-                      content={showNewPassword ? 'Hide password' : 'Show password'}
-                      side="top"
-                    >
-                      <button
-                        type="button"
-                        aria-label={showNewPassword ? 'Hide password' : 'Show password'}
-                        onClick={() => setShowNewPassword((v) => !v)}
-                        className="absolute right-2 w-8 h-8 flex items-center justify-center text-[#5C6470] hover:text-[#111318] cursor-pointer"
-                      >
-                        {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
-                    </AppTooltip>
-                  </div>
-                </div>
-                <div>
-                  <label htmlFor="cd-user-role" className="field-label">
-                    Role
-                  </label>
-                  <input
-                    id="cd-user-role"
-                    type="text"
-                    readOnly
-                    value="Company"
-                    className="field-input bg-[#F4F5F7] text-xs font-bold text-[#D97700] cursor-not-allowed"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="cd-user-dept" className="field-label">
-                    Department / Section
-                  </label>
-                  <input
-                    id="cd-user-dept"
-                    type="text"
-                    value={newDept}
-                    onChange={(e) => setNewDept(e.target.value)}
-                    placeholder={unitName}
-                    className="field-input"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="cd-user-email" className="field-label">
-                    Email Address
-                  </label>
-                  <input
-                    id="cd-user-email"
-                    type="email"
-                    value={newEmail}
-                    onChange={(e) => setNewEmail(e.target.value)}
-                    placeholder="engineer@sakthiauto.com"
-                    className="field-input"
-                  />
-                </div>
-              </div>
-              <div className="flex justify-end gap-4">
-                <button
-                  type="button"
-                  onClick={() => setShowAddUser(false)}
-                  className="btn-secondary"
-                >
-                  Cancel
-                </button>
-                <button type="submit" disabled={userSaving} className="btn-primary">
-                  <UserPlus className="w-4 h-4" />
-                  <span>{userSaving ? 'Creating...' : 'Create Company User'}</span>
-                </button>
-              </div>
-            </form>
-          )}
 
           <div className="overflow-x-auto no-scrollbar">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
                 <tr className="bg-[#F8F9FB] border-b border-[#E4E7EC] text-[11px] font-semibold text-[#5C6470] uppercase tracking-wider">
-                  <th className="h-10 px-6">Username / ID</th>
-                  <th className="h-10 px-4">Full Name &amp; Email</th>
+                  <th className="h-10 px-6">Login ID</th>
+                  <th className="h-10 px-4">Account Holder &amp; Email</th>
                   <th className="h-10 px-4">Role</th>
-                  <th className="h-10 px-4">Department</th>
+                  <th className="h-10 px-4">Unit</th>
                   <th className="h-10 px-6">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E4E7EC]">
-                {companyUsers.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="py-10 px-6 text-center text-xs text-[#5C6470]">
-                      No company users found. Click &ldquo;Add Company User&rdquo; above to add team members.
+                {(companyUsers.length > 0 ? companyUsers.slice(0, 1) : [user]).map((u) => (
+                  <tr key={u.id} className="hover:bg-[#F8F9FB] transition-colors">
+                    <td className="py-4 px-6 font-mono text-xs font-bold text-[#111318]">
+                      {u.username || u.employeeId}
+                    </td>
+                    <td className="py-4 px-4">
+                      <p className="font-semibold text-[#111318]">{u.name}</p>
+                      <p className="text-xs text-[#5C6470] mt-1">{u.email}</p>
+                    </td>
+                    <td className="py-4 px-4 text-xs font-bold text-[#D97700]">
+                      {RoleDisplayLabel(u.role)}
+                    </td>
+                    <td className="py-4 px-4 text-xs text-[#5C6470]">{u.department}</td>
+                    <td className="py-4 px-6 text-xs font-semibold text-emerald-700">
+                      {u.active ? 'Active' : 'Inactive'}
                     </td>
                   </tr>
-                ) : (
-                  companyUsers.map((u) => (
-                    <tr key={u.id} className="hover:bg-[#F8F9FB] transition-colors">
-                      <td className="py-4 px-6 font-mono text-xs font-bold text-[#111318]">
-                        {u.username || u.employeeId}
-                      </td>
-                      <td className="py-4 px-4">
-                        <p className="font-semibold text-[#111318]">{u.name}</p>
-                        <p className="text-xs text-[#5C6470] mt-2">{u.email}</p>
-                      </td>
-                      <td className="py-4 px-4 text-xs font-bold text-[#D97700]">
-                        {RoleDisplayLabel(u.role)}
-                      </td>
-                      <td className="py-4 px-4 text-xs text-[#5C6470]">{u.department}</td>
-                      <td className="py-4 px-6 text-xs font-semibold text-emerald-700">
-                        {u.active ? 'Active' : 'Inactive'}
-                      </td>
-                    </tr>
-                  ))
-                )}
+                ))}
               </tbody>
             </table>
           </div>
@@ -723,10 +506,10 @@ export function CompanyDashboard({
                           onClick={async () => {
                             try {
                               await onDeletePart(pt.id);
-                              notifySuccess(`Removed part "${pt.partNumber}".`);
+                              notifySuccess('Part removed.');
                             } catch (err) {
                               notifyError(
-                                err instanceof Error ? err.message : 'Unable to remove this part.',
+                                err instanceof Error ? err.message : 'Failed to remove part.',
                               );
                             }
                           }}
