@@ -1,10 +1,10 @@
 -- ============================================================================
 -- SAKTHI AUTO COMPONENT LIMITED (SACL) - 4M CHANGE MANAGEMENT SYSTEM (MCMS)
--- Complete Master Database Creation & Seed Script (SQL Server 2019 / 2022 / 2025)
+-- Complete Master Database Creation & Seed Script (SQL Server 2016 / 2019 / 2022 / 2025)
 -- File: mssql/sacl_database.sql
 --
 -- CLEAN REBUILD SCRIPT:
---   SECTION 1 : Delete Existing [SACL] Database (DROP DATABASE IF EXISTS)
+--   SECTION 1 : Safely Delete Existing [SACL] Database (Dynamic Drop Check)
 --               & Recreate Fresh [SACL] Database
 --   SECTION 2 : All 17 Relational Tables (in FK Dependency Order)
 --   SECTION 3 : Performance & Integrity Indexes (Incl. 1 Account Per Company)
@@ -36,19 +36,32 @@ SET QUOTED_IDENTIFIER ON;
 SET NOCOUNT ON;
 GO
 
--- Safely disconnect active sessions before deleting the database if it exists
+-- Safely disconnect active sessions and drop [SACL] if it exists.
+-- Dynamic SQL prevents compile-time Error 911 when [SACL] does not exist yet.
 IF DB_ID(N'SACL') IS NOT NULL
 BEGIN
   PRINT N'Existing database [SACL] found. Closing active connections...';
-  ALTER DATABASE [SACL] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+  EXEC (N'ALTER DATABASE [SACL] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;');
+  PRINT N'Dropping existing database [SACL]...';
+  EXEC (N'DROP DATABASE [SACL];');
 END;
 GO
 
-DROP DATABASE IF EXISTS [SACL];
+IF DB_ID(N'SACL') IS NULL
+BEGIN
+  PRINT N'Creating fresh database [SACL]...';
+  CREATE DATABASE [SACL];
+END;
 GO
 
-PRINT N'Creating fresh database [SACL]...';
-CREATE DATABASE [SACL];
+-- Ensure compatibility level >= 130 on SQL Server 2016+ so JSON functions work cleanly
+IF DB_ID(N'SACL') IS NOT NULL AND CAST(SERVERPROPERTY(N'ProductMajorVersion') AS INT) >= 13
+BEGIN
+  IF EXISTS (SELECT 1 FROM sys.databases WHERE name = N'SACL' AND compatibility_level < 130)
+  BEGIN
+    EXEC (N'ALTER DATABASE [SACL] SET COMPATIBILITY_LEVEL = 130;');
+  END;
+END;
 GO
 
 USE [SACL];
@@ -558,7 +571,10 @@ GO
 -- ============================================================================
 
 -- 4.1 User Directory & Profile Overview (Excludes Password Hashes; Includes Reporting Hierarchy)
-CREATE OR ALTER VIEW dbo.vw_UserDirectory AS
+IF OBJECT_ID(N'dbo.vw_UserDirectory', N'V') IS NOT NULL
+  DROP VIEW dbo.vw_UserDirectory;
+GO
+CREATE VIEW dbo.vw_UserDirectory AS
 SELECT
   u.id,
   u.employeeId,
@@ -591,7 +607,10 @@ LEFT JOIN dbo.Users mgr   ON u.reportsToUserId = mgr.id;
 GO
 
 -- 4.2 Reviewers (CFT Team) Directory View for Admin Dashboard (Name & Email ID Only)
-CREATE OR ALTER VIEW dbo.vw_ReviewersDirectory AS
+IF OBJECT_ID(N'dbo.vw_ReviewersDirectory', N'V') IS NOT NULL
+  DROP VIEW dbo.vw_ReviewersDirectory;
+GO
+CREATE VIEW dbo.vw_ReviewersDirectory AS
 SELECT
   r.id,
   r.name,
@@ -602,7 +621,10 @@ FROM dbo.Reviewers r;
 GO
 
 -- 4.3 Complete 7-Form Interconnected Change Request Overview
-CREATE OR ALTER VIEW dbo.vw_ChangeRequestOverview AS
+IF OBJECT_ID(N'dbo.vw_ChangeRequestOverview', N'V') IS NOT NULL
+  DROP VIEW dbo.vw_ChangeRequestOverview;
+GO
+CREATE VIEW dbo.vw_ChangeRequestOverview AS
 SELECT
   cr.id,
   cr.pcrfNo,
@@ -648,7 +670,10 @@ LEFT JOIN dbo.Form7_PPAP f7            ON cr.id = f7.pcrfId;
 GO
 
 -- 4.4 Company / OEM Partner Workload KPIs
-CREATE OR ALTER VIEW dbo.vw_CompanyUnitKPI AS
+IF OBJECT_ID(N'dbo.vw_CompanyUnitKPI', N'V') IS NOT NULL
+  DROP VIEW dbo.vw_CompanyUnitKPI;
+GO
+CREATE VIEW dbo.vw_CompanyUnitKPI AS
 SELECT
   c.id AS companyId,
   c.code AS companyCode,
@@ -668,7 +693,10 @@ GROUP BY c.id, c.code, c.name, c.unitName, c.facilityType, c.location, c.active;
 GO
 
 -- 4.5 Active Pending Approvals Queue (Includes Turn-Based stagePhase & Facility Scope)
-CREATE OR ALTER VIEW dbo.vw_PendingApprovalsQueue AS
+IF OBJECT_ID(N'dbo.vw_PendingApprovalsQueue', N'V') IS NOT NULL
+  DROP VIEW dbo.vw_PendingApprovalsQueue;
+GO
+CREATE VIEW dbo.vw_PendingApprovalsQueue AS
 SELECT
   cr.id,
   cr.pcrfNo,
@@ -701,7 +729,10 @@ WHERE cr.overallStatus NOT IN (N'Closed', N'Rejected');
 GO
 
 -- 4.6 Form 3 Risk Analysis Breakdown (Added Risk Points Only — HIGH / MEDIUM / LOW)
-CREATE OR ALTER VIEW dbo.vw_RiskAnalysisSummary AS
+IF OBJECT_ID(N'dbo.vw_RiskAnalysisSummary', N'V') IS NOT NULL
+  DROP VIEW dbo.vw_RiskAnalysisSummary;
+GO
+CREATE VIEW dbo.vw_RiskAnalysisSummary AS
 SELECT
   cr.id AS pcrfId,
   cr.pcrfNo,
@@ -730,7 +761,10 @@ GO
 -- ============================================================================
 
 -- 5.1 Self-Service User Profile Update (Restricted to Safe Profile Fields Only)
-CREATE OR ALTER PROCEDURE dbo.sp_UpdateUserProfile
+IF OBJECT_ID(N'dbo.sp_UpdateUserProfile', N'P') IS NOT NULL
+  DROP PROCEDURE dbo.sp_UpdateUserProfile;
+GO
+CREATE PROCEDURE dbo.sp_UpdateUserProfile
   @userId              NVARCHAR(64),
   @name                NVARCHAR(150) = NULL,
   @email               NVARCHAR(150) = NULL,
@@ -768,7 +802,10 @@ END;
 GO
 
 -- 5.2 Fetch Full Change Request + All 7 Forms by ID or PCRF Number
-CREATE OR ALTER PROCEDURE dbo.sp_GetChangeRequestBundle
+IF OBJECT_ID(N'dbo.sp_GetChangeRequestBundle', N'P') IS NOT NULL
+  DROP PROCEDURE dbo.sp_GetChangeRequestBundle;
+GO
+CREATE PROCEDURE dbo.sp_GetChangeRequestBundle
   @pcrfKey NVARCHAR(64)
 AS
 BEGIN
@@ -796,7 +833,10 @@ END;
 GO
 
 -- 5.3 Executive Dashboard KPI Summary (Includes Reviewers & Stage Phase Breakdown)
-CREATE OR ALTER PROCEDURE dbo.sp_GetDashboardSummary
+IF OBJECT_ID(N'dbo.sp_GetDashboardSummary', N'P') IS NOT NULL
+  DROP PROCEDURE dbo.sp_GetDashboardSummary;
+GO
+CREATE PROCEDURE dbo.sp_GetDashboardSummary
 AS
 BEGIN
   SET NOCOUNT ON;
@@ -822,7 +862,10 @@ END;
 GO
 
 -- 5.4 Append Immutable Audit Trail Event
-CREATE OR ALTER PROCEDURE dbo.sp_RecordAuditEvent
+IF OBJECT_ID(N'dbo.sp_RecordAuditEvent', N'P') IS NOT NULL
+  DROP PROCEDURE dbo.sp_RecordAuditEvent;
+GO
+CREATE PROCEDURE dbo.sp_RecordAuditEvent
   @actorId     NVARCHAR(64)  = N'SYSTEM',
   @actorName   NVARCHAR(150),
   @actorRole   NVARCHAR(32),
@@ -849,7 +892,10 @@ END;
 GO
 
 -- 5.5 Sync Form 3 Selected Risk Analysis Items (Strict HIGH / MEDIUM / LOW)
-CREATE OR ALTER PROCEDURE dbo.sp_SyncForm3RiskItems
+IF OBJECT_ID(N'dbo.sp_SyncForm3RiskItems', N'P') IS NOT NULL
+  DROP PROCEDURE dbo.sp_SyncForm3RiskItems;
+GO
+CREATE PROCEDURE dbo.sp_SyncForm3RiskItems
   @pcrfId       NVARCHAR(64),
   @conclusion   NVARCHAR(32)  = N'Pending',
   @formDataJson NVARCHAR(MAX)
@@ -859,8 +905,9 @@ BEGIN
 
   IF ISJSON(@formDataJson) <> 1
   BEGIN
-    THROW 50001, N'Invalid Form 3 JSON payload.', 1;
-  END;
+    RAISERROR(N'Invalid Form 3 JSON payload.', 16, 1);
+    RETURN;
+  END
 
   IF EXISTS (
     SELECT 1
@@ -873,8 +920,9 @@ BEGIN
       AND UPPER(COALESCE(LTRIM(RTRIM(j.riskLevel)), N'')) NOT IN (N'HIGH', N'MEDIUM', N'LOW', N'NA')
   )
   BEGIN
-    THROW 50003, N'Please select a risk level (HIGH, MEDIUM, or LOW) for every added risk point.', 1;
-  END;
+    RAISERROR(N'Please select a risk level (HIGH, MEDIUM, or LOW) for every added risk point.', 16, 1);
+    RETURN;
+  END
 
   DELETE FROM dbo.Form3_RiskAnalysisItems
   WHERE pcrfId = @pcrfId;
@@ -939,7 +987,10 @@ END;
 GO
 
 -- 5.6 Record Mandatory-Comment Stage Approval / Return / Reject Decision
-CREATE OR ALTER PROCEDURE dbo.sp_RecordStageDecision
+IF OBJECT_ID(N'dbo.sp_RecordStageDecision', N'P') IS NOT NULL
+  DROP PROCEDURE dbo.sp_RecordStageDecision;
+GO
+CREATE PROCEDURE dbo.sp_RecordStageDecision
   @pcrfId          NVARCHAR(64),
   @decision        NVARCHAR(16),
   @comments        NVARCHAR(MAX),
@@ -957,18 +1008,21 @@ BEGIN
 
   IF NULLIF(LTRIM(RTRIM(@comments)), N'') IS NULL
   BEGIN
-    THROW 50002, N'Review comments are required before recording a workflow decision.', 1;
-  END;
+    RAISERROR(N'Review comments are required before recording a workflow decision.', 16, 1);
+    RETURN;
+  END
 
   IF UPPER(LTRIM(RTRIM(@decision))) NOT IN (N'APPROVE', N'RETURN', N'REJECT')
   BEGIN
-    THROW 50004, N'Decision must be APPROVE, RETURN, or REJECT.', 1;
-  END;
+    RAISERROR(N'Decision must be APPROVE, RETURN, or REJECT.', 16, 1);
+    RETURN;
+  END
 
   IF ISJSON(@workflowJson) <> 1 OR ISJSON(@historyJson) <> 1
   BEGIN
-    THROW 50005, N'Invalid workflow or activity history JSON payload.', 1;
-  END;
+    RAISERROR(N'Invalid workflow or activity history JSON payload.', 16, 1);
+    RETURN;
+  END
 
   UPDATE dbo.ChangeRequests
   SET
