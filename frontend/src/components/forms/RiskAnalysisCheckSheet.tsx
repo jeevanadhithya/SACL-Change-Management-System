@@ -272,8 +272,8 @@ export function RiskAnalysisCheckSheet({
         {/* Band 1: Title, Component Metadata & Save Action */}
         <div className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E8ECF2]">
           <div className="space-y-1 min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#526075]">
-              <span className="font-mono font-semibold text-[#111318]">QF/07/MKT-14</span>
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#606770]">
+              <span className="font-mono font-semibold text-[#222222]">QF/07/MKT-14</span>
               <span aria-hidden="true">·</span>
               <span className="font-mono">{form.partNo}</span>
               <span aria-hidden="true">·</span>
@@ -282,10 +282,10 @@ export function RiskAnalysisCheckSheet({
               <span className="truncate">{form.customer}</span>
             </div>
             <div className="flex flex-wrap items-center gap-3">
-              <h3 className="text-base font-bold text-[#0F172A]">Risk Analysis Check Sheet</h3>
-              <div className="flex items-center gap-2 text-xs tabular-nums text-[#5C6470]">
-                <span aria-hidden="true" className="text-[#D4D8E0]">|</span>
-                <span className="font-medium text-[#111318]">
+              <h3 className="text-base font-bold text-[#222222]">Risk Analysis Check Sheet</h3>
+              <div className="flex items-center gap-2 text-xs tabular-nums text-[#606770]">
+                <span aria-hidden="true" className="text-[#D1D5DB]">|</span>
+                <span className="font-medium text-[#222222]">
                   {form.riskRows.length} {form.riskRows.length === 1 ? 'risk point' : 'risk points'}
                 </span>
                 {stats.unratedCount > 0 && (
@@ -317,29 +317,29 @@ export function RiskAnalysisCheckSheet({
         {/* Band 2: Compact 4-Column Risk Metrics */}
         <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#E8ECF2] border-b border-[#E8ECF2]">
           <div className="px-6 py-3 flex items-baseline justify-between gap-2">
-            <span className="text-xs font-medium text-[#5C6470]">High Risk</span>
+            <span className="text-xs font-medium text-[#606770]">High Risk</span>
             <span className="text-xl font-bold text-red-600 tabular-nums">{stats.highCount}</span>
           </div>
           <div className="px-6 py-3 flex items-baseline justify-between gap-2">
-            <span className="text-xs font-medium text-[#5C6470]">Medium Risk</span>
-            <span className="text-xl font-bold text-[#D97700] tabular-nums">
+            <span className="text-xs font-medium text-[#606770]">Medium Risk</span>
+            <span className="text-xl font-bold text-[#D97706] tabular-nums">
               {stats.mediumCount}
             </span>
           </div>
           <div className="px-6 py-3 flex items-baseline justify-between gap-2">
-            <span className="text-xs font-medium text-[#5C6470]">Low Risk</span>
+            <span className="text-xs font-medium text-[#606770]">Low Risk</span>
             <span className="text-xl font-bold text-emerald-700 tabular-nums">
               {stats.lowCount}
             </span>
           </div>
           <div className="px-6 py-3 flex items-baseline justify-between gap-2">
-            <span className="text-xs font-medium text-[#5C6470]">Overall Risk</span>
+            <span className="text-xs font-medium text-[#606770]">Overall Risk</span>
             <span
               className={`text-xl font-bold tabular-nums ${
                 form.overallRiskLevel === 'H'
                   ? 'text-red-600'
                   : form.overallRiskLevel === 'M'
-                  ? 'text-[#D97700]'
+                  ? 'text-[#D97706]'
                   : 'text-emerald-700'
               }`}
             >
@@ -355,8 +355,8 @@ export function RiskAnalysisCheckSheet({
             onClick={() => setCategoryFilter('ALL')}
             className={`h-8 px-3 rounded-md text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0 tabular-nums ${
               categoryFilter === 'ALL'
-                ? 'bg-[#121417] text-white'
-                : 'text-[#5C6470] hover:text-[#111318] hover:bg-white'
+                ? 'bg-[#171717] text-white'
+                : 'text-[#606770] hover:text-[#222222] hover:bg-white'
             }`}
           >
             All ({form.riskRows.length})
@@ -371,7 +371,7 @@ export function RiskAnalysisCheckSheet({
                 className={`h-8 px-3 rounded-md text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0 tabular-nums ${
                   categoryFilter === catMeta.category
                     ? 'bg-[#F28C00] text-white'
-                    : 'text-[#5C6470] hover:text-[#111318] hover:bg-white'
+                    : 'text-[#606770] hover:text-[#222222] hover:bg-white'
                 }`}
               >
                 {catMeta.title} ({count})
@@ -403,14 +403,14 @@ export function RiskAnalysisCheckSheet({
             return (
               <section key={catMeta.category} className="surface-card overflow-visible">
                 {/* Category Header */}
-                <div className="px-6 py-4 bg-[#F8FAFC] border-b border-[#E2E6EE] rounded-t-[10px] flex flex-wrap items-center justify-between gap-4">
+                <div className="px-6 py-4 bg-[#F8F9FA] border-b border-[#E5E7EB] rounded-t-[10px] flex flex-wrap items-center justify-between gap-4">
                   <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-                    <span className="font-mono text-xs font-bold text-[#111318]">
+                    <span className="font-mono text-xs font-bold text-[#222222]">
                       {catMeta.code}
                     </span>
-                    <span className="text-[#D4D8E0]">/</span>
-                    <h4 className="text-sm font-bold text-[#111318]">{catMeta.title}</h4>
-                    <span className="text-xs font-medium text-[#5C6470] tabular-nums">
+                    <span className="text-[#D1D5DB]">/</span>
+                    <h4 className="text-sm font-bold text-[#222222]">{catMeta.title}</h4>
+                    <span className="text-xs font-medium text-[#606770] tabular-nums">
                       ({addedItems.length} of {totalAvailable} selected)
                     </span>
                   </div>
@@ -419,7 +419,7 @@ export function RiskAnalysisCheckSheet({
                     <button
                       type="button"
                       onClick={() => setModalCategory(catMeta.category)}
-                      className="btn-secondary h-8 px-3 text-xs border-[#F28C00]/50 text-[#D97700] hover:border-[#F28C00] hover:bg-[#FFF6EB] shrink-0"
+                      className="btn-secondary h-8 px-3 text-xs border-[#F28C00]/50 text-[#D97706] hover:border-[#F28C00] hover:bg-[#FFF7ED] shrink-0"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Add Risk</span>
@@ -436,7 +436,7 @@ export function RiskAnalysisCheckSheet({
                   <div className="overflow-x-auto overflow-y-visible no-scrollbar">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
-                        <tr className="bg-[#F8FAFC] border-b border-[#E2E6EE] text-[11px] font-semibold text-[#526075] uppercase tracking-wider">
+                        <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
                           <th className="h-9 px-4 min-w-[200px]">Risk Point</th>
                           <th className="h-9 px-3 min-w-[180px]">Control Method</th>
                           <th className="h-9 px-3 w-48">
@@ -447,7 +447,7 @@ export function RiskAnalysisCheckSheet({
                           {!readOnly && <th className="h-9 px-4 w-12 text-right" />}
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#E2E6EE]">
+                      <tbody className="divide-y divide-[#E5E7EB]">
                         {addedItems.map((row) => {
                           const catHints = CATEGORY_PLACEHOLDERS[catMeta.category];
                           const isHigh = row.riskLevel === 'HIGH';
@@ -465,10 +465,10 @@ export function RiskAnalysisCheckSheet({
                                   ? 'bg-red-50/40'
                                   : isHigh
                                   ? 'bg-red-50/70'
-                                  : 'hover:bg-[#F8FAFC] transition-colors'
+                                  : 'hover:bg-[#F8F9FA] transition-colors'
                               }
                             >
-                              <td className="py-2.5 px-4 font-semibold text-[#0F172A]">
+                              <td className="py-2.5 px-4 font-semibold text-[#222222]">
                                 <div className="flex items-center gap-1.5">
                                   {isHigh && (
                                     <AlertTriangle className="w-3.5 h-3.5 text-red-600 shrink-0" />
@@ -499,13 +499,13 @@ export function RiskAnalysisCheckSheet({
                                   {isMissingLevel && (
                                     <div
                                       role="alert"
-                                      className="absolute left-0 bottom-full mb-2 z-30 whitespace-nowrap rounded-md bg-[#121417] text-white px-2.5 py-1.5 text-[11px] font-medium shadow-lg flex items-center gap-1.5 pointer-events-none"
+                                      className="absolute left-0 bottom-full mb-2 z-30 whitespace-nowrap rounded-md bg-[#171717] text-white px-2.5 py-1.5 text-[11px] font-medium shadow-lg flex items-center gap-1.5 pointer-events-none"
                                     >
                                       <AlertCircle className="w-3.5 h-3.5 text-[#F28C00] shrink-0" />
                                       <span>Please select a risk level (High, Med, or Low)</span>
                                       <span
                                         aria-hidden="true"
-                                        className="absolute left-5 top-full w-2 h-2 bg-[#121417] rotate-45 -mt-1"
+                                        className="absolute left-5 top-full w-2 h-2 bg-[#171717] rotate-45 -mt-1"
                                       />
                                     </div>
                                   )}
@@ -513,7 +513,7 @@ export function RiskAnalysisCheckSheet({
                                     className={`inline-flex rounded-md border overflow-hidden bg-white transition-all ${
                                       isMissingLevel
                                         ? 'border-red-500 ring-2 ring-red-500/30'
-                                        : 'border-[#D4D8E0]'
+                                        : 'border-[#D1D5DB]'
                                     }`}
                                   >
                                     {(['HIGH', 'MEDIUM', 'LOW'] as const).map((lvl) => {
@@ -532,7 +532,7 @@ export function RiskAnalysisCheckSheet({
                                           className={`h-8 px-2.5 text-[11px] font-bold cursor-pointer transition-colors ${
                                             active
                                               ? activeStyle
-                                              : 'text-[#5C6470] hover:bg-[#F8FAFC]'
+                                              : 'text-[#606770] hover:bg-[#F8F9FA]'
                                           }`}
                                         >
                                           {lvl === 'MEDIUM' ? 'MED' : lvl}
@@ -550,7 +550,7 @@ export function RiskAnalysisCheckSheet({
                                   onChange={(e) =>
                                     updateRow(row.id, { effectOnQCD: e.target.value })
                                   }
-                                  className="w-full h-8 px-2.5 border border-[#D4D8E0] rounded-md bg-white text-xs text-[#111318] hover:border-[#98A2B3]"
+                                  className="w-full h-8 px-2.5 border border-[#D1D5DB] rounded-md bg-white text-xs text-[#222222] hover:border-[#98A2B3]"
                                 >
                                   <option value="">e.g. Quality</option>
                                   <option value="Quality">Quality</option>
@@ -596,9 +596,9 @@ export function RiskAnalysisCheckSheet({
 
         {/* Conclusion & 6 CFT Signatures */}
         <div className="surface-card p-6 space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#E4E7EC]">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#E5E7EB]">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-bold text-[#111318] mr-2">Risk Conclusion:</span>
+              <span className="text-sm font-bold text-[#222222] mr-2">Risk Conclusion:</span>
               {(['Acceptable', 'Not Acceptable', 'Pending'] as const).map((conc) => (
                 <button
                   key={conc}
@@ -610,8 +610,8 @@ export function RiskAnalysisCheckSheet({
                         ? 'bg-emerald-600 text-white border-emerald-600'
                         : conc === 'Not Acceptable'
                         ? 'bg-red-600 text-white border-red-600'
-                        : 'bg-[#111318] text-white border-[#111318]'
-                      : 'bg-white text-[#5C6470] border-[#E4E7EC] hover:border-[#111318]'
+                        : 'bg-[#222222] text-white border-[#222222]'
+                      : 'bg-white text-[#606770] border-[#E5E7EB] hover:border-[#222222]'
                   }`}
                 >
                   {conc}
@@ -620,7 +620,7 @@ export function RiskAnalysisCheckSheet({
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-[#5C6470]">Overall Risk Level:</span>
+              <span className="text-xs font-bold text-[#606770]">Overall Risk Level:</span>
               {(['H', 'L', 'M'] as const).map((lvl) => (
                 <button
                   key={lvl}
@@ -629,7 +629,7 @@ export function RiskAnalysisCheckSheet({
                   className={`w-10 h-8 rounded-lg text-xs font-bold border cursor-pointer transition-colors ${
                     form.overallRiskLevel === lvl
                       ? 'bg-[#F28C00] text-white border-[#F28C00]'
-                      : 'bg-white text-[#111318] border-[#E4E7EC] hover:border-[#111318]'
+                      : 'bg-white text-[#222222] border-[#E5E7EB] hover:border-[#222222]'
                   }`}
                 >
                   {lvl}
@@ -640,10 +640,10 @@ export function RiskAnalysisCheckSheet({
 
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-xs font-bold text-[#5C6470] uppercase tracking-wider">
+              <h4 className="text-xs font-bold text-[#606770] uppercase tracking-wider">
                 6 CFT Members Approval Record (Name &amp; Date)
               </h4>
-              <span className="text-xs text-[#5C6470]">
+              <span className="text-xs text-[#606770]">
                 Automatically populated with approver Name &amp; Date on approval.
               </span>
             </div>
@@ -656,16 +656,16 @@ export function RiskAnalysisCheckSheet({
                     className={`p-4 rounded-lg border space-y-1.5 ${
                       isApproved
                         ? 'bg-emerald-50/70 border-emerald-200'
-                        : 'bg-[#F8F9FB] border-[#E4E7EC]'
+                        : 'bg-[#F8F9FA] border-[#E5E7EB]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-bold text-[#111318]">
+                      <span className="font-bold text-[#222222]">
                         {sig.slot}. {sig.department}
                       </span>
                       <span
                         className={`inline-flex items-center gap-1 text-[11px] font-bold ${
-                          isApproved ? 'text-emerald-700' : 'text-[#5C6470]'
+                          isApproved ? 'text-emerald-700' : 'text-[#606770]'
                         }`}
                       >
                         {isApproved ? (
@@ -679,10 +679,10 @@ export function RiskAnalysisCheckSheet({
                         )}
                       </span>
                     </div>
-                    <p className="text-xs font-semibold text-[#111318]">
+                    <p className="text-xs font-semibold text-[#222222]">
                       {isApproved ? sig.name : 'Pending Approval'}
                     </p>
-                    <p className="text-[11px] font-mono text-[#5C6470]">
+                    <p className="text-[11px] font-mono text-[#606770]">
                       {isApproved && sig.date
                         ? `Approved on ${sig.date}`
                         : 'Date recorded on approval'}

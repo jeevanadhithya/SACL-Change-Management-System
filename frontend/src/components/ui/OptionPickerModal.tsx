@@ -112,32 +112,32 @@ export function OptionPickerModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="option-picker-modal-title"
-      className="fixed inset-0 z-[140] flex items-center justify-center p-4 bg-[#121417]/45 backdrop-blur-[1px]"
+      className="fixed inset-0 z-[140] flex items-center justify-center p-4 bg-[#171717]/45 backdrop-blur-[1px]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-2xl bg-white rounded-xl border border-[#D4D8E0] shadow-[0_24px_48px_-12px_rgba(16,24,40,0.22)] flex flex-col max-h-[82vh] overflow-hidden">
+      <div className="w-full max-w-2xl bg-white rounded-xl border border-[#E5E7EB] shadow-[0_24px_48px_-12px_rgba(17,24,39,0.22)] flex flex-col max-h-[82vh] overflow-hidden">
         {/* Modal Header */}
-        <div className="px-6 py-4 bg-[#F8FAFC] border-b border-[#E2E6EE] flex items-start justify-between gap-4">
+        <div className="px-6 py-4 bg-[#F8F9FA] border-b border-[#E5E7EB] flex items-start justify-between gap-4">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <span className="font-mono text-xs font-bold text-[#D97700]">{code}</span>
-              <span className="text-[#CBD5E1]">/</span>
+              <span className="font-mono text-xs font-bold text-[#D97706]">{code}</span>
+              <span className="text-[#D1D5DB]">/</span>
               <h3
                 id="option-picker-modal-title"
-                className="text-sm font-bold text-[#111318] truncate"
+                className="text-sm font-bold text-[#222222] truncate"
               >
                 {title}
               </h3>
             </div>
-            <p className="text-xs text-[#5C6470] mt-1">{subtitle}</p>
+            <p className="text-xs text-[#606770] mt-1">{subtitle}</p>
           </div>
           <button
             type="button"
             aria-label="Close popup"
             onClick={onClose}
-            className="w-8 h-8 rounded-md flex items-center justify-center text-[#667085] hover:text-[#111318] hover:bg-[#EAECF0] transition-colors shrink-0 cursor-pointer"
+            className="w-8 h-8 rounded-md flex items-center justify-center text-[#606770] hover:text-[#222222] hover:bg-[#E5E7EB] transition-colors shrink-0 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -155,15 +155,15 @@ export function OptionPickerModal({
                   onClick={() => toggleId(opt.id)}
                   className={`flex items-center gap-3 px-3.5 py-2.5 rounded-lg border text-left text-xs transition-colors cursor-pointer ${
                     isChecked
-                      ? 'bg-[#FFF6EB] border-[#F28C00] text-[#111318] font-semibold'
-                      : 'bg-white border-[#E2E6EE] text-[#334155] font-medium hover:border-[#98A2B3] hover:bg-[#F8FAFC]'
+                      ? 'bg-[#FFF7ED] border-[#F28C00] text-[#222222] font-semibold'
+                      : 'bg-white border-[#E5E7EB] text-[#222222] font-medium hover:border-[#9CA3AF] hover:bg-[#F8F9FA]'
                   }`}
                 >
                   <span
                     className={`w-4 h-4 rounded flex items-center justify-center shrink-0 border transition-colors ${
                       isChecked
                         ? 'bg-[#F28C00] border-[#F28C00] text-white'
-                        : 'bg-white border-[#CBD5E1]'
+                        : 'bg-white border-[#D1D5DB]'
                     }`}
                   >
                     {isChecked && <Check className="w-3 h-3 stroke-[2.75]" />}
@@ -175,8 +175,8 @@ export function OptionPickerModal({
           </div>
 
           {/* Add Custom Option */}
-          <div className="pt-4 border-t border-[#E2E6EE] space-y-2">
-            <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#526075]">
+          <div className="pt-4 border-t border-[#E5E7EB] space-y-2">
+            <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#606770]">
               Add Custom Option
             </label>
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
@@ -207,8 +207,8 @@ export function OptionPickerModal({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3.5 bg-[#F8FAFC] border-t border-[#E2E6EE] flex items-center justify-between gap-3">
-          <span className="text-xs font-semibold text-[#526075] tabular-nums">
+        <div className="px-6 py-3.5 bg-[#F8F9FA] border-t border-[#E5E7EB] flex items-center justify-between gap-3">
+          <span className="text-xs font-semibold text-[#606770] tabular-nums">
             {selectedCount} of {allDisplayOptions.length} selected
           </span>
           <div className="flex items-center gap-2.5">

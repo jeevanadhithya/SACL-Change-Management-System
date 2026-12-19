@@ -25,6 +25,8 @@ import { partBelongsToCompany, WORKFLOW_STAGE_ORDER } from '../utils/workflow';
 import { notifyError, notifySuccess } from '../utils/notify';
 import { RoleDisplayLabel, StatusText } from './ui/StatusBadge';
 import { Select } from './ui/Select';
+import { PageHeader } from './ui/PageHeader';
+import { EmptyState } from './ui/EmptyState';
 import type { PrintFormSelection } from './print/OfficialFormsPrintTemplates';
 
 interface CompanyDashboardProps {
@@ -128,18 +130,10 @@ export function CompanyDashboard({
 
   return (
     <div className="space-y-6">
-      {/* Company Workspace Header */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div className="space-y-1">
-          <h2 className="text-[26px] sm:text-[28px] leading-[34px] font-bold text-[#111318] tracking-[-0.02em]">
-            Welcome, {user.name}.
-          </h2>
-          <p className="text-[13.5px] leading-5 text-[#5C6470]">
-            Your {companyName} ({companyCode}) change management workspace · {facilityScope}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-4 shrink-0">
+      <PageHeader
+        title={`Welcome, ${user.name}.`}
+        subtitle={`${companyName} (${companyCode}) · ${facilityScope}`}
+        actions={
           <button
             type="button"
             onClick={() => onCreatePCRF(companyId || undefined)}
@@ -148,38 +142,38 @@ export function CompanyDashboard({
             <Plus className="w-4 h-4" />
             <span>New Change Request</span>
           </button>
-        </div>
-      </div>
+        }
+      />
 
       {/* Company Details Summary Card */}
       {company && (
         <section className="surface-card p-6">
           <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
-            <div className="p-4 rounded-lg bg-[#F8F9FB] space-y-2">
-              <dt className="text-[#5C6470] flex items-center gap-2">
+            <div className="p-4 rounded-lg bg-[#F8F9FA] border border-[#E5E7EB] space-y-1.5">
+              <dt className="text-[#606770] flex items-center gap-2 font-medium">
                 <MapPin className="w-4 h-4 text-[#F28C00] shrink-0" /> Location
               </dt>
-              <dd className="font-bold text-[#111318]">{company.location}</dd>
+              <dd className="font-bold text-[#222222]">{company.location}</dd>
             </div>
-            <div className="p-4 rounded-lg bg-[#F8F9FB] space-y-2">
-              <dt className="text-[#5C6470] flex items-center gap-2">
+            <div className="p-4 rounded-lg bg-[#F8F9FA] border border-[#E5E7EB] space-y-1.5">
+              <dt className="text-[#606770] flex items-center gap-2 font-medium">
                 <Cog className="w-4 h-4 text-[#F28C00] shrink-0" /> Facility Scope
               </dt>
-              <dd className="font-bold text-[#111318]">{company.facilityType}</dd>
+              <dd className="font-bold text-[#222222]">{company.facilityType}</dd>
             </div>
-            <div className="p-4 rounded-lg bg-[#F8F9FB] space-y-2">
-              <dt className="text-[#5C6470] flex items-center gap-2">
+            <div className="p-4 rounded-lg bg-[#F8F9FA] border border-[#E5E7EB] space-y-1.5">
+              <dt className="text-[#606770] flex items-center gap-2 font-medium">
                 <ShieldCheck className="w-4 h-4 text-[#F28C00] shrink-0" /> GST / Reg. No.
               </dt>
-              <dd className="font-mono font-bold text-[#111318]">
+              <dd className="font-mono font-bold text-[#222222]">
                 {company.gstOrRegNo || 'Not specified'}
               </dd>
             </div>
-            <div className="p-4 rounded-lg bg-[#F8F9FB] space-y-2">
-              <dt className="text-[#5C6470] flex items-center gap-2">
+            <div className="p-4 rounded-lg bg-[#F8F9FA] border border-[#E5E7EB] space-y-1.5">
+              <dt className="text-[#606770] flex items-center gap-2 font-medium">
                 <Mail className="w-4 h-4 text-[#F28C00] shrink-0" /> Contact Email
               </dt>
-              <dd className="font-bold text-[#111318] truncate">
+              <dd className="font-bold text-[#222222] truncate">
                 {company.contactEmail || user.email}
               </dd>
             </div>
@@ -188,48 +182,42 @@ export function CompanyDashboard({
       )}
 
       {/* 3 KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
         <button
           type="button"
           onClick={() => setActiveTab('parts')}
-          className="surface-card p-6 text-left hover:border-[#F28C00] transition-colors cursor-pointer"
+          className="surface-card-interactive p-5 text-left cursor-pointer"
         >
-          <div className="flex items-center justify-between text-xs font-medium text-[#5C6470]">
+          <div className="flex items-center justify-between text-xs font-semibold text-[#606770]">
             <span>Manufactured Parts</span>
             <Package className="w-4 h-4 text-[#F28C00]" />
           </div>
-          <p className="kpi-value text-[#D97700] mt-4">
-            {companyParts.length}
-          </p>
+          <p className="kpi-value text-[#D97706] mt-3 tabular-nums">{companyParts.length}</p>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('overview')}
-          className="surface-card p-6 text-left hover:border-[#F28C00] transition-colors cursor-pointer"
+          className="surface-card-interactive p-5 text-left cursor-pointer"
         >
-          <div className="flex items-center justify-between text-xs font-medium text-[#5C6470]">
+          <div className="flex items-center justify-between text-xs font-semibold text-[#606770]">
             <span>Change Requests</span>
-            <FileText className="w-4 h-4 text-[#111318]" />
+            <FileText className="w-4 h-4 text-[#222222]" />
           </div>
-          <p className="kpi-value text-[#111318] mt-4">
-            {companyPcrfs.length}
-          </p>
+          <p className="kpi-value text-[#222222] mt-3 tabular-nums">{companyPcrfs.length}</p>
         </button>
 
-        <div className="surface-card p-6 text-left">
-          <div className="flex items-center justify-between text-xs font-medium text-[#5C6470]">
+        <div className="surface-card p-5 text-left">
+          <div className="flex items-center justify-between text-xs font-semibold text-[#606770]">
             <span>Completed &amp; Closed</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            <CheckCircle2 className="w-4 h-4 text-[#16A34A]" />
           </div>
-          <p className="kpi-value text-emerald-700 mt-4">
-            {closedPcrfsCount}
-          </p>
+          <p className="kpi-value text-[#16A34A] mt-3 tabular-nums">{closedPcrfsCount}</p>
         </div>
       </div>
 
       {/* Navigation Tabs */}
-      <div className="surface-card flex flex-wrap items-center gap-2 p-2 w-fit">
+      <div className="surface-card flex flex-wrap items-center gap-1.5 p-1.5 w-fit">
         {(
           [
             { key: 'overview', label: 'Overview' },
@@ -242,10 +230,10 @@ export function CompanyDashboard({
             key={t.key}
             type="button"
             onClick={() => setActiveTab(t.key)}
-            className={`h-9 px-4 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+            className={`h-9 px-4 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
               activeTab === t.key
-                ? 'bg-[#121417] text-white'
-                : 'text-[#5C6470] hover:text-[#111318] hover:bg-[#F8F9FB]'
+                ? 'bg-[#171717] text-white'
+                : 'text-[#606770] hover:text-[#222222] hover:bg-[#F5F6F7]'
             }`}
           >
             {t.label}
@@ -257,20 +245,18 @@ export function CompanyDashboard({
       {(activeTab === 'overview' || activeTab === 'account') && (
         <section className="surface-card overflow-hidden">
           <div className="surface-header flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <div className="w-9 h-9 rounded-lg bg-[#FFF6EB] text-[#D97700] flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-lg bg-[#FFF7ED] text-[#D97706] flex items-center justify-center shrink-0 border border-[#FED7AA]">
                 <Users className="w-4 h-4" />
               </div>
-              <h3 className="text-sm font-bold text-[#111318]">
-                Company Login Account
-              </h3>
+              <h3 className="text-[15px] font-bold text-[#222222]">Company Login Account</h3>
             </div>
           </div>
 
           <div className="overflow-x-auto no-scrollbar">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="bg-[#F8F9FB] border-b border-[#E4E7EC] text-[11px] font-semibold text-[#5C6470] uppercase tracking-wider">
+                <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
                   <th className="h-10 px-6">Login ID</th>
                   <th className="h-10 px-4">Account Holder &amp; Email</th>
                   <th className="h-10 px-4">Role</th>
@@ -278,21 +264,21 @@ export function CompanyDashboard({
                   <th className="h-10 px-6">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E4E7EC]">
+              <tbody className="divide-y divide-[#E5E7EB]">
                 {(companyUsers.length > 0 ? companyUsers.slice(0, 1) : [user]).map((u) => (
-                  <tr key={u.id} className="hover:bg-[#F8F9FB] transition-colors">
-                    <td className="py-4 px-6 font-mono text-xs font-bold text-[#111318]">
+                  <tr key={u.id} className="hover:bg-[#F8F9FA] transition-colors">
+                    <td className="py-4 px-6 font-mono text-xs font-bold text-[#222222]">
                       {u.username || u.employeeId}
                     </td>
                     <td className="py-4 px-4">
-                      <p className="font-semibold text-[#111318]">{u.name}</p>
-                      <p className="text-xs text-[#5C6470] mt-1">{u.email}</p>
+                      <p className="font-semibold text-[#222222]">{u.name}</p>
+                      <p className="text-xs text-[#606770] mt-0.5">{u.email}</p>
                     </td>
-                    <td className="py-4 px-4 text-xs font-bold text-[#D97700]">
+                    <td className="py-4 px-4 text-xs font-bold text-[#D97706]">
                       {RoleDisplayLabel(u.role)}
                     </td>
-                    <td className="py-4 px-4 text-xs text-[#5C6470]">{u.department}</td>
-                    <td className="py-4 px-6 text-xs font-semibold text-emerald-700">
+                    <td className="py-4 px-4 text-xs text-[#606770]">{u.department}</td>
+                    <td className="py-4 px-6 text-xs font-semibold text-[#16A34A]">
                       {u.active ? 'Active' : 'Inactive'}
                     </td>
                   </tr>
@@ -307,17 +293,15 @@ export function CompanyDashboard({
       {(activeTab === 'overview' || activeTab === 'parts') && (
         <section className="surface-card overflow-hidden">
           <div className="surface-header flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <div className="w-9 h-9 rounded-lg bg-[#FFF6EB] text-[#D97700] flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-lg bg-[#FFF7ED] text-[#D97706] flex items-center justify-center shrink-0 border border-[#FED7AA]">
                 <Package className="w-4 h-4" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-[#111318]">
+                <h3 className="text-[15px] font-bold text-[#222222]">
                   Manufactured Parts ({companyParts.length})
                 </h3>
-                <p className="text-xs text-[#5C6470]">
-                  Components supplied to {companyName}.
-                </p>
+                <p className="text-xs text-[#606770]">Components supplied to {companyName}.</p>
               </div>
             </div>
             <button
@@ -333,12 +317,12 @@ export function CompanyDashboard({
           {showAddPart && (
             <form
               onSubmit={handleCreateManufacturedPart}
-              className="p-6 bg-[#F8F9FB] border-b border-[#E4E7EC] space-y-6"
+              className="p-6 bg-[#F8F9FA] border-b border-[#E5E7EB] space-y-6"
             >
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div>
                   <label htmlFor="cd-part-no" className="field-label">
-                    Part Number *
+                    Part Number <span className="text-[#DC2626]">*</span>
                   </label>
                   <input
                     id="cd-part-no"
@@ -351,7 +335,7 @@ export function CompanyDashboard({
                 </div>
                 <div>
                   <label htmlFor="cd-part-name" className="field-label">
-                    Part Name *
+                    Part Name <span className="text-[#DC2626]">*</span>
                   </label>
                   <input
                     id="cd-part-name"
@@ -443,7 +427,7 @@ export function CompanyDashboard({
                   />
                 </div>
               </div>
-              <div className="flex justify-end gap-4">
+              <div className="flex justify-end gap-3">
                 <button
                   type="button"
                   onClick={() => setShowAddPart(false)}
@@ -462,7 +446,7 @@ export function CompanyDashboard({
           <div className="overflow-x-auto no-scrollbar">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="bg-[#F8F9FB] border-b border-[#E4E7EC] text-[11px] font-semibold text-[#5C6470] uppercase tracking-wider">
+                <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
                   <th className="h-10 px-6">Part No.</th>
                   <th className="h-10 px-4">Drawing No.</th>
                   <th className="h-10 px-4">Component Name</th>
@@ -472,32 +456,35 @@ export function CompanyDashboard({
                   <th className="h-10 px-6 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E4E7EC]">
+              <tbody className="divide-y divide-[#E5E7EB]">
                 {companyParts.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-10 px-6 text-center text-xs text-[#5C6470]">
-                      No manufactured components registered for {companyCode}.
+                    <td colSpan={7} className="p-0">
+                      <EmptyState
+                        compact
+                        icon={Package}
+                        title={`No manufactured components for ${companyCode}`}
+                        description="Add manufactured parts to link them when raising change requests."
+                      />
                     </td>
                   </tr>
                 ) : (
                   companyParts.map((pt) => (
-                    <tr key={pt.id} className="hover:bg-[#F8F9FB] transition-colors">
-                      <td className="py-4 px-6 font-mono text-xs font-bold text-[#111318] whitespace-nowrap">
+                    <tr key={pt.id} className="hover:bg-[#F8F9FA] transition-colors">
+                      <td className="py-4 px-6 font-mono text-xs font-bold text-[#222222] whitespace-nowrap">
                         {pt.partNumber}
                       </td>
-                      <td className="py-4 px-4 font-mono text-xs text-[#5C6470] whitespace-nowrap">
+                      <td className="py-4 px-4 font-mono text-xs text-[#606770] whitespace-nowrap">
                         {pt.drawingNumber || '—'}
                       </td>
-                      <td className="py-4 px-4 font-semibold text-[#111318]">
-                        {pt.partName}
-                      </td>
-                      <td className="py-4 px-4 text-xs text-[#111318]">
+                      <td className="py-4 px-4 font-semibold text-[#222222]">{pt.partName}</td>
+                      <td className="py-4 px-4 text-xs text-[#222222]">
                         {pt.materialGrade || '—'}
                       </td>
-                      <td className="py-4 px-4 text-xs text-[#5C6470]">
+                      <td className="py-4 px-4 text-xs text-[#606770]">
                         {pt.processType || '—'}
                       </td>
-                      <td className="py-4 px-4 font-mono text-xs font-bold text-[#D97700] whitespace-nowrap">
+                      <td className="py-4 px-4 font-mono text-xs font-bold text-[#D97706] whitespace-nowrap">
                         {pt.currentRevision}
                       </td>
                       <td className="py-4 px-6 text-right whitespace-nowrap">
@@ -513,7 +500,7 @@ export function CompanyDashboard({
                               );
                             }
                           }}
-                          className="btn-compact border border-red-200 bg-white text-red-600 hover:bg-red-50"
+                          className="btn-compact border border-[#FCA5A5] bg-white text-[#DC2626] hover:bg-[#FEF2F2]"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                           <span>Remove</span>
@@ -532,16 +519,16 @@ export function CompanyDashboard({
       {activeTab === 'overview' && (
         <section className="surface-card overflow-hidden">
           <div className="surface-header flex items-center justify-between gap-4">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               <FileText className="w-4 h-4 text-[#F28C00]" />
-              <h3 className="text-sm font-bold text-[#111318]">
+              <h3 className="text-[15px] font-bold text-[#222222]">
                 Company Change Requests ({companyPcrfs.length})
               </h3>
             </div>
             <button
               type="button"
               onClick={() => onCreatePCRF(companyId || undefined)}
-              className="btn-compact bg-[#121417] hover:bg-[#F28C00] text-white"
+              className="btn-compact bg-[#171717] hover:bg-[#F28C00] text-white"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>New Request</span>
@@ -550,7 +537,7 @@ export function CompanyDashboard({
           <div className="overflow-x-auto no-scrollbar">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="bg-[#F8F9FB] border-b border-[#E4E7EC] text-[11px] font-semibold text-[#5C6470] uppercase tracking-wider">
+                <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
                   <th className="h-10 px-6">PCRF No.</th>
                   <th className="h-10 px-4">Part &amp; Customer</th>
                   <th className="h-10 px-4">Active Stage</th>
@@ -558,11 +545,16 @@ export function CompanyDashboard({
                   <th className="h-10 px-6 text-right">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E4E7EC]">
+              <tbody className="divide-y divide-[#E5E7EB]">
                 {companyPcrfs.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-10 px-6 text-center text-xs text-[#5C6470]">
-                      No Change Requests raised for {companyCode} yet.
+                    <td colSpan={5} className="p-0">
+                      <EmptyState
+                        compact
+                        icon={FileText}
+                        title={`No change requests for ${companyCode}`}
+                        description="Click New Request to initiate a process or product change."
+                      />
                     </td>
                   </tr>
                 ) : (
@@ -572,16 +564,16 @@ export function CompanyDashboard({
                       <tr
                         key={p.id}
                         onClick={() => onOpenPCRF(p.id)}
-                        className="hover:bg-[#FFF6EB]/50 transition-colors cursor-pointer"
+                        className="hover:bg-[#FFF7ED]/60 transition-colors cursor-pointer"
                       >
-                        <td className="py-4 px-6 font-mono text-xs font-bold text-[#D97700]">
+                        <td className="py-4 px-6 font-mono text-xs font-bold text-[#D97706]">
                           {p.pcrfNo}
                         </td>
                         <td className="py-4 px-4">
-                          <p className="font-semibold text-[#111318]">{p.form1.partName}</p>
-                          <p className="text-xs text-[#5C6470] mt-2">{p.form1.customer}</p>
+                          <p className="font-semibold text-[#222222]">{p.form1.partName}</p>
+                          <p className="text-xs text-[#606770] mt-0.5">{p.form1.customer}</p>
                         </td>
-                        <td className="py-4 px-4 text-xs font-semibold text-[#111318]">
+                        <td className="py-4 px-4 text-xs font-semibold text-[#222222]">
                           {stObj?.label || p.currentStage}
                         </td>
                         <td className="py-4 px-4">
@@ -594,10 +586,10 @@ export function CompanyDashboard({
                               e.stopPropagation();
                               onOpenPCRF(p.id);
                             }}
-                            className="btn-compact bg-[#121417] hover:bg-[#F28C00] text-white"
+                            className="btn-compact bg-[#171717] hover:bg-[#F28C00] text-white"
                           >
                             <span>Open</span>
-                            <ArrowUpRight className="w-4 h-4" />
+                            <ArrowUpRight className="w-3.5 h-3.5" />
                           </button>
                         </td>
                       </tr>
@@ -614,15 +606,15 @@ export function CompanyDashboard({
       {(activeTab === 'overview' || activeTab === 'documents') && (
         <section className="surface-card overflow-hidden">
           <div className="surface-header flex items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <div className="w-9 h-9 rounded-lg bg-[#FFF6EB] text-[#D97700] flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-lg bg-[#FFF7ED] text-[#D97706] flex items-center justify-center shrink-0 border border-[#FED7AA]">
                 <FolderOpen className="w-4 h-4" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-[#111318]">
+                <h3 className="text-[15px] font-bold text-[#222222]">
                   {companyName} — Related Documents &amp; Quality Forms
                 </h3>
-                <p className="text-xs text-[#5C6470]">
+                <p className="text-xs text-[#606770]">
                   Change request forms and supporting documents for {companyName}.
                 </p>
               </div>
@@ -631,56 +623,57 @@ export function CompanyDashboard({
 
           <div className="p-6 space-y-6">
             {companyPcrfs.length === 0 ? (
-              <p className="text-xs text-[#5C6470] text-center py-6">
-                No documents or change requests available for {companyCode}.
-              </p>
+              <EmptyState
+                compact
+                icon={FolderOpen}
+                title={`No documents for ${companyCode}`}
+                description="Quality forms and reports will appear once change requests are created."
+              />
             ) : (
-              <div className="space-y-4">
+              <div className="divide-y divide-[#E5E7EB] border border-[#E5E7EB] rounded-lg bg-white">
                 {companyPcrfs.map((p) => (
                   <div
                     key={p.id}
-                    className="rounded-xl border border-[#E4E7EC] p-4 bg-[#F8F9FB] space-y-4"
+                    className="p-4 flex flex-wrap items-center justify-between gap-4 hover:bg-[#F8F9FA] transition-colors"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-4">
-                      <div>
-                        <span className="font-mono text-xs font-bold text-[#D97700]">{p.pcrfNo}</span>
-                        <p className="text-sm font-bold text-[#111318] mt-1">
-                          {p.form1.partName}{' '}
-                          <span className="font-mono text-xs font-normal text-[#5C6470]">
-                            ({p.form1.partNo})
-                          </span>
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {onPrintForm &&
-                          (p.overallStatus === 'Closed' ? (
-                            <button
-                              type="button"
-                              onClick={() => onPrintForm(p.id, 'complete')}
-                              className="btn-compact bg-[#F28C00] hover:bg-[#D97700] text-white"
-                            >
-                              <Printer className="w-3.5 h-3.5" />
-                              <span>Print Full Report</span>
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => onPrintForm(p.id, 'complete')}
-                              className="btn-compact border border-[#D5DAE1] bg-white hover:border-[#F28C00] hover:text-[#D97700] text-[#111318]"
-                            >
-                              <Eye className="w-3.5 h-3.5" />
-                              <span>Print Preview</span>
-                            </button>
-                          ))}
-                        <button
-                          type="button"
-                          onClick={() => onOpenPCRF(p.id)}
-                          className="btn-compact bg-[#121417] hover:bg-[#F28C00] text-white"
-                        >
-                          <span>Open</span>
-                          <ArrowUpRight className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+                    <div>
+                      <span className="font-mono text-xs font-bold text-[#D97706]">{p.pcrfNo}</span>
+                      <p className="text-sm font-bold text-[#222222] mt-0.5">
+                        {p.form1.partName}{' '}
+                        <span className="font-mono text-xs font-normal text-[#606770]">
+                          ({p.form1.partNo})
+                        </span>
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {onPrintForm &&
+                        (p.overallStatus === 'Closed' ? (
+                          <button
+                            type="button"
+                            onClick={() => onPrintForm(p.id, 'complete')}
+                            className="btn-compact bg-[#F28C00] hover:bg-[#D97706] text-white"
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                            <span>Print Full Report</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onPrintForm(p.id, 'complete')}
+                            className="btn-compact border border-[#D1D5DB] bg-white hover:border-[#F28C00] hover:text-[#D97706] text-[#222222]"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Print Preview</span>
+                          </button>
+                        ))}
+                      <button
+                        type="button"
+                        onClick={() => onOpenPCRF(p.id)}
+                        className="btn-compact bg-[#171717] hover:bg-[#F28C00] text-white"
+                      >
+                        <span>Open</span>
+                        <ArrowUpRight className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
                 ))}
@@ -688,24 +681,24 @@ export function CompanyDashboard({
             )}
 
             {companyDocuments.length > 0 && (
-              <div className="border-t border-[#E4E7EC] pt-4 space-y-2">
-                <p className="text-xs font-bold text-[#111318] uppercase tracking-wider">
+              <div className="border-t border-[#E5E7EB] pt-5 space-y-2.5">
+                <p className="text-xs font-bold text-[#222222] uppercase tracking-wider">
                   Attached Evidence Documents ({companyDocuments.length})
                 </p>
-                <div className="divide-y divide-[#E4E7EC] border border-[#E4E7EC] rounded-lg bg-white">
+                <div className="divide-y divide-[#E5E7EB] border border-[#E5E7EB] rounded-lg bg-white">
                   {companyDocuments.map((doc) => (
                     <div
                       key={doc.id}
                       className="px-4 py-3 flex flex-wrap items-center justify-between gap-4 text-xs"
                     >
                       <div>
-                        <p className="font-semibold text-[#111318]">{doc.name}</p>
-                        <p className="text-[#5C6470] mt-0.5">
-                          <span className="font-mono font-bold text-[#D97700]">{doc.pcrfNo}</span> ·{' '}
+                        <p className="font-semibold text-[#222222]">{doc.name}</p>
+                        <p className="text-[#606770] mt-0.5">
+                          <span className="font-mono font-bold text-[#D97706]">{doc.pcrfNo}</span> ·{' '}
                           {doc.partName} · {doc.category}
                         </p>
                       </div>
-                      <span className="font-mono text-[#5C6470]">{doc.uploadedDate}</span>
+                      <span className="font-mono text-[#606770] tabular-nums">{doc.uploadedDate}</span>
                     </div>
                   ))}
                 </div>

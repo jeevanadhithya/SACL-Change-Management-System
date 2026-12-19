@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Eye, Lock, Printer, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { Eye, Printer, X } from 'lucide-react';
 import type { ChangeRequestRecord } from '../../types/pcms';
 import { printOfficialSheets } from '../../utils/printOfficialSheets';
 import {
@@ -31,8 +31,6 @@ const FORM_OPTIONS: Array<{
   { key: 'form7', label: '07 PPAP Report', code: 'QF/07/MRO-05', orientation: 'portrait' },
 ];
 
-const ZOOM_STEPS = [70, 85, 100] as const;
-
 export function OfficialFormPrintModal({
   record,
   initialForm = 'complete',
@@ -42,18 +40,11 @@ export function OfficialFormPrintModal({
   const isCompleted = record.overallStatus === 'Closed';
   const canPrint = isBlankTemplate || isCompleted;
   const [activeForm, setActiveForm] = useState<PrintFormSelection>(initialForm);
-  const [zoomPct, setZoomPct] = useState<number>(100);
   const [printing, setPrinting] = useState(false);
   const sheetsContainerRef = useRef<HTMLDivElement | null>(null);
 
   const selectedOpt = FORM_OPTIONS.find((o) => o.key === activeForm);
   const isLandscape = selectedOpt?.orientation === 'landscape';
-  const orientationBadge =
-    selectedOpt?.orientation === 'landscape'
-      ? 'A4 Landscape · 297 × 210 mm'
-      : selectedOpt?.orientation === 'mixed'
-        ? 'A4 Portrait & Landscape'
-        : 'A4 Portrait · 210 × 297 mm';
 
   useEffect(() => {
     document.body.dataset.printingOfficialForm = activeForm;
@@ -105,13 +96,6 @@ export function OfficialFormPrintModal({
     }
   }
 
-  function stepZoom(delta: number) {
-    const idx = ZOOM_STEPS.indexOf(zoomPct as (typeof ZOOM_STEPS)[number]);
-    const safeIdx = idx === -1 ? ZOOM_STEPS.length - 1 : idx;
-    const nextIdx = Math.max(0, Math.min(ZOOM_STEPS.length - 1, safeIdx + delta));
-    setZoomPct(ZOOM_STEPS[nextIdx]);
-  }
-
   const modalContent = (
     <div
       role="dialog"
@@ -121,7 +105,7 @@ export function OfficialFormPrintModal({
           ? 'Blank Official Form Template Preview'
           : isCompleted
             ? 'Complete Change Process Report Print View'
-            : 'Print Format Verification Preview'
+            : 'Form Preview'
       }
       className="fixed inset-0 z-50 bg-[#1B1E24]/95 backdrop-blur-xs flex flex-col overflow-y-auto official-print-portal"
     >
@@ -169,36 +153,8 @@ export function OfficialFormPrintModal({
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <span className="hidden xl:inline-flex items-center px-2.5 py-1 rounded bg-white/5 border border-white/10 text-[11px] font-medium text-neutral-300 tabular-nums">
-            {orientationBadge}
-          </span>
-
-          <div className="inline-flex items-center rounded-md bg-[#242424] border border-white/10 overflow-hidden">
-            <button
-              type="button"
-              aria-label="Zoom out"
-              disabled={zoomPct <= ZOOM_STEPS[0]}
-              onClick={() => stepZoom(-1)}
-              className="p-1.5 text-neutral-300 hover:text-white hover:bg-white/10 disabled:opacity-40 cursor-pointer"
-            >
-              <ZoomOut className="w-3.5 h-3.5" />
-            </button>
-            <span className="px-2 text-[11px] font-semibold tabular-nums text-neutral-200 select-none">
-              {zoomPct}%
-            </span>
-            <button
-              type="button"
-              aria-label="Zoom in"
-              disabled={zoomPct >= ZOOM_STEPS[ZOOM_STEPS.length - 1]}
-              onClick={() => stepZoom(1)}
-              className="p-1.5 text-neutral-300 hover:text-white hover:bg-white/10 disabled:opacity-40 cursor-pointer"
-            >
-              <ZoomIn className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          {canPrint ? (
+        <div className="flex items-center gap-2.5 flex-wrap ml-auto">
+          {canPrint && (
             <button
               type="button"
               disabled={printing}
@@ -218,11 +174,6 @@ export function OfficialFormPrintModal({
                       : 'Print Selected Form'}
               </span>
             </button>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#242424] border border-white/10 text-neutral-200 text-xs font-medium">
-              <Lock className="w-3.5 h-3.5 text-[#F28C00]" />
-              <span>Format Verification Only · Printing unlocks when process is Closed</span>
-            </span>
           )}
           <button
             type="button"
@@ -237,11 +188,7 @@ export function OfficialFormPrintModal({
 
       {/* True A4 Sheet Stage */}
       <div className="flex-1 w-full max-w-full px-4 py-6 sm:px-8 sm:py-8 overflow-x-auto official-print-stage">
-        <div
-          ref={sheetsContainerRef}
-          className="official-print-paper mx-auto"
-          style={zoomPct !== 100 ? { zoom: `${zoomPct}%` } : undefined}
-        >
+        <div ref={sheetsContainerRef} className="official-print-paper mx-auto">
           <OfficialFormRenderer
             record={record}
             formKey={activeForm}

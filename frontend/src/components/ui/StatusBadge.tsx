@@ -11,29 +11,29 @@ export function getStatusColor(status: string): string {
     case 'OK':
     case 'Acceptable':
     case 'Yes':
-      return 'text-emerald-700';
+      return 'text-[#16A34A]';
     case 'IN_PROGRESS':
     case 'In Review':
     case 'In Implementation':
+      return 'text-[#2563EB]';
     case 'Critical':
     case 'HIGH':
     case 'H':
-      return 'text-[#D97700]';
     case 'REJECTED':
     case 'Rejected':
     case 'NOT FEASIBLE':
     case 'Not Feasible':
     case 'Not OK':
     case 'Not Acceptable':
-      return 'text-red-700';
+      return 'text-[#DC2626]';
     case 'RETURNED':
     case 'Returned':
     case 'High':
     case 'MEDIUM':
     case 'M':
-      return 'text-amber-700';
+      return 'text-[#D97706]';
     default:
-      return 'text-[#5C6470]';
+      return 'text-[#606770]';
   }
 }
 

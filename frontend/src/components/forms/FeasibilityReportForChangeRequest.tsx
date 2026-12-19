@@ -92,10 +92,10 @@ export function FeasibilityReportForChangeRequest({
     <div className="space-y-6">
       <div className="surface-card px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-0.5">
-          <p className="text-[11px] font-mono font-semibold text-[#526075]">
+          <p className="text-[11px] font-mono font-semibold text-[#606770]">
             QF/07/MRO-02 · {form.slNo} · {form.partNo}
           </p>
-          <h3 className="text-base font-bold text-[#0F172A]">
+          <h3 className="text-base font-bold text-[#222222]">
             Feasibility Report for Change Request
           </h3>
         </div>
@@ -123,7 +123,7 @@ export function FeasibilityReportForChangeRequest({
             type="text"
             readOnly
             value={form.slNo}
-            className="field-input font-mono font-bold bg-[#F8F9FB]"
+            className="field-input font-mono font-bold bg-[#F8F9FA]"
           />
         </div>
         <div>
@@ -150,7 +150,7 @@ export function FeasibilityReportForChangeRequest({
             type="text"
             readOnly
             value={form.partName}
-            className="field-input bg-[#F8F9FB]"
+            className="field-input bg-[#F8F9FA]"
           />
         </div>
         <div>
@@ -159,7 +159,7 @@ export function FeasibilityReportForChangeRequest({
             type="text"
             readOnly
             value={form.partNo}
-            className="field-input font-mono bg-[#F8F9FB]"
+            className="field-input font-mono bg-[#F8F9FA]"
           />
         </div>
         <div>
@@ -168,7 +168,7 @@ export function FeasibilityReportForChangeRequest({
             type="text"
             readOnly
             value={form.customer}
-            className="field-input bg-[#F8F9FB]"
+            className="field-input bg-[#F8F9FA]"
           />
         </div>
         <div className="md:col-span-2">
@@ -207,8 +207,8 @@ export function FeasibilityReportForChangeRequest({
       <div className="surface-card p-6 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
-            <h4 className="text-sm font-bold text-[#111318]">Requirements Assessment</h4>
-            <p className="text-xs text-[#5C6470] tabular-nums">
+            <h4 className="text-sm font-bold text-[#222222]">Requirements Assessment</h4>
+            <p className="text-xs text-[#606770] tabular-nums">
               {feasibleCount} Feasible · {notFeasibleCount} Not Feasible · {pendingCount} Pending
             </p>
           </div>
@@ -223,18 +223,18 @@ export function FeasibilityReportForChangeRequest({
         {SECTIONS.map((section) => {
           const rows = form.requirements.filter((r) => r.section === section);
           return (
-            <div key={section} className="border border-[#E4E7EC] rounded-lg overflow-hidden">
-              <div className="bg-[#F8F9FB] px-4 py-3 flex items-center justify-between border-b border-[#E4E7EC]">
-                <span className="text-xs font-bold text-[#111318]">{section}</span>
+            <div key={section} className="border border-[#E5E7EB] rounded-lg overflow-hidden">
+              <div className="bg-[#F8F9FA] px-4 py-3 flex items-center justify-between border-b border-[#E5E7EB]">
+                <span className="text-xs font-bold text-[#222222]">{section}</span>
                 <button
                   type="button"
                   onClick={() => addRequirement(section)}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#D97700] hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#D97706] hover:underline cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" /> Add Line
                 </button>
               </div>
-              <div className="divide-y divide-[#E4E7EC]">
+              <div className="divide-y divide-[#E5E7EB]">
                 {rows.map((row) => (
                   <div key={row.id} className="p-4 flex flex-col sm:flex-row sm:items-center gap-4">
                     <input
@@ -242,7 +242,7 @@ export function FeasibilityReportForChangeRequest({
                       value={row.description}
                       onChange={(e) => updateReq(row.id, { description: e.target.value })}
                       placeholder="Enter requirement description..."
-                      className="flex-1 h-8 px-3 text-sm border border-[#E4E7EC] rounded-lg focus:outline-none focus:border-[#F28C00]"
+                      className="flex-1 h-8 px-3 text-sm border border-[#E5E7EB] rounded-lg focus:outline-none focus:border-[#F28C00]"
                     />
                     <div className="flex items-center gap-2 shrink-0">
                       {(['Feasible', 'Not Feasible', 'Pending'] as const).map((dec) => (
@@ -256,8 +256,8 @@ export function FeasibilityReportForChangeRequest({
                                 ? 'bg-emerald-600 text-white border-emerald-600'
                                 : dec === 'Not Feasible'
                                 ? 'bg-red-600 text-white border-red-600'
-                                : 'bg-[#111318] text-white border-[#111318]'
-                              : 'bg-white text-[#5C6470] border-[#E4E7EC] hover:border-[#111318]'
+                                : 'bg-[#222222] text-white border-[#222222]'
+                              : 'bg-white text-[#606770] border-[#E5E7EB] hover:border-[#222222]'
                           }`}
                         >
                           {dec}
@@ -267,7 +267,7 @@ export function FeasibilityReportForChangeRequest({
                         type="button"
                         aria-label="Remove requirement"
                         onClick={() => removeReq(row.id)}
-                        className="w-8 h-8 inline-flex items-center justify-center rounded-md text-[#8C95A4] hover:text-red-600 cursor-pointer"
+                        className="w-8 h-8 inline-flex items-center justify-center rounded-md text-[#606770] hover:text-red-600 cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -294,10 +294,10 @@ export function FeasibilityReportForChangeRequest({
 
       {/* Conclusion, 6 CFT Signatures & Acknowledgement */}
       <div className="surface-card p-6 space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#E4E7EC]">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#E5E7EB]">
           <div className="space-y-1">
-            <span className="text-sm font-bold text-[#111318]">Feasibility Conclusion</span>
-            <p className="text-xs text-[#5C6470]">
+            <span className="text-sm font-bold text-[#222222]">Feasibility Conclusion</span>
+            <p className="text-xs text-[#606770]">
               Determines Decision 1 gate to Risk Analysis &amp; Timing Plan.
             </p>
           </div>
@@ -313,8 +313,8 @@ export function FeasibilityReportForChangeRequest({
                       ? 'bg-emerald-600 text-white border-emerald-600'
                       : c === 'NOT FEASIBLE'
                       ? 'bg-red-600 text-white border-red-600'
-                      : 'bg-[#111318] text-white border-[#111318]'
-                    : 'bg-white text-[#5C6470] border-[#E4E7EC] hover:border-[#111318]'
+                      : 'bg-[#222222] text-white border-[#222222]'
+                    : 'bg-white text-[#606770] border-[#E5E7EB] hover:border-[#222222]'
                 }`}
               >
                 {c}
@@ -325,10 +325,10 @@ export function FeasibilityReportForChangeRequest({
 
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="text-xs font-bold text-[#5C6470] uppercase tracking-wider">
+            <h4 className="text-xs font-bold text-[#606770] uppercase tracking-wider">
               6 CFT Members Approval Record (Name &amp; Date)
             </h4>
-            <span className="text-xs text-[#5C6470]">
+            <span className="text-xs text-[#606770]">
               Automatically stamped with approver Name &amp; Date upon stage approval.
             </span>
           </div>
@@ -341,16 +341,16 @@ export function FeasibilityReportForChangeRequest({
                   className={`p-4 rounded-lg border space-y-1.5 ${
                     isApproved
                       ? 'bg-emerald-50/70 border-emerald-200'
-                      : 'bg-[#F8F9FB] border-[#E4E7EC]'
+                      : 'bg-[#F8F9FA] border-[#E5E7EB]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-bold text-[#111318]">
+                    <span className="font-bold text-[#222222]">
                       {sig.slot}. {sig.department}
                     </span>
                     <span
                       className={`inline-flex items-center gap-1 text-[11px] font-bold ${
-                        isApproved ? 'text-emerald-700' : 'text-[#5C6470]'
+                        isApproved ? 'text-emerald-700' : 'text-[#606770]'
                       }`}
                     >
                       {isApproved ? (
@@ -364,10 +364,10 @@ export function FeasibilityReportForChangeRequest({
                       )}
                     </span>
                   </div>
-                  <p className="text-xs font-semibold text-[#111318]">
+                  <p className="text-xs font-semibold text-[#222222]">
                     {isApproved ? sig.name : 'Pending Approval'}
                   </p>
-                  <p className="text-[11px] font-mono text-[#5C6470]">
+                  <p className="text-[11px] font-mono text-[#606770]">
                     {isApproved && sig.date ? `Approved on ${sig.date}` : 'Date recorded on approval'}
                   </p>
                 </div>
@@ -376,7 +376,7 @@ export function FeasibilityReportForChangeRequest({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 border-t border-[#E4E7EC]">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 border-t border-[#E5E7EB]">
           <div>
             <label className="field-label">Comments</label>
             <input
@@ -397,7 +397,7 @@ export function FeasibilityReportForChangeRequest({
           </div>
           <div>
             <div className="flex items-center justify-between mb-2">
-              <label className="text-xs font-semibold text-[#5C6470]">Acknowledgement</label>
+              <label className="text-xs font-semibold text-[#606770]">Acknowledgement</label>
               <button
                 type="button"
                 onClick={() =>
@@ -407,7 +407,7 @@ export function FeasibilityReportForChangeRequest({
                     acknowledgementDate: form.acknowledgementDate || today,
                   })
                 }
-                className="text-[11px] font-bold text-[#D97700] hover:underline cursor-pointer"
+                className="text-[11px] font-bold text-[#D97706] hover:underline cursor-pointer"
               >
                 Acknowledge Today
               </button>

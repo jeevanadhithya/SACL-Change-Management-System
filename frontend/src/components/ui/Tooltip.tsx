@@ -45,7 +45,7 @@ export function AppTooltip({
           align={align}
           sideOffset={sideOffset}
           collisionPadding={12}
-          className="z-[100] max-w-[260px] rounded-md bg-[#121417] px-2.5 py-1.5 text-xs text-white shadow-lg border border-white/10 select-none pointer-events-none leading-snug"
+          className="z-[100] max-w-[260px] rounded-md bg-[#171717] px-2.5 py-1.5 text-xs text-white shadow-lg border border-white/10 select-none pointer-events-none leading-snug"
         >
           <div className="font-semibold text-white">{content}</div>
           {description && (
@@ -53,7 +53,7 @@ export function AppTooltip({
               {description}
             </div>
           )}
-          <TooltipPrimitive.Arrow className="fill-[#121417]" width={10} height={5} />
+          <TooltipPrimitive.Arrow className="fill-[#171717]" width={10} height={5} />
         </TooltipPrimitive.Content>
       </TooltipPrimitive.Portal>
     </TooltipPrimitive.Root>
@@ -98,15 +98,15 @@ export function NotificationHoverCard({
           align={align}
           sideOffset={10}
           collisionPadding={16}
-          className="z-[110] w-[340px] max-w-[calc(100vw-2rem)] rounded-lg bg-white border border-[#D4D8E0] shadow-xl p-4 text-left"
+          className="z-[110] w-[340px] max-w-[calc(100vw-2rem)] rounded-lg bg-white border border-[#E5E7EB] shadow-xl p-4 text-left"
         >
-          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#E2E6EE]">
-            <span className="text-[11px] font-semibold text-[#526075] uppercase tracking-wider">
+          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#E5E7EB]">
+            <span className="text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
               {notification.type}
             </span>
             <span
               className={`text-[11px] shrink-0 ${
-                notification.read ? 'font-medium text-[#64748B]' : 'font-semibold text-[#D97700]'
+                notification.read ? 'font-medium text-[#606770]' : 'font-semibold text-[#D97706]'
               }`}
             >
               {notification.read ? 'Read' : 'Unread'}
@@ -114,31 +114,31 @@ export function NotificationHoverCard({
           </div>
 
           <div className="mt-2.5 space-y-1.5">
-            <p className="text-[13px] font-semibold text-[#0F172A] leading-5 break-words">
+            <p className="text-[13px] font-semibold text-[#222222] leading-5 break-words">
               {notification.title}
             </p>
-            <p className="text-xs text-[#526075] leading-5 break-words whitespace-pre-wrap">
+            <p className="text-xs text-[#606770] leading-5 break-words whitespace-pre-wrap">
               {notification.message}
             </p>
           </div>
 
-          <div className="mt-3 pt-2.5 border-t border-[#E2E6EE] space-y-1.5 text-[11px] text-[#526075]">
+          <div className="mt-3 pt-2.5 border-t border-[#E5E7EB] space-y-1.5 text-[11px] text-[#606770]">
             <div className="flex items-center gap-2">
-              <FileText className="w-3.5 h-3.5 text-[#8A94A6] shrink-0" />
-              <span className="font-mono font-semibold text-[#0F172A]">{notification.pcrfNo}</span>
+              <FileText className="w-3.5 h-3.5 text-[#606770] shrink-0" />
+              <span className="font-mono font-semibold text-[#222222]">{notification.pcrfNo}</span>
             </div>
             <div className="flex items-center gap-2">
-              <Clock className="w-3.5 h-3.5 text-[#8A94A6] shrink-0" />
+              <Clock className="w-3.5 h-3.5 text-[#606770] shrink-0" />
               <span className="font-mono tabular-nums">{formattedTime}</span>
             </div>
             <div className="flex items-start gap-2">
-              <Users className="w-3.5 h-3.5 text-[#8A94A6] shrink-0 mt-0.5" />
+              <Users className="w-3.5 h-3.5 text-[#606770] shrink-0 mt-0.5" />
               <span className="leading-4">{recipientLabels}</span>
             </div>
           </div>
 
           <HoverCardPrimitive.Arrow
-            className="fill-white stroke-[#D4D8E0]"
+            className="fill-white stroke-[#E5E7EB]"
             width={12}
             height={6}
           />

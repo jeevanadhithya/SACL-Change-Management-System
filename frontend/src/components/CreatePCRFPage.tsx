@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import {
-  ArrowLeft,
+  AlertCircle,
   Building2,
+  Check,
   CheckCircle2,
   ClipboardCheck,
   FileText,
   Layers,
   Lock,
+  RotateCcw,
   ShieldCheck,
 } from 'lucide-react';
 import type {
@@ -28,7 +30,7 @@ import {
 } from '../utils/workflow';
 import { notifyError } from '../utils/notify';
 import { RoleDisplayLabel } from './ui/StatusBadge';
-import { AppTooltip } from './ui/Tooltip';
+import { PageHeader } from './ui/PageHeader';
 
 interface CreatePCRFPageProps {
   user: UserAccount;
@@ -66,13 +68,17 @@ const CHANGE_TYPE_OPTIONS: Array<{
 
 const LINKED_OFFICIAL_FORMS = [
   { code: 'QF/07/MRO-15', title: 'Process Change Requisition Form (PCRF)' },
-  { code: 'QF/07/MRO-03', title: 'Change Tracking Checklist (4 Stages)' },
   { code: 'QF/07/MRO-02', title: 'Feasibility Report for Change Request' },
   { code: 'QF/07/MKT-14', title: 'Risk Analysis Check Sheet (4M + QCD)' },
+  { code: 'QF/07/MRO-03', title: 'Change Tracking Checklist (4 Stages)' },
   { code: 'QF/07/MKT-08', title: 'Timing Plan (APQP Phase I)' },
   { code: 'QF/07/MRO-16', title: 'PTR Initiation Form (PTR 1 / 2 / 3)' },
   { code: 'QF/07/MRO-05', title: 'PPAP Initiation & Production Report' },
 ];
+
+type ValidationErrors = Partial<
+  Record<'customer' | 'partName' | 'partNo' | 'particulars' | 'reasonForChange', string>
+>;
 
 export function CreatePCRFPage({
   user,
@@ -139,6 +145,7 @@ export function CreatePCRFPage({
     d.setDate(d.getDate() + 30);
     return d.toISOString().slice(0, 10);
   });
+  const [errors, setErrors] = useState<ValidationErrors>({});
   const [submitting, setSubmitting] = useState(false);
 
   const selectedCompany = companies.find((c) => c.id === companyId);
@@ -154,13 +161,26 @@ export function CreatePCRFPage({
     (pt) => pt.partNumber.toUpperCase() === (selectedPartNo || partNo).trim().toUpperCase(),
   );
 
+  function clearFieldError(field: keyof ValidationErrors) {
+    if (errors[field]) {
+      setErrors((prev) => ({ ...prev, [field]: undefined }));
+    }
+  }
+
   function handlePartPick(pNum: string) {
     setSelectedPartNo(pNum);
     const found = parts.find((p) => p.partNumber === pNum);
     if (found) {
       setPartName(found.partName);
       setPartNo(found.partNumber);
-      setCustomer(isLockedCompanyUser ? selectedCompany?.name || customer : selectedCompany?.name || found.customer || customer);
+      clearFieldError('partName');
+      clearFieldError('partNo');
+      setCustomer(
+        isLockedCompanyUser
+          ? selectedCompany?.name || customer
+          : selectedCompany?.name || found.customer || customer,
+      );
+      clearFieldError('customer');
       if (allowedFacilityScopes.includes(found.facility)) {
         setFacilityScope(found.facility);
       }
@@ -168,7 +188,9 @@ export function CreatePCRFPage({
         const autoDetails = [
           found.materialGrade ? `Material: ${found.materialGrade}` : '',
           found.processType ? `Process: ${found.processType}` : '',
-          found.drawingNumber ? `Drg: ${found.drawingNumber} (${found.currentRevision})` : `Rev: ${found.currentRevision}`,
+          found.drawingNumber
+            ? `Drg: ${found.drawingNumber} (${found.currentRevision})`
+            : `Rev: ${found.currentRevision}`,
           found.specifications ? `Specs: ${found.specifications}` : '',
         ]
           .filter(Boolean)
@@ -185,6 +207,7 @@ export function CreatePCRFPage({
     const comp = companies.find((c) => c.id === compId);
     if (comp) {
       setCustomer(comp.name);
+      clearFieldError('customer');
       if (comp.facilityType === 'Machine Shop' && allowedFacilityScopes.includes('Machine Shop')) {
         setFacilityScope('Machine Shop');
       } else if (comp.facilityType === 'Foundry' && allowedFacilityScopes.includes('Foundry')) {
@@ -201,6 +224,8 @@ export function CreatePCRFPage({
         setSelectedPartNo(firstPart.partNumber);
         setPartName(firstPart.partName);
         setPartNo(firstPart.partNumber);
+        clearFieldError('partName');
+        clearFieldError('partNo');
         setCustomer(comp.name);
         if (allowedFacilityScopes.includes(firstPart.facility)) {
           setFacilityScope(firstPart.facility);
@@ -219,6 +244,16 @@ export function CreatePCRFPage({
     );
   }
 
+  function handleResetForm() {
+    setParticulars('');
+    setCurrentStatus('');
+    setChangeRequired('');
+    setReasonForChange('');
+    setClassifications(['Method']);
+    setPriority('High');
+    setErrors({});
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!allowedChangeTypes.includes(changeType)) {
@@ -229,14 +264,21 @@ export function CreatePCRFPage({
       notifyError('Not authorized for this change process.');
       return;
     }
-    if (!customer.trim() || !partName.trim() || !partNo.trim() || !reasonForChange.trim()) {
-      notifyError('Required fields missing.');
+
+    const nextErrors: ValidationErrors = {};
+    if (!customer.trim()) nextErrors.customer = 'Customer company is required.';
+    if (!partName.trim()) nextErrors.partName = 'Part name is required.';
+    if (!partNo.trim()) nextErrors.partNo = 'Part number is required.';
+    if (!particulars.trim()) nextErrors.particulars = 'Change particulars are required.';
+    if (!reasonForChange.trim()) nextErrors.reasonForChange = 'Reason for change is required.';
+
+    if (Object.keys(nextErrors).length > 0) {
+      setErrors(nextErrors);
+      notifyError('Complete required fields.');
       return;
     }
-    if (!particulars.trim()) {
-      notifyError('Enter change particulars.');
-      return;
-    }
+
+    setErrors({});
     setSubmitting(true);
     try {
       await onCreate({
@@ -273,41 +315,32 @@ export function CreatePCRFPage({
     }
   }
 
+  const currentYear = new Date().getFullYear();
+
   return (
     <div className="space-y-6">
-      {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <AppTooltip content="Back to Change Requests" side="bottom">
-            <button
-              type="button"
-              onClick={onCancel}
-              className="w-9 h-9 rounded-md border border-[#D4D8E0] bg-white hover:bg-[#F8FAFC] hover:border-[#121417] text-[#111318] flex items-center justify-center transition-colors cursor-pointer shrink-0"
-              aria-label="Back to Change Requests"
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </button>
-          </AppTooltip>
-          <div className="space-y-0.5">
-            <h2 className="text-xl leading-7 font-bold text-[#111318] tracking-tight">
-              New Change Request
-            </h2>
-            <p className="text-[11px] font-mono font-semibold text-[#5C6470]">
-              QF/07/MRO-15 · Process Change Requisition
-            </p>
-          </div>
-        </div>
-      </div>
+      <PageHeader
+        title="New Change Request"
+        subtitle="QF/07/MRO-15 · Process Change Requisition Form"
+        backLabel="Back to Change Requests"
+        onBack={onCancel}
+        actions={
+          <button type="button" onClick={handleResetForm} className="btn-secondary">
+            <RotateCcw className="w-4 h-4" />
+            <span>Reset Form</span>
+          </button>
+        }
+      />
 
       {/* Main 12-Column Workspace Layout */}
-      <form onSubmit={handleSubmit} className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+      <form onSubmit={handleSubmit} noValidate className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         {/* Left 8 Columns: Structured Requisition Form */}
         <div className="xl:col-span-8 space-y-6">
           {/* Section 1: Company, Part & Customer */}
           <section className="surface-card p-6 space-y-6">
-            <div className="flex items-center gap-2 pb-4 border-b border-[#E2E6EE]">
+            <div className="flex items-center gap-2 pb-4 border-b border-[#E5E7EB]">
               <Building2 className="w-4 h-4 text-[#F28C00]" />
-              <h3 className="text-sm font-bold text-[#0F172A]">
+              <h3 className="text-[15px] font-bold text-[#222222]">
                 1. Customer Company &amp; Component Details
               </h3>
             </div>
@@ -377,7 +410,7 @@ export function CreatePCRFPage({
 
               <div>
                 <label htmlFor="pcrf-customer" className="field-label">
-                  Customer Company *
+                  Customer Name <span className="text-[#DC2626]">*</span>
                 </label>
                 <input
                   id="pcrf-customer"
@@ -385,12 +418,24 @@ export function CreatePCRFPage({
                   list={isLockedCompanyUser ? undefined : 'pcrf-customers-datalist'}
                   value={customer}
                   readOnly={isLockedCompanyUser}
+                  aria-invalid={Boolean(errors.customer)}
                   onChange={(e) => {
-                    if (!isLockedCompanyUser) setCustomer(e.target.value);
+                    if (!isLockedCompanyUser) {
+                      setCustomer(e.target.value);
+                      clearFieldError('customer');
+                    }
                   }}
                   placeholder="Customer company name"
-                  className={`field-input ${isLockedCompanyUser ? 'bg-[#F4F5F7] cursor-not-allowed' : ''}`}
+                  className={`field-input ${
+                    isLockedCompanyUser ? 'bg-[#F5F6F7] cursor-not-allowed' : ''
+                  } ${errors.customer ? '!border-[#DC2626] ring-2 ring-[#DC2626]/15' : ''}`}
                 />
+                {errors.customer && (
+                  <p role="alert" className="mt-1 text-xs font-medium text-[#DC2626] flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{errors.customer}</span>
+                  </p>
+                )}
                 {!isLockedCompanyUser && (companies.length > 0 || customers.length > 0) && (
                   <datalist id="pcrf-customers-datalist">
                     {companies.map((c) => (
@@ -405,30 +450,54 @@ export function CreatePCRFPage({
 
               <div>
                 <label htmlFor="pcrf-part-name" className="field-label">
-                  Part Name *
+                  Part Name <span className="text-[#DC2626]">*</span>
                 </label>
                 <input
                   id="pcrf-part-name"
                   type="text"
                   value={partName}
-                  onChange={(e) => setPartName(e.target.value)}
+                  aria-invalid={Boolean(errors.partName)}
+                  onChange={(e) => {
+                    setPartName(e.target.value);
+                    clearFieldError('partName');
+                  }}
                   placeholder="Enter component / part name"
-                  className="field-input"
+                  className={`field-input ${
+                    errors.partName ? '!border-[#DC2626] ring-2 ring-[#DC2626]/15' : ''
+                  }`}
                 />
+                {errors.partName && (
+                  <p role="alert" className="mt-1 text-xs font-medium text-[#DC2626] flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{errors.partName}</span>
+                  </p>
+                )}
               </div>
 
               <div>
                 <label htmlFor="pcrf-part-no" className="field-label">
-                  Part Number *
+                  Part Number <span className="text-[#DC2626]">*</span>
                 </label>
                 <input
                   id="pcrf-part-no"
                   type="text"
                   value={partNo}
-                  onChange={(e) => setPartNo(e.target.value)}
+                  aria-invalid={Boolean(errors.partNo)}
+                  onChange={(e) => {
+                    setPartNo(e.target.value);
+                    clearFieldError('partNo');
+                  }}
                   placeholder="Enter drawing / part number"
-                  className="field-input font-mono"
+                  className={`field-input font-mono ${
+                    errors.partNo ? '!border-[#DC2626] ring-2 ring-[#DC2626]/15' : ''
+                  }`}
                 />
+                {errors.partNo && (
+                  <p role="alert" className="mt-1 text-xs font-medium text-[#DC2626] flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{errors.partNo}</span>
+                  </p>
+                )}
               </div>
 
               <div>
@@ -481,17 +550,19 @@ export function CreatePCRFPage({
 
           {/* Section 2: Change Scope & 4M Classification */}
           <section className="surface-card p-6 space-y-6">
-            <div className="flex items-center gap-2 pb-4 border-b border-[#E2E6EE]">
+            <div className="flex items-center gap-2 pb-4 border-b border-[#E5E7EB]">
               <Layers className="w-4 h-4 text-[#F28C00]" />
-              <h3 className="text-sm font-bold text-[#111318]">
+              <h3 className="text-[15px] font-bold text-[#222222]">
                 2. Change Type &amp; 4M Classification
               </h3>
             </div>
 
             <div className="space-y-4">
               <div>
-                <span className="field-label mb-1.5">Change Type *</span>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <span className="field-label mb-1.5">
+                  Change Type <span className="text-[#DC2626]">*</span>
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {CHANGE_TYPE_OPTIONS.map((opt) => {
                     const permitted = allowedChangeTypes.includes(opt.value);
                     const active = changeType === opt.value;
@@ -502,21 +573,25 @@ export function CreatePCRFPage({
                         disabled={!permitted}
                         aria-pressed={active}
                         onClick={() => permitted && setChangeType(opt.value)}
-                        className={`p-3 rounded-md text-left border transition-colors ${
+                        className={`p-3.5 rounded-lg text-left border transition-colors ${
                           !permitted
-                            ? 'bg-[#F8FAFC] text-[#94A3B8] border-[#E4E7EC] cursor-not-allowed opacity-70'
+                            ? 'bg-[#F8F9FA] text-[#9CA3AF] border-[#E5E7EB] cursor-not-allowed opacity-70'
                             : active
-                              ? 'bg-[#121417] text-white border-[#121417] cursor-pointer'
-                              : 'bg-white text-[#111318] border-[#D4D8E0] hover:bg-[#F8FAFC] cursor-pointer'
+                              ? 'bg-[#171717] text-white border-[#171717] cursor-pointer'
+                              : 'bg-white text-[#222222] border-[#D1D5DB] hover:border-[#171717] cursor-pointer'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-bold">{opt.label}</span>
-                          {!permitted && <Lock className="w-3.5 h-3.5 shrink-0 text-[#94A3B8]" />}
+                          {!permitted ? (
+                            <Lock className="w-3.5 h-3.5 shrink-0 text-[#9CA3AF]" />
+                          ) : active ? (
+                            <Check className="w-3.5 h-3.5 shrink-0 text-[#F28C00]" />
+                          ) : null}
                         </div>
                         <p
                           className={`text-[11px] mt-1 leading-4 ${
-                            active ? 'text-neutral-300' : 'text-[#5C6470]'
+                            active ? 'text-neutral-300' : 'text-[#606770]'
                           }`}
                         >
                           {opt.helper}
@@ -528,8 +603,10 @@ export function CreatePCRFPage({
               </div>
 
               <div>
-                <span className="field-label mb-1.5">Allowed Change Process *</span>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <span className="field-label mb-1.5">
+                  Allowed Change Process <span className="text-[#DC2626]">*</span>
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {(
                     [
                       { value: 'Foundry', label: 'Casting Process (Foundry)' },
@@ -546,17 +623,21 @@ export function CreatePCRFPage({
                         disabled={!permitted}
                         aria-pressed={active}
                         onClick={() => permitted && setFacilityScope(scopeOpt.value)}
-                        className={`p-3 rounded-md text-left border transition-colors ${
+                        className={`p-3.5 rounded-lg text-left border transition-colors ${
                           !permitted
-                            ? 'bg-[#F8FAFC] text-[#94A3B8] border-[#E4E7EC] cursor-not-allowed opacity-70'
+                            ? 'bg-[#F8F9FA] text-[#9CA3AF] border-[#E5E7EB] cursor-not-allowed opacity-70'
                             : active
-                              ? 'bg-[#121417] text-white border-[#121417] cursor-pointer'
-                              : 'bg-white text-[#111318] border-[#D4D8E0] hover:bg-[#F8FAFC] cursor-pointer'
+                              ? 'bg-[#171717] text-white border-[#171717] cursor-pointer'
+                              : 'bg-white text-[#222222] border-[#D1D5DB] hover:border-[#171717] cursor-pointer'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-bold">{scopeOpt.label}</span>
-                          {!permitted && <Lock className="w-3.5 h-3.5 shrink-0 text-[#94A3B8]" />}
+                          {!permitted ? (
+                            <Lock className="w-3.5 h-3.5 shrink-0 text-[#9CA3AF]" />
+                          ) : active ? (
+                            <Check className="w-3.5 h-3.5 shrink-0 text-[#F28C00]" />
+                          ) : null}
                         </div>
                       </button>
                     );
@@ -567,7 +648,7 @@ export function CreatePCRFPage({
 
             <div>
               <span className="field-label">4M Classification</span>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 {(['Man', 'Machine', 'Material', 'Method'] as const).map((c) => {
                   const active = classifications.includes(c);
                   return (
@@ -576,13 +657,14 @@ export function CreatePCRFPage({
                       type="button"
                       aria-pressed={active}
                       onClick={() => toggleClassification(c)}
-                      className={`h-9 px-4 rounded-md text-xs font-semibold border cursor-pointer transition-colors ${
+                      className={`h-10 px-4 rounded-lg text-xs font-semibold border cursor-pointer transition-colors flex items-center justify-center gap-1.5 ${
                         active
-                          ? 'bg-[#FFF6EB] border-[#F28C00] text-[#D97700]'
-                          : 'bg-white border-[#D4D8E0] text-[#5C6470] hover:bg-[#F8FAFC]'
+                          ? 'bg-[#FFF7ED] border-[#F28C00] text-[#D97706]'
+                          : 'bg-white border-[#D1D5DB] text-[#606770] hover:border-[#171717] hover:text-[#222222]'
                       }`}
                     >
-                      {c}
+                      {active && <Check className="w-3.5 h-3.5" />}
+                      <span>{c}</span>
                     </button>
                   );
                 })}
@@ -592,9 +674,9 @@ export function CreatePCRFPage({
 
           {/* Section 3: Particulars & Technical Justification */}
           <section className="surface-card p-6 space-y-6">
-            <div className="flex items-center gap-2 pb-4 border-b border-[#E4E7EC]">
+            <div className="flex items-center gap-2 pb-4 border-b border-[#E5E7EB]">
               <FileText className="w-4 h-4 text-[#F28C00]" />
-              <h3 className="text-sm font-bold text-[#0F172A]">
+              <h3 className="text-[15px] font-bold text-[#222222]">
                 3. Change Particulars &amp; Engineering Justification
               </h3>
             </div>
@@ -602,16 +684,28 @@ export function CreatePCRFPage({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label htmlFor="pcrf-particulars" className="field-label">
-                  Particulars *
+                  Particulars <span className="text-[#DC2626]">*</span>
                 </label>
                 <input
                   id="pcrf-particulars"
                   type="text"
                   value={particulars}
-                  onChange={(e) => setParticulars(e.target.value)}
-                  placeholder="e.g., Tooling / fixture modification, process parameter change..."
-                  className="field-input"
+                  aria-invalid={Boolean(errors.particulars)}
+                  onChange={(e) => {
+                    setParticulars(e.target.value);
+                    clearFieldError('particulars');
+                  }}
+                  placeholder="e.g., Tooling / fixture modification, parameter change..."
+                  className={`field-input ${
+                    errors.particulars ? '!border-[#DC2626] ring-2 ring-[#DC2626]/15' : ''
+                  }`}
                 />
+                {errors.particulars && (
+                  <p role="alert" className="mt-1 text-xs font-medium text-[#DC2626] flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{errors.particulars}</span>
+                  </p>
+                )}
               </div>
 
               <div>
@@ -658,31 +752,35 @@ export function CreatePCRFPage({
 
             <div>
               <label htmlFor="pcrf-reason" className="field-label">
-                Reason for Change Required *
+                Reason for Change Required <span className="text-[#DC2626]">*</span>
               </label>
               <textarea
                 id="pcrf-reason"
                 rows={4}
                 value={reasonForChange}
-                onChange={(e) => setReasonForChange(e.target.value)}
+                aria-invalid={Boolean(errors.reasonForChange)}
+                onChange={(e) => {
+                  setReasonForChange(e.target.value);
+                  clearFieldError('reasonForChange');
+                }}
                 placeholder="Explain engineering, quality, cost, cycle time, or customer justification..."
-                className="field-textarea"
+                className={`field-textarea ${
+                  errors.reasonForChange ? '!border-[#DC2626] ring-2 ring-[#DC2626]/15' : ''
+                }`}
               />
+              {errors.reasonForChange && (
+                <p role="alert" className="mt-1 text-xs font-medium text-[#DC2626] flex items-center gap-1">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{errors.reasonForChange}</span>
+                </p>
+              )}
             </div>
 
-            <div className="pt-6 border-t border-[#E2E6EE] flex flex-wrap items-center justify-end gap-3">
-              <button
-                type="button"
-                onClick={onCancel}
-                className="btn-secondary"
-              >
+            <div className="pt-6 border-t border-[#E5E7EB] flex flex-wrap items-center justify-end gap-3">
+              <button type="button" onClick={onCancel} className="btn-secondary">
                 Cancel
               </button>
-              <button
-                type="submit"
-                disabled={submitting}
-                className="btn-primary px-6"
-              >
+              <button type="submit" disabled={submitting} className="btn-primary px-6">
                 {submitting ? 'Submitting...' : 'Submit Change Request'}
               </button>
             </div>
@@ -692,30 +790,36 @@ export function CreatePCRFPage({
         {/* Right 4 Columns: Live Summary & Workflow Forms */}
         <aside className="xl:col-span-4 space-y-6 xl:sticky xl:top-24">
           <div className="surface-card p-6 space-y-4">
-            <div className="flex items-center gap-2 pb-4 border-b border-[#E2E6EE]">
+            <div className="flex items-center gap-2 pb-4 border-b border-[#E5E7EB]">
               <ShieldCheck className="w-4 h-4 text-[#F28C00]" />
-              <h3 className="text-sm font-bold text-[#111318]">Requisitioner &amp; Unit Summary</h3>
+              <h3 className="text-[15px] font-bold text-[#222222]">Requisition Summary</h3>
             </div>
-            <dl className="space-y-4 text-xs">
+            <dl className="space-y-3.5 text-xs">
               <div className="flex justify-between gap-4">
-                <dt className="text-[#5C6470]">Initiated By</dt>
-                <dd className="font-semibold text-[#111318] text-right">
+                <dt className="text-[#606770]">PCRF Format</dt>
+                <dd className="font-mono font-bold text-[#222222] text-right tabular-nums">
+                  PCRF-{currentYear}-XXXX
+                </dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-[#606770]">Initiated By</dt>
+                <dd className="font-semibold text-[#222222] text-right">
                   {user.name} ({user.employeeId})
                 </dd>
               </div>
               <div className="flex justify-between gap-4">
-                <dt className="text-[#5C6470]">Role</dt>
-                <dd className="font-bold text-[#D97700] text-right">{RoleDisplayLabel(user.role)}</dd>
+                <dt className="text-[#606770]">Role</dt>
+                <dd className="font-bold text-[#D97706] text-right">{RoleDisplayLabel(user.role)}</dd>
               </div>
               <div className="flex justify-between gap-4">
-                <dt className="text-[#5C6470]">Customer Company</dt>
-                <dd className="font-semibold text-[#111318] text-right">
+                <dt className="text-[#606770]">Customer Company</dt>
+                <dd className="font-semibold text-[#222222] text-right">
                   {selectedCompany ? `${selectedCompany.code} · ${selectedCompany.unitName}` : 'Not assigned'}
                 </dd>
               </div>
               <div className="flex justify-between gap-4">
-                <dt className="text-[#5C6470]">Part / Customer</dt>
-                <dd className="font-semibold text-[#111318] text-right">
+                <dt className="text-[#606770]">Part / Customer</dt>
+                <dd className="font-semibold text-[#222222] text-right">
                   {partNo || customer ? (
                     <>
                       <span className="font-mono">{partNo || '—'}</span> · {customer || '—'}
@@ -726,14 +830,14 @@ export function CreatePCRFPage({
                 </dd>
               </div>
               <div className="flex justify-between gap-4">
-                <dt className="text-[#5C6470]">Change Type &amp; 4M</dt>
-                <dd className="font-semibold text-[#111318] text-right">
+                <dt className="text-[#606770]">Change Type &amp; 4M</dt>
+                <dd className="font-semibold text-[#222222] text-right">
                   {changeType} ({classifications.join(', ') || 'Method'})
                 </dd>
               </div>
               <div className="flex justify-between gap-4">
-                <dt className="text-[#5C6470]">Stage 1 Approval</dt>
-                <dd className="font-semibold text-[#D97700] text-right">
+                <dt className="text-[#606770]">Stage 1 Approval</dt>
+                <dd className="font-semibold text-[#D97706] text-right">
                   {facilityScope === 'Foundry'
                     ? 'Foundry CFT'
                     : facilityScope === 'Machine Shop'
@@ -745,22 +849,22 @@ export function CreatePCRFPage({
           </div>
 
           <div className="surface-card p-6 space-y-4">
-            <div className="flex items-center gap-2 pb-4 border-b border-[#E4E7EC]">
+            <div className="flex items-center gap-2 pb-4 border-b border-[#E5E7EB]">
               <ClipboardCheck className="w-4 h-4 text-[#F28C00]" />
-              <h3 className="text-sm font-bold text-[#0F172A]">Workflow Forms</h3>
+              <h3 className="text-[15px] font-bold text-[#222222]">7-Stage Workflow Forms</h3>
             </div>
-            <ul className="space-y-2">
+            <ul className="divide-y divide-[#E5E7EB] border border-[#E5E7EB] rounded-lg">
               {LINKED_OFFICIAL_FORMS.map((item, idx) => (
                 <li
                   key={item.code}
-                  className="flex items-start gap-2 text-xs p-2.5 rounded-md bg-[#F8FAFC] border border-[#E2E6EE]"
+                  className="flex items-start gap-2.5 text-xs p-3 bg-white first:rounded-t-lg last:rounded-b-lg"
                 >
-                  <CheckCircle2 className="w-4 h-4 text-[#156F5C] shrink-0 mt-0.5" />
+                  <CheckCircle2 className="w-4 h-4 text-[#16A34A] shrink-0 mt-0.5" />
                   <div className="min-w-0">
-                    <p className="font-semibold text-[#0F172A] leading-5">
+                    <p className="font-semibold text-[#222222] leading-4">
                       {idx + 1}. {item.title}
                     </p>
-                    <p className="font-mono text-[11px] text-[#526075]">{item.code}</p>
+                    <p className="font-mono text-[11px] text-[#606770] mt-0.5">{item.code}</p>
                   </div>
                 </li>
               ))}

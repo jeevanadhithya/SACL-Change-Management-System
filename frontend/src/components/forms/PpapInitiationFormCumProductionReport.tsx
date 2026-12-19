@@ -30,10 +30,10 @@ export function PpapInitiationFormCumProductionReport({
     <div className="space-y-6">
       <div className="surface-card px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-0.5">
-          <p className="text-[11px] font-mono font-semibold text-[#526075]">
+          <p className="text-[11px] font-mono font-semibold text-[#606770]">
             QF/07/MRO-05 · {form.partNameNumber}
           </p>
-          <h3 className="text-base font-bold text-[#0F172A]">
+          <h3 className="text-base font-bold text-[#222222]">
             PPAP Initiation Form cum Production Report
           </h3>
         </div>
@@ -55,7 +55,7 @@ export function PpapInitiationFormCumProductionReport({
       <fieldset disabled={readOnly} className="space-y-6 min-w-0">
         {/* Complete Details of Request (Matches Official QF/07/MRO-05 Header) */}
         <div className="surface-card p-6 space-y-4">
-          <h4 className="text-sm font-bold text-[#111318] border-b border-[#E4E7EC] pb-3">
+          <h4 className="text-sm font-bold text-[#222222] border-b border-[#E5E7EB] pb-3">
             Details of Request
           </h4>
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -102,7 +102,7 @@ export function PpapInitiationFormCumProductionReport({
                 type="text"
                 readOnly
                 value={form.customer}
-                className="field-input bg-[#F8F9FB]"
+                className="field-input bg-[#F8F9FA]"
               />
             </div>
             <div className="md:col-span-2">
@@ -111,7 +111,7 @@ export function PpapInitiationFormCumProductionReport({
                 type="text"
                 readOnly
                 value={form.partNameNumber}
-                className="field-input bg-[#F8F9FB]"
+                className="field-input bg-[#F8F9FA]"
               />
             </div>
             <div>
@@ -158,7 +158,7 @@ export function PpapInitiationFormCumProductionReport({
 
         {/* 13 Numbered CFT Production & PPAP Fields */}
         <div className="surface-card p-6 space-y-6">
-          <h4 className="text-sm font-bold text-[#111318] border-b border-[#E4E7EC] pb-4">
+          <h4 className="text-sm font-bold text-[#222222] border-b border-[#E5E7EB] pb-4">
             For Use of CFT — Production Run &amp; PSW Verification
           </h4>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -250,10 +250,10 @@ export function PpapInitiationFormCumProductionReport({
           </div>
 
           {/* Items 6–9: Deviations & Nature of Deviations */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-6 border-t border-[#E4E7EC]">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-6 border-t border-[#E5E7EB]">
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#111318]">
+                <span className="text-xs font-semibold text-[#222222]">
                   6) Any Deviations to Process Flow Routing?
                 </span>
                 <div className="flex gap-2">
@@ -271,8 +271,8 @@ export function PpapInitiationFormCumProductionReport({
                       }
                       className={`h-8 px-3 rounded-lg text-xs font-bold border cursor-pointer transition-colors ${
                         form.deviationsToProcessFlow === opt
-                          ? 'bg-[#111318] text-white border-[#111318]'
-                          : 'bg-white text-[#5C6470] border-[#E4E7EC] hover:border-[#111318]'
+                          ? 'bg-[#222222] text-white border-[#222222]'
+                          : 'bg-white text-[#606770] border-[#E5E7EB] hover:border-[#222222]'
                       }`}
                     >
                       {opt}
@@ -303,7 +303,7 @@ export function PpapInitiationFormCumProductionReport({
 
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#111318]">
+                <span className="text-xs font-semibold text-[#222222]">
                   8) Any Deviations to Control Plan?
                 </span>
                 <div className="flex gap-2">
@@ -321,8 +321,8 @@ export function PpapInitiationFormCumProductionReport({
                       }
                       className={`h-8 px-3 rounded-lg text-xs font-bold border cursor-pointer transition-colors ${
                         form.deviationsToControlPlan === opt
-                          ? 'bg-[#111318] text-white border-[#111318]'
-                          : 'bg-white text-[#5C6470] border-[#E4E7EC] hover:border-[#111318]'
+                          ? 'bg-[#222222] text-white border-[#222222]'
+                          : 'bg-white text-[#606770] border-[#E5E7EB] hover:border-[#222222]'
                       }`}
                     >
                       {opt}
@@ -353,7 +353,7 @@ export function PpapInitiationFormCumProductionReport({
           </div>
 
           {/* Items 10–13: PSW, Submission & Dispatch Authorisation */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 pt-6 border-t border-[#E4E7EC]">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 pt-6 border-t border-[#E5E7EB]">
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label className="text-[13px] font-medium text-[#344054]">
@@ -362,7 +362,7 @@ export function PpapInitiationFormCumProductionReport({
                 <button
                   type="button"
                   onClick={() => setForm({ ...form, pswInternalApprovalDate: today })}
-                  className="text-[11px] font-bold text-[#D97700] hover:underline cursor-pointer"
+                  className="text-[11px] font-bold text-[#D97706] hover:underline cursor-pointer"
                 >
                   Today
                 </button>
@@ -420,12 +420,12 @@ export function PpapInitiationFormCumProductionReport({
           </div>
 
           {/* 3 Core Team Automatic Approval Records */}
-          <div className="space-y-3 pt-6 border-t border-[#E4E7EC]">
+          <div className="space-y-3 pt-6 border-t border-[#E5E7EB]">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h5 className="text-xs font-bold text-[#5C6470] uppercase tracking-wider">
+              <h5 className="text-xs font-bold text-[#606770] uppercase tracking-wider">
                 Core Team PPAP Approval Record (Name &amp; Date)
               </h5>
-              <span className="text-xs text-[#5C6470]">
+              <span className="text-xs text-[#606770]">
                 Automatically stamped with approver Name &amp; Date upon PPAP stage approval.
               </span>
             </div>
@@ -438,16 +438,16 @@ export function PpapInitiationFormCumProductionReport({
                     className={`p-4 rounded-lg border space-y-1.5 ${
                       isApproved
                         ? 'bg-emerald-50/70 border-emerald-200'
-                        : 'bg-[#F8F9FB] border-[#E4E7EC]'
+                        : 'bg-[#F8F9FA] border-[#E5E7EB]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-bold text-[#111318]">
+                      <span className="font-bold text-[#222222]">
                         Core Team Approval {idx + 1}
                       </span>
                       <span
                         className={`inline-flex items-center gap-1 text-[11px] font-bold ${
-                          isApproved ? 'text-emerald-700' : 'text-[#5C6470]'
+                          isApproved ? 'text-emerald-700' : 'text-[#606770]'
                         }`}
                       >
                         {isApproved ? (
@@ -461,10 +461,10 @@ export function PpapInitiationFormCumProductionReport({
                         )}
                       </span>
                     </div>
-                    <p className="text-xs font-semibold text-[#111318]">
+                    <p className="text-xs font-semibold text-[#222222]">
                       {isApproved ? s.name || s.sign : 'Pending Approval'}
                     </p>
-                    <p className="text-[11px] font-mono text-[#5C6470]">
+                    <p className="text-[11px] font-mono text-[#606770]">
                       {isApproved && s.date ? `Approved on ${s.date}` : 'Date recorded on approval'}
                     </p>
                   </div>

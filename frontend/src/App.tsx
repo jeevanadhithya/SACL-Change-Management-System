@@ -47,6 +47,7 @@ import type {
 import { notifyError, notifySuccess, Toaster } from './utils/notify';
 import { createEmptyOfficialFormTemplate } from './utils/workflow';
 import { AppTooltipProvider } from './components/ui/Tooltip';
+import { DashboardSkeleton } from './components/ui/Skeleton';
 
 const STORAGE_KEY = 'sacl_pcms_user';
 
@@ -78,6 +79,11 @@ export default function App() {
   const [createPcrfCompanyId, setCreatePcrfCompanyId] = useState<string | undefined>(undefined);
   const [detailsInitialTab, setDetailsInitialTab] = useState<DetailsTabKey>('overview');
   const [searchQuery, setSearchQuery] = useState('');
+  const [pcrfPresetFilter, setPcrfPresetFilter] = useState<{
+    stage?: string;
+    department?: string;
+    status?: string;
+  } | null>(null);
   const [printPreview, setPrintPreview] = useState<{
     pcrfId: string;
     formKey: PrintFormSelection;
@@ -211,6 +217,7 @@ export default function App() {
   function handleSelectNav(nav: NavSectionKey) {
     setSelectedPcrfId(null);
     setSelectedCompanyId(null);
+    setPcrfPresetFilter(null);
     if (nav !== 'create-pcrf') {
       setCreatePcrfCompanyId(undefined);
     }
@@ -483,10 +490,7 @@ export default function App() {
           onLogout={handleLogout}
         >
           {loadingData && pcrfs.length === 0 ? (
-            <div className="surface-card p-8 space-y-4">
-              <div className="h-6 w-48 bg-[#F4F5F7] rounded animate-pulse" />
-              <div className="h-24 w-full bg-[#F4F5F7] rounded animate-pulse" />
-            </div>
+            <DashboardSkeleton />
           ) : selectedPcrf ? (
             <ChangeRequestDetails
               key={`${selectedPcrf.id}-${detailsInitialTab}`}
@@ -539,6 +543,12 @@ export default function App() {
                     onOpenPCRF={(id) => handleOpenPCRF(id, 'overview')}
                     onCreateNew={() => handleOpenCreatePCRF()}
                     onNavigate={handleSelectNav}
+                    onNavigateFilteredPcrfs={(preset) => {
+                      setSelectedPcrfId(null);
+                      setSelectedCompanyId(null);
+                      setPcrfPresetFilter(preset);
+                      setActiveNav('pcrfs');
+                    }}
                   />
                 ))}
 
@@ -546,7 +556,9 @@ export default function App() {
                 <PCRFListPage
                   pcrfs={pcrfs}
                   companies={companies}
+                  departments={departments}
                   searchQuery={searchQuery}
+                  presetFilter={pcrfPresetFilter}
                   canCreatePCRF={canCreatePCRF}
                   onOpenPCRF={(id) => handleOpenPCRF(id, 'overview')}
                   onCreateNew={() => handleOpenCreatePCRF()}

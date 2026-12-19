@@ -433,7 +433,7 @@ export function Select({
         </span>
         <ChevronDown
           className={`w-4 h-4 shrink-0 transition-transform duration-150 ${
-            disabled ? 'text-[#98A2B3]' : open ? 'text-[#D97700] rotate-180' : 'text-[#667085]'
+            disabled ? 'text-[#9CA3AF]' : open ? 'text-[#D97706] rotate-180' : 'text-[#606770]'
           }`}
           aria-hidden="true"
         />
@@ -457,17 +457,17 @@ export function Select({
               maxWidth: position.maxWidth,
               maxHeight: position.maxHeight,
             }}
-            className={`z-[120] overflow-y-auto rounded-lg border border-[#D4D8E0] bg-white p-1.5 shadow-[0_12px_32px_-8px_rgba(16,24,40,0.16),0_4px_12px_-4px_rgba(16,24,40,0.06)] focus:outline-none ${menuClassName}`}
+            className={`z-[120] overflow-y-auto rounded-lg border border-[#E5E7EB] bg-white p-1.5 shadow-[0_12px_32px_-8px_rgba(17,24,39,0.16),0_4px_12px_-4px_rgba(17,24,39,0.06)] focus:outline-none ${menuClassName}`}
           >
             {parsedNodes.map((node, nodeIdx) => {
               if (node.type === 'group') {
                 return (
                   <div
                     key={`group-${node.label}-${nodeIdx}`}
-                    className={nodeIdx > 0 ? 'mt-1.5 pt-1.5 border-t border-[#EAECF0]' : ''}
+                    className={nodeIdx > 0 ? 'mt-1.5 pt-1.5 border-t border-[#E5E7EB]' : ''}
                   >
                     {node.label && (
-                      <div className="px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-[0.07em] text-[#667085] select-none">
+                      <div className="px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.06em] text-[#606770] select-none">
                         {node.label}
                       </div>
                     )}
@@ -494,14 +494,14 @@ export function Select({
                             }}
                             className={`w-full text-left px-2.5 py-2 rounded-md text-[13px] leading-5 flex items-center justify-between gap-2.5 transition-colors ${
                               opt.disabled
-                                ? 'text-[#98A2B3] cursor-not-allowed opacity-60'
+                                ? 'text-[#9CA3AF] cursor-not-allowed opacity-60'
                                 : isSelected
                                   ? isHighlighted
                                     ? 'bg-[#FFEDD5] text-[#9A3412] font-semibold cursor-pointer'
-                                    : 'bg-[#FFF6EB] text-[#B45309] font-semibold cursor-pointer'
+                                    : 'bg-[#FFF7ED] text-[#D97706] font-semibold cursor-pointer'
                                   : isHighlighted
-                                    ? 'bg-[#F4F5F7] text-[#111318] font-medium cursor-pointer'
-                                    : 'text-[#111318] font-normal hover:bg-[#F4F5F7] cursor-pointer'
+                                    ? 'bg-[#F5F6F7] text-[#222222] font-medium cursor-pointer'
+                                    : 'text-[#222222] font-normal hover:bg-[#F5F6F7] cursor-pointer'
                             }`}
                           >
                             <span className="break-words min-w-0">{opt.label}</span>
@@ -537,14 +537,14 @@ export function Select({
                   }}
                   className={`w-full text-left px-2.5 py-2 rounded-md text-[13px] leading-5 flex items-center justify-between gap-2.5 transition-colors ${
                     node.disabled
-                      ? 'text-[#98A2B3] cursor-not-allowed opacity-60'
+                      ? 'text-[#9CA3AF] cursor-not-allowed opacity-60'
                       : isSelected
                         ? isHighlighted
                           ? 'bg-[#FFEDD5] text-[#9A3412] font-semibold cursor-pointer'
-                          : 'bg-[#FFF6EB] text-[#B45309] font-semibold cursor-pointer'
+                          : 'bg-[#FFF7ED] text-[#D97706] font-semibold cursor-pointer'
                         : isHighlighted
-                          ? 'bg-[#F4F5F7] text-[#111318] font-medium cursor-pointer'
-                          : 'text-[#111318] font-normal hover:bg-[#F4F5F7] cursor-pointer'
+                          ? 'bg-[#F5F6F7] text-[#222222] font-medium cursor-pointer'
+                          : 'text-[#222222] font-normal hover:bg-[#F5F6F7] cursor-pointer'
                   }`}
                 >
                   <span className="break-words min-w-0">{node.label}</span>

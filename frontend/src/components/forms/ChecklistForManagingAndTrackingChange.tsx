@@ -196,20 +196,20 @@ export function ChecklistForManagingAndTrackingChange({
       <div className="surface-card overflow-visible">
         <div className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E8ECF2]">
           <div className="space-y-1 min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#526075]">
-              <span className="font-mono font-semibold text-[#111318]">QF/07/MRO-03</span>
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#606770]">
+              <span className="font-mono font-semibold text-[#222222]">QF/07/MRO-03</span>
               <span aria-hidden="true">·</span>
               <span className="font-mono">{form.productCode}</span>
               <span aria-hidden="true">·</span>
               <span className="truncate">{form.customerName}</span>
             </div>
             <div className="flex flex-wrap items-center gap-3">
-              <h3 className="text-base font-bold text-[#0F172A]">
+              <h3 className="text-base font-bold text-[#222222]">
                 Change Tracking — Checklist for Managing and Tracking Change
               </h3>
-              <div className="flex items-center gap-2 text-xs tabular-nums text-[#5C6470]">
-                <span aria-hidden="true" className="text-[#D4D8E0]">|</span>
-                <span className="font-medium text-[#111318]">
+              <div className="flex items-center gap-2 text-xs tabular-nums text-[#606770]">
+                <span aria-hidden="true" className="text-[#D1D5DB]">|</span>
+                <span className="font-medium text-[#222222]">
                   {progress.affectedYes} added
                 </span>
                 <span aria-hidden="true">·</span>
@@ -242,7 +242,7 @@ export function ChecklistForManagingAndTrackingChange({
                 type="text"
                 readOnly
                 value={form.productCode}
-                className="field-input font-mono bg-[#F8FAFC]"
+                className="field-input font-mono bg-[#F8F9FA]"
               />
             </div>
             <div>
@@ -251,7 +251,7 @@ export function ChecklistForManagingAndTrackingChange({
                 type="text"
                 readOnly
                 value={form.productDescription}
-                className="field-input bg-[#F8FAFC]"
+                className="field-input bg-[#F8F9FA]"
               />
             </div>
             <div>
@@ -260,7 +260,7 @@ export function ChecklistForManagingAndTrackingChange({
                 type="text"
                 readOnly
                 value={form.customerName}
-                className="field-input bg-[#F8FAFC]"
+                className="field-input bg-[#F8F9FA]"
               />
             </div>
             <div>
@@ -301,8 +301,8 @@ export function ChecklistForManagingAndTrackingChange({
             onClick={() => setActiveStageFilter(0)}
             className={`h-8 px-3 rounded-md text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0 tabular-nums ${
               activeStageFilter === 0
-                ? 'bg-[#121417] text-white'
-                : 'text-[#5C6470] hover:text-[#111318] hover:bg-white'
+                ? 'bg-[#171717] text-white'
+                : 'text-[#606770] hover:text-[#222222] hover:bg-white'
             }`}
           >
             All ({progress.affectedYes})
@@ -319,7 +319,7 @@ export function ChecklistForManagingAndTrackingChange({
                 className={`h-8 px-3 rounded-md text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0 tabular-nums ${
                   activeStageFilter === st.stage
                     ? 'bg-[#F28C00] text-white'
-                    : 'text-[#5C6470] hover:text-[#111318] hover:bg-white'
+                    : 'text-[#606770] hover:text-[#222222] hover:bg-white'
                 }`}
               >
                 Stage {st.stage} ({count})
@@ -340,14 +340,14 @@ export function ChecklistForManagingAndTrackingChange({
             return (
               <section key={stageMeta.stage} className="surface-card overflow-hidden">
                 {/* Clean Stage Header */}
-                <div className="px-6 py-4 bg-[#F8FAFC] border-b border-[#E2E6EE] flex flex-wrap items-center justify-between gap-4">
+                <div className="px-6 py-4 bg-[#F8F9FA] border-b border-[#E5E7EB] flex flex-wrap items-center justify-between gap-4">
                   <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-                    <span className="font-mono text-xs font-bold text-[#111318]">
+                    <span className="font-mono text-xs font-bold text-[#222222]">
                       {stageMeta.code}
                     </span>
-                    <span className="text-[#D4D8E0]">/</span>
-                    <h4 className="text-sm font-bold text-[#111318]">{stageMeta.title}</h4>
-                    <span className="text-xs font-medium text-[#5C6470] tabular-nums">
+                    <span className="text-[#D1D5DB]">/</span>
+                    <h4 className="text-sm font-bold text-[#222222]">{stageMeta.title}</h4>
+                    <span className="text-xs font-medium text-[#606770] tabular-nums">
                       ({stageAddedItems.length} of {stageAllItems.length} selected)
                     </span>
                   </div>
@@ -356,7 +356,7 @@ export function ChecklistForManagingAndTrackingChange({
                     <button
                       type="button"
                       onClick={() => setModalStage(stageMeta.stage)}
-                      className="btn-secondary h-8 px-3 text-xs border-[#F28C00]/50 text-[#D97700] hover:border-[#F28C00] hover:bg-[#FFF6EB] shrink-0"
+                      className="btn-secondary h-8 px-3 text-xs border-[#F28C00]/50 text-[#D97706] hover:border-[#F28C00] hover:bg-[#FFF7ED] shrink-0"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Add Change</span>
@@ -373,7 +373,7 @@ export function ChecklistForManagingAndTrackingChange({
                   <div className="overflow-x-auto no-scrollbar">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
-                        <tr className="bg-[#F8FAFC] border-b border-[#E2E6EE] text-[11px] font-semibold text-[#526075] uppercase tracking-wider">
+                        <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
                           <th className="h-9 px-4 min-w-[220px]">Change Item</th>
                           <th className="h-9 px-3 min-w-[180px]">Action Comments</th>
                           <th className="h-9 px-3 w-40">Responsibility</th>
@@ -385,12 +385,12 @@ export function ChecklistForManagingAndTrackingChange({
                           {!readOnly && <th className="h-9 px-4 w-12 text-right" />}
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#E2E6EE]">
+                      <tbody className="divide-y divide-[#E5E7EB]">
                         {stageAddedItems.map((item, idx) => {
                           const isFirstRow = idx === 0;
                           return (
-                            <tr key={item.id} className="hover:bg-[#F8FAFC] transition-colors">
-                              <td className="py-2.5 px-4 font-semibold text-[#0F172A]">
+                            <tr key={item.id} className="hover:bg-[#F8F9FA] transition-colors">
+                              <td className="py-2.5 px-4 font-semibold text-[#222222]">
                                 <input
                                   type="text"
                                   value={item.impactArea}
@@ -423,7 +423,7 @@ export function ChecklistForManagingAndTrackingChange({
                                   onChange={(e) =>
                                     updateItem(item.id, { responsibility: e.target.value })
                                   }
-                                  className="w-full h-8 px-2.5 text-xs border border-[#D4D8E0] rounded-md bg-white text-[#111318] hover:border-[#98A2B3]"
+                                  className="w-full h-8 px-2.5 text-xs border border-[#D1D5DB] rounded-md bg-white text-[#222222] hover:border-[#98A2B3]"
                                 >
                                   {RESPONSIBILITY_DROPDOWN.map((r) => (
                                     <option key={r} value={r}>
@@ -517,7 +517,7 @@ export function ChecklistForManagingAndTrackingChange({
 
         {/* Implementation Details & Approval Record */}
         <div className="surface-card p-6 space-y-5">
-          <h4 className="text-sm font-bold text-[#0F172A] border-b border-[#E2E6EE] pb-3">
+          <h4 className="text-sm font-bold text-[#222222] border-b border-[#E5E7EB] pb-3">
             Implementation Details &amp; Approvals
           </h4>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -569,8 +569,8 @@ export function ChecklistForManagingAndTrackingChange({
             </div>
           </div>
 
-          <div className="pt-4 border-t border-[#E2E6EE] flex flex-wrap items-center gap-6">
-            <span className="text-xs font-semibold text-[#0F172A]">Informed To:</span>
+          <div className="pt-4 border-t border-[#E5E7EB] flex flex-wrap items-center gap-6">
+            <span className="text-xs font-semibold text-[#222222]">Informed To:</span>
             {(
               [
                 ['customer', 'Customer'],
@@ -583,7 +583,7 @@ export function ChecklistForManagingAndTrackingChange({
             ).map(([key, label]) => (
               <label
                 key={key}
-                className="inline-flex items-center gap-2 text-xs font-medium text-[#0F172A] cursor-pointer"
+                className="inline-flex items-center gap-2 text-xs font-medium text-[#222222] cursor-pointer"
               >
                 <input
                   type="checkbox"
@@ -602,8 +602,8 @@ export function ChecklistForManagingAndTrackingChange({
           </div>
 
           {/* Core Team Approval Records (Name & Date) */}
-          <div className="pt-4 border-t border-[#E2E6EE] space-y-3">
-            <h5 className="text-xs font-semibold text-[#526075] uppercase tracking-wider">
+          <div className="pt-4 border-t border-[#E5E7EB] space-y-3">
+            <h5 className="text-xs font-semibold text-[#606770] uppercase tracking-wider">
               Core Team Approvals
             </h5>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -615,11 +615,11 @@ export function ChecklistForManagingAndTrackingChange({
                     className={`p-3.5 rounded-md border space-y-1 ${
                       isApproved
                         ? 'bg-[#F0FDF9] border-[#156F5C]/30'
-                        : 'bg-[#F8FAFC] border-[#E2E6EE]'
+                        : 'bg-[#F8F9FA] border-[#E5E7EB]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-semibold text-[#0F172A]">Approver {idx + 1}</span>
+                      <span className="font-semibold text-[#222222]">Approver {idx + 1}</span>
                       <span
                         className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
                           isApproved ? 'text-[#156F5C]' : 'text-[#64748B]'
@@ -636,14 +636,14 @@ export function ChecklistForManagingAndTrackingChange({
                         )}
                       </span>
                     </div>
-                    <p className="text-xs font-medium text-[#0F172A]">
+                    <p className="text-xs font-medium text-[#222222]">
                       {isApproved
                         ? s.name && s.sign && s.name !== s.sign
                           ? `${s.name} · ${s.sign}`
                           : s.name || s.sign
                         : 'Pending'}
                     </p>
-                    {s.title && <p className="text-[11px] text-[#526075]">{s.title}</p>}
+                    {s.title && <p className="text-[11px] text-[#606770]">{s.title}</p>}
                   </div>
                 );
               })}

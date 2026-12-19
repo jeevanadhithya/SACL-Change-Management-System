@@ -134,24 +134,24 @@ function ToastCard({ item }: { item: ToastItem }) {
         setPaused(false);
         resumeToast(item.id);
       }}
-      className={`toast-enter pointer-events-auto relative overflow-hidden rounded-[5px] shadow-[0_8px_22px_rgba(16,24,40,0.22)] text-white ${
+      className={`toast-enter pointer-events-auto relative overflow-hidden rounded-[6px] shadow-[0_8px_22px_rgba(16,24,40,0.22)] text-white w-fit max-w-full ${
         isSuccess ? 'bg-[#1EA72D]' : 'bg-[#E3644B]'
       }`}
     >
-      <div className="flex items-start gap-3 px-3.5 py-3 pr-8">
+      <div className="flex items-center gap-2.5 pl-3 pr-2 py-2.5">
         <span
-          className={`w-[22px] h-[22px] rounded-full bg-white flex items-center justify-center shrink-0 mt-0.5 shadow-xs ${
+          className={`w-[20px] h-[20px] rounded-full bg-white flex items-center justify-center shrink-0 shadow-xs ${
             isSuccess ? 'text-[#1EA72D]' : 'text-[#E3644B]'
           }`}
         >
           {isSuccess ? (
-            <Check className="w-3.5 h-3.5" strokeWidth={3.2} />
+            <Check className="w-3 h-3" strokeWidth={3.2} />
           ) : (
-            <ExclamationGlyph className="w-4 h-4" />
+            <ExclamationGlyph className="w-3.5 h-3.5" />
           )}
         </span>
 
-        <p className="flex-1 text-[13px] font-medium leading-[1.4] tracking-[-0.005em] text-white break-words">
+        <p className="text-[13px] font-medium leading-[1.35] tracking-[-0.005em] text-white break-words">
           {item.message}
         </p>
 
@@ -159,14 +159,14 @@ function ToastCard({ item }: { item: ToastItem }) {
           type="button"
           aria-label="Dismiss notification"
           onClick={() => dismissToast(item.id)}
-          className="absolute top-1.5 right-1.5 w-6 h-6 rounded flex items-center justify-center text-white/80 hover:text-white hover:bg-white/15 transition-colors cursor-pointer"
+          className="w-6 h-6 shrink-0 rounded flex items-center justify-center text-white/80 hover:text-white hover:bg-white/15 transition-colors cursor-pointer ml-0.5"
         >
           <X className="w-3.5 h-3.5" strokeWidth={2.5} />
         </button>
       </div>
 
       {/* Animated Countdown Loading Bar */}
-      <div className="h-[4px] w-full bg-white/25 overflow-hidden" aria-hidden="true">
+      <div className="h-[3px] w-full bg-white/25 overflow-hidden" aria-hidden="true">
         <div
           className="toast-progress-bar h-full w-full bg-white/85"
           style={{
@@ -199,7 +199,7 @@ export function Toaster() {
     <div
       aria-live="polite"
       aria-label="Notifications"
-      className="fixed top-4 right-4 z-[120] flex flex-col gap-2.5 w-[calc(100vw-2rem)] sm:w-[348px] pointer-events-none no-print"
+      className="fixed top-4 right-4 z-[120] flex flex-col items-end gap-2 max-w-[calc(100vw-2rem)] sm:max-w-[380px] pointer-events-none no-print"
     >
       {toasts.map((item) => (
         <ToastCard key={item.id} item={item} />

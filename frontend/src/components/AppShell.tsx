@@ -218,8 +218,20 @@ export function AppShell({
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [logoLoadError, setLogoLoadError] = useState(false);
   const notifContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!logoutConfirmOpen) return;
+    function handleEscapeLogout(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setLogoutConfirmOpen(false);
+      }
+    }
+    document.addEventListener('keydown', handleEscapeLogout);
+    return () => document.removeEventListener('keydown', handleEscapeLogout);
+  }, [logoutConfirmOpen]);
 
   useEffect(() => {
     if (!notifOpen) return;
@@ -256,7 +268,7 @@ export function AppShell({
   function renderSidebarContent(isMobile = false) {
     const isNarrow = collapsed && !isMobile;
     return (
-      <div className="flex flex-col h-full bg-[#121417] text-white select-none border-r border-white/[0.08]">
+      <div className="flex flex-col h-full bg-[#171717] text-white select-none border-r border-white/[0.08]">
         {/* Brand Header */}
         <div className="h-16 px-4 flex items-center justify-between gap-2 border-b border-white/[0.08] shrink-0">
           <AppTooltip content="Dashboard" side="right" disabled={!isNarrow}>
@@ -266,7 +278,7 @@ export function AppShell({
                 onSelectNav('dashboard');
                 setMobileOpen(false);
               }}
-              className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer"
+              className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer rounded-md"
             >
               <div className="w-9 h-9 rounded-lg bg-white flex items-center justify-center shrink-0 p-1.5">
                 {!logoLoadError ? (
@@ -295,10 +307,10 @@ export function AppShell({
                   <p className="text-[12.5px] leading-[14px] font-extrabold tracking-[0.06em] text-white whitespace-nowrap">
                     SAKTHI AUTO
                   </p>
-                  <p className="text-[9.5px] leading-[13px] font-semibold tracking-[0.09em] text-neutral-400 uppercase whitespace-nowrap mt-0.5">
+                  <p className="text-[10px] leading-[13px] font-semibold tracking-[0.08em] text-neutral-400 uppercase whitespace-nowrap mt-0.5">
                     COMPONENT LIMITED
                   </p>
-                  <p className="text-[10.5px] leading-[13px] font-semibold text-[#F28C00] whitespace-nowrap mt-0.5">
+                  <p className="text-[11px] leading-[13px] font-semibold text-[#F28C00] whitespace-nowrap mt-0.5">
                     Change Management
                   </p>
                 </div>
@@ -349,7 +361,7 @@ export function AppShell({
             return (
               <div key={group} className={groupIndex > 0 ? 'pt-4 border-t border-white/[0.07]' : ''}>
                 {!isNarrow && (
-                  <p className="px-3 mb-2 text-[10.5px] leading-4 font-bold tracking-[0.1em] text-neutral-500 uppercase">
+                  <p className="px-3 mb-2 text-[11px] leading-4 font-bold tracking-[0.08em] text-neutral-400 uppercase">
                     {group}
                   </p>
                 )}
@@ -369,14 +381,15 @@ export function AppShell({
                       >
                         <button
                           type="button"
+                          aria-current={isActive ? 'page' : undefined}
                           onClick={() => {
                             onSelectNav(item.key);
                             setMobileOpen(false);
                           }}
-                          className={`w-full min-h-[40px] py-2 flex items-center gap-3 px-3 rounded-md text-[13px] leading-5 text-left transition-colors cursor-pointer ${
+                          className={`w-full min-h-[40px] py-2 flex items-center gap-3 px-3 rounded-lg text-[13px] leading-5 text-left transition-colors cursor-pointer ${
                             isActive
                               ? 'bg-[#F28C00] text-white font-semibold'
-                              : 'text-neutral-300 font-medium hover:text-white hover:bg-white/[0.07]'
+                              : 'text-neutral-300 font-medium hover:text-white hover:bg-white/[0.08]'
                           } ${isNarrow ? 'justify-center px-0' : ''}`}
                         >
                           <span className="relative flex items-center justify-center shrink-0">
@@ -385,22 +398,15 @@ export function AppShell({
                                 isActive ? 'text-white' : 'text-neutral-400'
                               }`}
                             />
-                            {isNarrow && item.key === 'notifications' && unreadCount > 0 && (
-                              <span
-                                className={`absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full ${
-                                  isActive ? 'bg-white' : 'bg-[#F28C00]'
-                                }`}
-                              />
-                            )}
                           </span>
                           {!isNarrow && (
                             <span className="truncate whitespace-nowrap flex-1">{item.label}</span>
                           )}
-                          {!isNarrow && item.key === 'notifications' && unreadCount > 0 && (
+                          {item.key === 'notifications' && unreadCount > 0 && !isNarrow && (
                             <span
                               className={`ml-auto min-w-[20px] h-5 px-1.5 inline-flex items-center justify-center rounded-[4px] text-[11px] leading-none font-mono font-semibold tabular-nums shrink-0 ${
                                 isActive
-                                  ? 'bg-[#121417]/25 text-white'
+                                  ? 'bg-[#171717]/25 text-white'
                                   : 'bg-[#F28C00] text-white'
                               }`}
                             >
@@ -418,7 +424,7 @@ export function AppShell({
         </nav>
 
         {/* Account Footer */}
-        <div className="p-3.5 border-t border-white/[0.08] bg-[#0D0F12] shrink-0">
+        <div className="p-3.5 border-t border-white/[0.08] bg-[#111111] shrink-0">
           <div className={`flex items-center gap-2 ${isNarrow ? 'justify-center' : ''}`}>
             <AppTooltip content="My Profile" side="right" disabled={!isNarrow}>
               <button
@@ -429,10 +435,10 @@ export function AppShell({
                   setMobileOpen(false);
                 }}
                 className={`flex items-center gap-3 min-w-0 flex-1 text-left rounded-lg p-1.5 -m-1 transition-colors cursor-pointer ${
-                  activeNav === 'profile' ? 'bg-white/12' : 'hover:bg-white/[0.07]'
+                  activeNav === 'profile' ? 'bg-white/12' : 'hover:bg-white/[0.08]'
                 } ${isNarrow ? 'justify-center flex-none' : ''}`}
               >
-                <div className="w-9 h-9 rounded-full bg-[#1D2025] border border-[#F28C00]/40 flex items-center justify-center text-xs font-bold text-[#F28C00] shrink-0 font-mono shadow-xs">
+                <div className="w-9 h-9 rounded-full bg-[#222222] border border-[#F28C00]/50 flex items-center justify-center text-xs font-bold text-[#F28C00] shrink-0 font-mono">
                   {user.avatarInitials ||
                     user.name
                       .split(' ')
@@ -460,7 +466,7 @@ export function AppShell({
                 <button
                   type="button"
                   aria-label="Sign out"
-                  onClick={onLogout}
+                  onClick={() => setLogoutConfirmOpen(true)}
                   className="w-9 h-9 rounded-full flex items-center justify-center text-neutral-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
                 >
                   <LogOut className="w-4 h-4" />
@@ -473,7 +479,7 @@ export function AppShell({
               <button
                 type="button"
                 aria-label="Sign out"
-                onClick={onLogout}
+                onClick={() => setLogoutConfirmOpen(true)}
                 className="mt-2 w-full h-9 flex items-center justify-center rounded-full text-neutral-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
               >
                 <LogOut className="w-4 h-4" />
@@ -486,7 +492,7 @@ export function AppShell({
   }
 
   return (
-    <div className="min-h-screen flex bg-[#F8F9FB] text-[#111318]">
+    <div className="min-h-screen flex bg-[#F5F6F7] text-[#222222]">
       {/* Desktop Sidebar (260px / 72px) */}
       <aside
         className={`hidden lg:block shrink-0 transition-all duration-200 no-print ${
@@ -512,14 +518,14 @@ export function AppShell({
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Header */}
-        <header className="h-16 bg-white border-b border-[#E4E7EC] px-6 lg:px-8 flex items-center justify-between gap-4 sticky top-0 z-30 no-print">
+        <header className="h-16 bg-white border-b border-[#E5E7EB] px-6 lg:px-8 flex items-center justify-between gap-4 sticky top-0 z-30 no-print">
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <AppTooltip content="Menu" side="bottom">
               <button
                 type="button"
                 aria-label="Open navigation menu"
                 onClick={() => setMobileOpen(true)}
-                className="lg:hidden w-9 h-9 rounded-md text-[#111318] hover:bg-[#F4F5F7] flex items-center justify-center shrink-0 cursor-pointer"
+                className="lg:hidden w-10 h-10 rounded-lg text-[#222222] hover:bg-[#F5F6F7] flex items-center justify-center shrink-0 cursor-pointer"
               >
                 <Menu className="w-5 h-5" />
               </button>
@@ -528,11 +534,11 @@ export function AppShell({
               {breadcrumbs.length > 1 &&
                 breadcrumbs.slice(0, -1).map((crumb, idx) => (
                   <React.Fragment key={`${crumb}-${idx}`}>
-                    <span className="text-[13px] leading-5 font-medium text-[#667085] whitespace-nowrap shrink-0 hidden sm:inline">
+                    <span className="text-[13px] leading-5 font-medium text-[#606770] whitespace-nowrap shrink-0 hidden sm:inline">
                       {crumb}
                     </span>
                     <ChevronRight
-                      className="w-3.5 h-3.5 text-[#98A2B3] shrink-0 hidden sm:inline"
+                      className="w-3.5 h-3.5 text-[#9CA3AF] shrink-0 hidden sm:inline"
                       aria-hidden="true"
                     />
                   </React.Fragment>
@@ -543,7 +549,7 @@ export function AppShell({
                 align="start"
                 disabled={pageTitle.length < 30}
               >
-                <h1 className="text-[15px] leading-6 font-semibold text-[#111318] tracking-[-0.01em] truncate">
+                <h1 className="text-[15px] leading-6 font-semibold text-[#222222] tracking-[-0.01em] truncate">
                   {pageTitle}
                 </h1>
               </AppTooltip>
@@ -578,15 +584,15 @@ export function AppShell({
                   aria-label="Notifications"
                   aria-expanded={notifOpen}
                   onClick={() => setNotifOpen((o) => !o)}
-                  className={`relative w-9 h-9 rounded-md border flex items-center justify-center transition-colors cursor-pointer ${
+                  className={`relative w-10 h-10 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
                     notifOpen
-                      ? 'border-[#F28C00] bg-[#FFF6EB] text-[#D97700]'
-                      : 'border-[#E4E7EC] bg-white hover:bg-[#F8F9FB] text-[#111318]'
+                      ? 'border-[#F28C00] bg-[#FFF7ED] text-[#D97706]'
+                      : 'border-[#E5E7EB] bg-white hover:bg-[#F5F6F7] text-[#222222]'
                   }`}
                 >
                   <Bell className="w-4 h-4" />
                   {unreadCount > 0 && (
-                    <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-[4px] bg-[#F28C00] text-white text-[10px] leading-none font-mono font-semibold flex items-center justify-center tabular-nums ring-2 ring-white">
+                    <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-[4px] bg-[#F28C00] text-white text-[10px] leading-none font-mono font-semibold flex items-center justify-center tabular-nums ring-2 ring-white">
                       {unreadCount > 99 ? '99+' : unreadCount}
                     </span>
                   )}
@@ -594,15 +600,15 @@ export function AppShell({
               </AppTooltip>
 
               {notifOpen && (
-                <div className="fixed sm:absolute right-4 sm:right-0 top-[68px] sm:top-full sm:mt-2 w-[calc(100vw-2rem)] sm:w-[370px] max-w-[390px] bg-white border border-[#D4D8E0] rounded-lg shadow-xl z-50 overflow-hidden">
-                  <div className="px-4 py-3 border-b border-[#E2E6EE] flex items-center justify-between gap-2 bg-[#F8FAFC]">
+                <div className="fixed sm:absolute right-4 sm:right-0 top-[68px] sm:top-full sm:mt-2 w-[calc(100vw-2rem)] sm:w-[376px] max-w-[390px] bg-white border border-[#E5E7EB] rounded-lg shadow-xl z-50 overflow-hidden">
+                  <div className="px-4 py-3 border-b border-[#E5E7EB] flex items-center justify-between gap-2 bg-[#F8F9FA]">
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-semibold text-[#0F172A] uppercase tracking-wider">
+                      <span className="text-xs font-bold text-[#222222] uppercase tracking-wider">
                         Notifications
                       </span>
                       {unreadCount > 0 && (
-                        <span className="text-[11px] font-mono font-medium text-[#D97700] tabular-nums">
-                          {unreadCount} unread
+                        <span className="text-xs font-mono font-semibold text-[#D97706] tabular-nums">
+                          · {unreadCount} unread
                         </span>
                       )}
                     </div>
@@ -610,16 +616,16 @@ export function AppShell({
                       <button
                         type="button"
                         onClick={onMarkAllRead}
-                        className="text-xs font-medium text-[#526075] hover:text-[#D97700] transition-colors cursor-pointer whitespace-nowrap"
+                        className="text-xs font-semibold text-[#606770] hover:text-[#D97706] transition-colors cursor-pointer whitespace-nowrap"
                       >
                         Mark all read
                       </button>
                     )}
                   </div>
 
-                  <div className="max-h-[340px] overflow-y-auto divide-y divide-[#E2E6EE]">
+                  <div className="max-h-[340px] overflow-y-auto divide-y divide-[#E5E7EB]">
                     {roleNotifs.length === 0 ? (
-                      <div className="px-5 py-8 text-center text-xs text-[#526075]">
+                      <div className="px-5 py-8 text-center text-xs text-[#606770]">
                         No notifications yet.
                       </div>
                     ) : (
@@ -639,53 +645,39 @@ export function AppShell({
                             }}
                             className={`w-full text-left px-4 py-3 transition-colors cursor-pointer block ${
                               n.read
-                                ? 'bg-[#F8FAFC] hover:bg-[#F1F5F9]/80'
-                                : 'bg-white hover:bg-[#FFF9F2] shadow-[inset_3px_0_0_#F28C00]'
+                                ? 'bg-white hover:bg-[#F8F9FA]'
+                                : 'bg-[#FFF7ED]/55 hover:bg-[#FFF7ED]'
                             }`}
                           >
-                            <div className="flex items-start gap-2.5">
-                              <span
-                                className={`w-2 h-2 rounded-full mt-1 shrink-0 ${
-                                  n.read
-                                    ? 'border border-[#CBD5E1] bg-transparent'
-                                    : 'bg-[#F28C00]'
-                                }`}
-                              />
-                              <div className="min-w-0 flex-1">
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex items-start justify-between gap-2">
                                 <p
                                   className={`text-xs leading-4 break-words ${
                                     n.read
-                                      ? 'font-normal text-[#64748B]'
-                                      : 'font-semibold text-[#0F172A]'
+                                      ? 'font-medium text-[#606770]'
+                                      : 'font-semibold text-[#222222]'
                                   }`}
                                 >
                                   {n.title}
                                 </p>
-                                {n.message && (
-                                  <p
-                                    className={`text-[11px] mt-0.5 line-clamp-1 ${
-                                      n.read ? 'text-[#94A3B8]' : 'text-[#526075]'
-                                    }`}
-                                  >
-                                    {n.message}
-                                  </p>
+                                {!n.read && (
+                                  <span className="text-[11px] font-semibold text-[#D97706] shrink-0">
+                                    New
+                                  </span>
                                 )}
-                                <div className="flex items-center justify-between gap-2 mt-1.5 text-[11px]">
-                                  <span
-                                    className={`font-mono font-medium ${
-                                      n.read ? 'text-[#94A3B8]' : 'text-[#334155]'
-                                    }`}
-                                  >
-                                    {n.pcrfNo}
-                                  </span>
-                                  <span
-                                    className={`font-mono tabular-nums whitespace-nowrap ${
-                                      n.read ? 'text-[#94A3B8]' : 'text-[#64748B]'
-                                    }`}
-                                  >
-                                    {formatShortTime(n.createdAt)}
-                                  </span>
-                                </div>
+                              </div>
+                              {n.message && (
+                                <p className="text-[11.5px] leading-4 text-[#606770] line-clamp-1">
+                                  {n.message}
+                                </p>
+                              )}
+                              <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px]">
+                                <span className="font-mono font-semibold text-[#222222]">
+                                  {n.pcrfNo}
+                                </span>
+                                <span className="font-mono tabular-nums whitespace-nowrap text-[#606770]">
+                                  {formatShortTime(n.createdAt)}
+                                </span>
                               </div>
                             </div>
                           </button>
@@ -694,14 +686,14 @@ export function AppShell({
                     )}
                   </div>
 
-                  <div className="px-4 py-2.5 bg-[#FAFAFB] border-t border-[#EAECF0] text-center">
+                  <div className="px-4 py-2.5 bg-[#F8F9FA] border-t border-[#E5E7EB] text-center">
                     <button
                       type="button"
                       onClick={() => {
                         onSelectNav('notifications');
                         setNotifOpen(false);
                       }}
-                      className="text-xs font-semibold text-[#111318] hover:text-[#D97700] cursor-pointer"
+                      className="text-xs font-semibold text-[#222222] hover:text-[#D97706] cursor-pointer"
                     >
                       View all notifications
                     </button>
@@ -711,22 +703,22 @@ export function AppShell({
             </div>
 
             {/* Account Profile Trigger */}
-            <div className="hidden sm:block h-5 w-px bg-[#E4E7EC]" aria-hidden="true" />
+            <div className="hidden sm:block h-5 w-px bg-[#E5E7EB]" aria-hidden="true" />
             <AppTooltip content="My Profile" side="bottom" align="end">
               <button
                 type="button"
                 onClick={() => onSelectNav('profile')}
-                className="hidden sm:flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-[#F4F5F7] transition-colors text-left cursor-pointer"
+                className="hidden sm:flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[#F5F6F7] transition-colors text-left cursor-pointer"
               >
                 <ShieldCheck className="w-4 h-4 text-[#F28C00] shrink-0" />
                 <div>
-                  <span className="block text-xs leading-4 font-semibold text-[#111318] whitespace-nowrap">
+                  <span className="block text-xs leading-4 font-semibold text-[#222222] whitespace-nowrap">
                     {user.role === 'COMPANY' && user.companyName
                       ? user.companyName
                       : RoleDisplayLabel(user.role)}
                   </span>
                   {user.companyCode && (
-                    <span className="block text-[10px] leading-4 font-mono font-semibold text-[#5C6470] whitespace-nowrap">
+                    <span className="block text-[11px] leading-4 font-mono font-semibold text-[#606770] whitespace-nowrap">
                       {user.companyCode}
                     </span>
                   )}
@@ -741,6 +733,60 @@ export function AppShell({
           {children}
         </main>
       </div>
+
+      {/* Sign Out Confirmation Modal */}
+      {logoutConfirmOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 no-print"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="logout-confirm-title"
+        >
+          <div
+            className="fixed inset-0 bg-black/50"
+            onClick={() => setLogoutConfirmOpen(false)}
+          />
+          <div className="relative z-10 w-full max-w-sm bg-white border border-[#E5E7EB] rounded-lg shadow-xl p-6 space-y-5">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-lg bg-[#FFF7ED] text-[#D97706] flex items-center justify-center shrink-0">
+                <LogOut className="w-5 h-5" />
+              </div>
+              <div className="min-w-0 space-y-1">
+                <h2
+                  id="logout-confirm-title"
+                  className="text-base font-bold text-[#222222]"
+                >
+                  Confirm Log Out
+                </h2>
+                <p className="text-xs leading-5 text-[#606770]">
+                  Are you sure you want to log out?
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#E5E7EB]">
+              <button
+                type="button"
+                onClick={() => setLogoutConfirmOpen(false)}
+                className="btn-secondary"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setLogoutConfirmOpen(false);
+                  onLogout();
+                }}
+                className="h-10 px-4 rounded-lg bg-[#DC2626] hover:bg-red-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Log Out</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, Eye, RotateCcw, XCircle } from 'lucide-react';
+import { AlertCircle, ArrowUpRight, CheckCircle2, Eye, RotateCcw, XCircle } from 'lucide-react';
 import type { ChangeRequestRecord, UserAccount } from '../types/pcms';
 import {
   canUserApproveFacilityTrack,
@@ -13,6 +13,8 @@ import {
 } from '../utils/workflow';
 import { notifyError, notifySuccess } from '../utils/notify';
 import { StatusText } from './ui/StatusBadge';
+import { PageHeader } from './ui/PageHeader';
+import { EmptyState } from './ui/EmptyState';
 
 interface ApprovalCenterProps {
   user: UserAccount;
@@ -41,9 +43,7 @@ export function ApprovalCenter({
   const [submitting, setSubmitting] = useState(false);
   const commentRef = useRef<HTMLTextAreaElement>(null);
 
-  // Strict turn-based filter: only show records whose active stage has been submitted (AWAITING_APPROVAL)
   const pendingItems = pcrfs.filter((p) => isRecordPendingApprovalForUser(user, p));
-
   const selected = pendingItems.find((p) => p.id === selectedId) || pendingItems[0] || null;
   const selectedApprovableTracks =
     selected && selected.currentStage === 'PCRF'
@@ -100,39 +100,40 @@ export function ApprovalCenter({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-4">
-        <h2 className="text-[28px] leading-[34px] font-bold text-[#111318] tracking-tight">
-          Approval Center
-        </h2>
-        <span className="text-xs font-medium text-[#526075] tabular-nums">
-          {pendingItems.length} pending review
-        </span>
-      </div>
+      <PageHeader
+        title="Approval Center"
+        subtitle={`${pendingItems.length} submitted change request(s) awaiting your decision`}
+      />
 
       {pendingItems.length === 0 ? (
-        <div className="surface-card p-12 text-center space-y-2">
-          <CheckCircle2 className="w-8 h-8 text-[#156F5C] mx-auto" />
-          <p className="text-base font-bold text-[#0F172A]">No Pending Approvals</p>
-          <p className="text-sm text-[#526075]">
-            No submitted change requests currently require your approval.
-          </p>
+        <div className="surface-card">
+          <EmptyState
+            icon={CheckCircle2}
+            title="No Pending Approvals"
+            description="No submitted change requests currently require your approval or sign-off."
+          />
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Pending Queue Table */}
           <div className="lg:col-span-7 surface-card overflow-hidden">
+            <div className="surface-header flex items-center justify-between gap-4">
+              <h3 className="text-[15px] font-bold text-[#222222]">
+                Pending Decision Queue ({pendingItems.length})
+              </h3>
+            </div>
             <div className="overflow-x-auto no-scrollbar">
               <table className="w-full text-left border-collapse text-sm">
                 <thead>
-                  <tr className="bg-[#F8FAFC] border-b border-[#E2E6EE] text-[11px] font-semibold text-[#526075] uppercase tracking-wider">
+                  <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
                     <th className="h-10 px-5">PCRF No.</th>
                     <th className="h-10 px-4">Component / Customer</th>
-                    <th className="h-10 px-4">Stage</th>
+                    <th className="h-10 px-4">Stage &amp; Gate</th>
                     <th className="h-10 px-4">Priority</th>
                     <th className="h-10 px-5 text-right">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E2E6EE]">
+                <tbody className="divide-y divide-[#E5E7EB]">
                   {pendingItems.map((p) => {
                     const stageMeta = WORKFLOW_STAGE_ORDER.find((s) => s.key === p.currentStage);
                     const isSelected = selected?.id === p.id;
@@ -141,22 +142,22 @@ export function ApprovalCenter({
                         key={p.id}
                         onClick={() => setSelectedId(p.id)}
                         className={`cursor-pointer transition-colors ${
-                          isSelected ? 'bg-[#FFF6EB]' : 'hover:bg-[#F8FAFC]'
+                          isSelected ? 'bg-[#FFF7ED]' : 'hover:bg-[#F8F9FA]'
                         }`}
                       >
-                        <td className="py-3.5 px-5 font-mono text-xs font-bold text-[#111318] whitespace-nowrap">
+                        <td className="py-3.5 px-5 font-mono text-xs font-bold text-[#222222] whitespace-nowrap tabular-nums">
                           {p.pcrfNo}
                         </td>
                         <td className="py-3.5 px-4">
-                          <p className="font-semibold text-[#0F172A] text-xs">{p.form1.partName}</p>
-                          <p className="text-xs text-[#526075] mt-0.5">{p.form1.customer}</p>
+                          <p className="font-semibold text-[#222222] text-xs">{p.form1.partName}</p>
+                          <p className="text-xs text-[#606770] mt-0.5">{p.form1.customer}</p>
                         </td>
                         <td className="py-3.5 px-4 text-xs">
-                          <p className="font-semibold text-[#0F172A]">
-                            {stageMeta?.stageNumber} · {stageMeta?.label}
+                          <p className="font-semibold text-[#222222]">
+                            {stageMeta?.stageNumber} · {stageMeta?.shortLabel || stageMeta?.label}
                           </p>
-                          <p className="font-mono text-[11px] text-[#526075] mt-0.5">
-                            {stageMeta?.formCode || 'Decision Gate'}
+                          <p className="font-mono text-[11px] text-[#606770] mt-0.5">
+                            {stageMeta?.gateQuestion || stageMeta?.formCode || 'Decision Gate'}
                           </p>
                         </td>
                         <td className="py-3.5 px-4">
@@ -169,7 +170,7 @@ export function ApprovalCenter({
                               e.stopPropagation();
                               onOpenPCRF(p.id);
                             }}
-                            className="btn-secondary h-8 px-3 text-xs"
+                            className="btn-compact border border-[#D1D5DB] bg-white hover:border-[#171717] text-[#222222]"
                           >
                             <Eye className="w-3.5 h-3.5" />
                             <span>Open</span>
@@ -187,28 +188,45 @@ export function ApprovalCenter({
           {selected &&
             (() => {
               const gateCopy = getStageDecisionCopy(selected.currentStage);
+              const stageMeta = WORKFLOW_STAGE_ORDER.find((s) => s.key === selected.currentStage);
               return (
-                <div className="lg:col-span-5 surface-card p-6 space-y-5">
-                  <div className="border-b border-[#E2E6EE] pb-4 space-y-1">
-                    <p className="font-mono text-xs font-bold text-[#D97700]">{selected.pcrfNo}</p>
-                    <h3 className="text-base font-bold text-[#111318]">{selected.title}</h3>
-                    <p className="text-xs font-semibold text-[#111318] pt-1">{gateCopy.gateTitle}</p>
-                    <p className="text-xs text-[#526075]">{gateCopy.gateDescription}</p>
+                <div className="lg:col-span-5 surface-card p-6 space-y-5 lg:sticky lg:top-24">
+                  <div className="border-b border-[#E5E7EB] pb-4 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-bold text-[#D97706]">
+                        {selected.pcrfNo}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onOpenPCRF(selected.id)}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#222222] hover:text-[#D97706] cursor-pointer"
+                      >
+                        <span>Open Form</span>
+                        <ArrowUpRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <h3 className="text-base font-bold text-[#222222]">{selected.title}</h3>
+                    <p className="text-xs font-semibold text-[#222222] pt-1">
+                      {stageMeta?.stageNumber} · {gateCopy.gateTitle}
+                    </p>
+                    <p className="text-xs text-[#606770] leading-5">{gateCopy.gateDescription}</p>
                   </div>
 
                   <div className="space-y-3 text-xs">
                     <div>
-                      <p className="font-semibold text-[#0F172A] mb-1">Reason for Change</p>
-                      <p className="text-[#334155] leading-5">{selected.form1.reasonForChange}</p>
+                      <p className="font-semibold text-[#222222] mb-1">Reason for Change</p>
+                      <p className="text-[#606770] leading-5">{selected.form1.reasonForChange}</p>
                     </div>
-                    <div className="grid grid-cols-2 gap-4 pt-3 border-t border-[#E2E6EE]">
+                    <div className="grid grid-cols-2 gap-4 pt-3 border-t border-[#E5E7EB]">
                       <div>
-                        <span className="text-[#526075] block">Feasibility</span>
-                        <span className="font-semibold text-[#0F172A]">{selected.form2.conclusion}</span>
+                        <span className="text-[#606770] block">Feasibility</span>
+                        <span className="font-semibold text-[#222222]">
+                          {selected.form2.conclusion}
+                        </span>
                       </div>
                       <div>
-                        <span className="text-[#526075] block">Overall Risk</span>
-                        <span className="font-semibold text-[#0F172A]">
+                        <span className="text-[#606770] block">Overall Risk</span>
+                        <span className="font-semibold text-[#222222]">
                           Level {selected.form3.overallRiskLevel} ({selected.form3.conclusion})
                         </span>
                       </div>
@@ -216,12 +234,12 @@ export function ApprovalCenter({
                   </div>
 
                   {selected.currentStage === 'PCRF' && (
-                    <div className="border border-[#E2E6EE] rounded-lg p-4 space-y-3 text-xs bg-[#F8FAFC]">
+                    <div className="border border-[#E5E7EB] rounded-lg p-4 space-y-3 text-xs bg-[#F8F9FA]">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-[#0F172A]">
+                        <span className="font-semibold text-[#222222]">
                           Facility: {selected.form1.facilityScope}
                         </span>
-                        <span className="font-semibold text-[#D97700]">
+                        <span className="font-semibold text-[#D97706]">
                           {selected.form1.changeType}
                         </span>
                       </div>
@@ -231,9 +249,9 @@ export function ApprovalCenter({
                           return (
                             <div
                               key={track}
-                              className="p-2.5 rounded-md border border-[#E2E6EE] bg-white flex items-center justify-between gap-2"
+                              className="p-2.5 rounded-md border border-[#E5E7EB] bg-white flex items-center justify-between gap-2"
                             >
-                              <span className="font-semibold text-[#0F172A]">{track}</span>
+                              <span className="font-semibold text-[#222222]">{track}</span>
                               <StatusText status={st} />
                             </div>
                           );
@@ -241,7 +259,7 @@ export function ApprovalCenter({
                       </div>
                       {selectedApprovableTracks.length > 1 && (
                         <div className="space-y-1.5 pt-1">
-                          <span className="text-[11px] font-semibold text-[#526075]">
+                          <span className="text-[11px] font-semibold text-[#606770]">
                             Approval Track
                           </span>
                           <div className="flex gap-2">
@@ -250,10 +268,10 @@ export function ApprovalCenter({
                                 key={track}
                                 type="button"
                                 onClick={() => setSelectedTrack(track)}
-                                className={`flex-1 h-8 px-3 rounded-md text-xs font-semibold border cursor-pointer ${
+                                className={`flex-1 h-9 px-3 rounded-md text-xs font-semibold border cursor-pointer transition-colors ${
                                   (selectedTrack || selectedApprovableTracks[0]) === track
-                                    ? 'bg-[#121417] text-white border-[#121417]'
-                                    : 'bg-white text-[#111318] border-[#D4D8E0]'
+                                    ? 'bg-[#171717] text-white border-[#171717]'
+                                    : 'bg-white text-[#222222] border-[#D1D5DB]'
                                 }`}
                               >
                                 {track}
@@ -266,13 +284,14 @@ export function ApprovalCenter({
                   )}
 
                   <div className="space-y-1.5">
-                    <label className="field-label">
+                    <label htmlFor="ac-review-comments" className="field-label">
                       {selected.currentStage === 'PCRF'
                         ? `${selectedTrack || selectedApprovableTracks[0] || 'CFT'} Review Comments`
                         : 'Review Comments'}{' '}
-                      <span className="text-red-600">*</span>
+                      <span className="text-[#DC2626]">*</span>
                     </label>
                     <textarea
+                      id="ac-review-comments"
                       ref={commentRef}
                       rows={3}
                       required
@@ -283,13 +302,13 @@ export function ApprovalCenter({
                       }}
                       placeholder="Enter mandatory review remarks before approving, returning, or rejecting..."
                       className={`field-textarea ${
-                        commentError ? '!border-red-500 ring-2 ring-red-500/20' : ''
+                        commentError ? '!border-[#DC2626] ring-2 ring-[#DC2626]/20' : ''
                       }`}
                     />
                     {commentError && (
                       <p
                         role="alert"
-                        className="text-xs font-medium text-red-600 flex items-center gap-1.5"
+                        className="text-xs font-medium text-[#DC2626] flex items-center gap-1.5"
                       >
                         <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                         <span>Review comments are required before submitting your decision.</span>
@@ -297,7 +316,7 @@ export function ApprovalCenter({
                     )}
                   </div>
 
-                  <div className="flex flex-wrap gap-2 pt-1">
+                  <div className="flex flex-wrap gap-2.5 pt-1">
                     <button
                       type="button"
                       disabled={submitting}
@@ -328,7 +347,7 @@ export function ApprovalCenter({
                         type="button"
                         disabled={submitting}
                         onClick={() => handleAction('REJECT')}
-                        className="inline-flex items-center justify-center gap-2 h-[38px] px-4 rounded-md border border-[#B91C1C] text-[#B91C1C] text-[13px] font-semibold hover:bg-red-50 cursor-pointer disabled:opacity-55 transition-colors"
+                        className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg border border-[#DC2626] text-[#DC2626] text-[13px] font-semibold hover:bg-[#FEF2F2] cursor-pointer disabled:opacity-55 transition-colors whitespace-nowrap shrink-0"
                       >
                         <XCircle className="w-4 h-4" />
                         <span>{gateCopy.rejectLabel}</span>

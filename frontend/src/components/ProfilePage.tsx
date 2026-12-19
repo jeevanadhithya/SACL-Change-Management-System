@@ -14,8 +14,9 @@ import {
 } from 'lucide-react';
 import type { UserAccount } from '../types/pcms';
 import { notifyError, notifySuccess } from '../utils/notify';
-import { RoleDisplayLabel } from './ui/StatusBadge';
+import { PageHeader } from './ui/PageHeader';
 import { Select } from './ui/Select';
+import { RoleDisplayLabel } from './ui/StatusBadge';
 
 interface ProfilePageProps {
   user: UserAccount;
@@ -43,7 +44,10 @@ const FACILITIES: Array<UserAccount['facility']> = [
 ];
 
 function computeInitials(name: string, custom?: string): string {
-  const cleanedCustom = (custom || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 3);
+  const cleanedCustom = (custom || '')
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .toUpperCase()
+    .slice(0, 3);
   if (cleanedCustom) return cleanedCustom;
   const parts = (name || '')
     .replace(/[^a-zA-Z0-9\s]/g, ' ')
@@ -56,7 +60,6 @@ function computeInitials(name: string, custom?: string): string {
 
 export function ProfilePage({ user, onUpdateProfile, onChangePassword }: ProfilePageProps) {
   const isAdmin = user.role === 'ADMIN';
-  // Editable personal & work profile state
   const [name, setName] = useState(user.name);
   const [email, setEmail] = useState(user.email);
   const [phone, setPhone] = useState(user.phone || '');
@@ -71,9 +74,9 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
   const [emailNotifications, setEmailNotifications] = useState(user.emailNotifications ?? true);
   const [inAppNotifications, setInAppNotifications] = useState(user.inAppNotifications ?? true);
 
+  const [profileErrors, setProfileErrors] = useState<Record<string, string>>({});
   const [profileSaving, setProfileSaving] = useState(false);
 
-  // Self-service password change state
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -92,9 +95,19 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
     setAvatarInitials(user.avatarInitials || computeInitials(user.name));
     setEmailNotifications(user.emailNotifications ?? true);
     setInAppNotifications(user.inAppNotifications ?? true);
+    setProfileErrors({});
   }, [user]);
 
   const previewInitials = computeInitials(name, avatarInitials);
+
+  function clearProfileError(field: string) {
+    setProfileErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  }
 
   function handleResetForm() {
     setName(user.name);
@@ -108,21 +121,21 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
     setAvatarInitials(user.avatarInitials || computeInitials(user.name));
     setEmailNotifications(user.emailNotifications ?? true);
     setInAppNotifications(user.inAppNotifications ?? true);
+    setProfileErrors({});
   }
 
   async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
 
-    if (name.trim().length < 2) {
-      notifyError('Enter a valid full name.');
-      return;
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      notifyError('Enter a valid email.');
-      return;
-    }
-    if (!department.trim() || !title.trim()) {
-      notifyError('Department and title required.');
+    const errs: Record<string, string> = {};
+    if (name.trim().length < 2) errs.name = 'Enter a valid full name.';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) errs.email = 'Enter a valid email address.';
+    if (!title.trim()) errs.title = 'Job title is required.';
+    if (!department.trim()) errs.department = 'Department is required.';
+
+    if (Object.keys(errs).length > 0) {
+      setProfileErrors(errs);
+      notifyError('Check highlighted required fields.');
       return;
     }
 
@@ -137,7 +150,10 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
         facility,
         plantLocation: plantLocation.trim(),
         bio: bio.trim(),
-        avatarInitials: avatarInitials.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 3),
+        avatarInitials: avatarInitials
+          .replace(/[^a-zA-Z0-9]/g, '')
+          .toUpperCase()
+          .slice(0, 3),
         emailNotifications,
         inAppNotifications,
       });
@@ -200,54 +216,59 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
 
   return (
     <div className="space-y-6">
+      <PageHeader
+        title="Account Profile"
+        subtitle="Manage your Sakthi Auto MCMS display identity, plant details, and portal preferences"
+      />
+
       {/* Top Profile Identity Header */}
       <section className="surface-card p-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="flex items-start sm:items-center gap-4 min-w-0">
             <div
               aria-label="Profile initials preview"
-              className="w-16 h-16 rounded-xl bg-[#121417] text-[#F28C00] flex items-center justify-center text-xl font-extrabold tracking-wide shrink-0 font-mono"
+              className="w-16 h-16 rounded-xl bg-[#171717] text-[#F28C00] flex items-center justify-center text-xl font-extrabold tracking-wide shrink-0 font-mono"
             >
               {previewInitials}
             </div>
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-[#5C6470]">
-                <span className="font-mono font-bold text-[#D97700]">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-[#606770]">
+                <span className="font-mono font-bold text-[#D97706]">
                   {user.username || user.employeeId}
                 </span>
                 <span aria-hidden="true">·</span>
-                <span className="font-semibold text-[#111318]">{RoleDisplayLabel(user.role)}</span>
+                <span className="font-semibold text-[#222222]">{RoleDisplayLabel(user.role)}</span>
                 <span aria-hidden="true">·</span>
                 <span>{user.facility}</span>
                 {user.companyCode && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className="font-mono font-semibold text-[#111318]">
+                    <span className="font-mono font-semibold text-[#222222]">
                       {user.companyCode}
                     </span>
                   </>
                 )}
               </div>
-              <h2 className="text-xl leading-7 font-extrabold text-[#111318] mt-1 truncate">
+              <h3 className="text-xl leading-7 font-extrabold text-[#222222] mt-1 truncate">
                 {name || user.name}
-              </h2>
-              <p className="text-xs text-[#5C6470] mt-1 truncate">
+              </h3>
+              <p className="text-xs text-[#606770] mt-0.5 truncate">
                 {title || user.title} — {department || user.department}
               </p>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-2 text-xs text-[#5C6470]">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-2 text-xs text-[#606770]">
                 <span className="inline-flex items-center gap-2">
-                  <Mail className="w-4 h-4 text-[#8A94A6]" />
+                  <Mail className="w-4 h-4 text-[#606770]" />
                   <span>{email || user.email}</span>
                 </span>
                 {phone && (
                   <span className="inline-flex items-center gap-2 font-mono tabular-nums">
-                    <Phone className="w-4 h-4 text-[#8A94A6]" />
+                    <Phone className="w-4 h-4 text-[#606770]" />
                     <span>{phone}</span>
                   </span>
                 )}
                 {plantLocation && (
                   <span className="inline-flex items-center gap-2">
-                    <MapPin className="w-4 h-4 text-[#8A94A6]" />
+                    <MapPin className="w-4 h-4 text-[#606770]" />
                     <span>{plantLocation}</span>
                   </span>
                 )}
@@ -255,16 +276,16 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
             </div>
           </div>
 
-          <div className="flex flex-wrap md:flex-col md:items-end gap-x-6 gap-y-2 pt-4 md:pt-0 border-t md:border-t-0 border-[#E4E7EC] shrink-0 text-xs">
+          <div className="flex flex-wrap md:flex-col md:items-end gap-x-6 gap-y-2 pt-4 md:pt-0 border-t md:border-t-0 border-[#E5E7EB] shrink-0 text-xs">
             <div className="flex items-center gap-2">
-              <span className="text-[#5C6470]">Account Status:</span>
-              <span className="font-bold text-emerald-700">
+              <span className="text-[#606770]">Account Status:</span>
+              <span className="font-bold text-[#16A34A]">
                 {user.active ? 'Active' : 'Inactive'}
               </span>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-[#5C6470]">Last Updated:</span>
-              <span className="font-mono tabular-nums text-[#111318]">{formattedUpdatedAt}</span>
+              <span className="text-[#606770]">Last Updated:</span>
+              <span className="font-mono tabular-nums text-[#222222]">{formattedUpdatedAt}</span>
             </div>
           </div>
         </div>
@@ -272,15 +293,14 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
 
       {/* Main Two-Column Customization Workspace */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start">
-        {/* Left 2 Columns: Personal & Work Details Customization */}
         <section className="xl:col-span-2 surface-card overflow-hidden">
           <div className="surface-header flex items-center justify-between gap-4">
-            <div className="flex items-center gap-4 min-w-0">
-              <div className="w-10 h-10 rounded-lg bg-[#FFF6EB] text-[#D97700] flex items-center justify-center shrink-0">
-                <User className="w-5 h-5" />
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-lg bg-[#FFF7ED] text-[#D97706] flex items-center justify-center shrink-0">
+                <User className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <h3 className="text-sm font-bold text-[#111318]">Personal &amp; Work Profile</h3>
+                <h3 className="text-sm font-bold text-[#222222]">Personal &amp; Work Profile</h3>
               </div>
             </div>
           </div>
@@ -294,12 +314,20 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
                 <input
                   id="profile-full-name"
                   type="text"
-                  required
+                  aria-invalid={Boolean(profileErrors.name)}
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    clearProfileError('name');
+                  }}
                   placeholder="Enter your full name"
-                  className="field-input"
+                  className={`field-input ${profileErrors.name ? 'border-[#DC2626]' : ''}`}
                 />
+                {profileErrors.name && (
+                  <p role="alert" className="text-[11px] font-medium text-[#DC2626] mt-1">
+                    {profileErrors.name}
+                  </p>
+                )}
               </div>
 
               <div>
@@ -309,12 +337,20 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
                 <input
                   id="profile-email"
                   type="email"
-                  required
+                  aria-invalid={Boolean(profileErrors.email)}
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    clearProfileError('email');
+                  }}
                   placeholder="name@sakthiauto.com"
-                  className="field-input"
+                  className={`field-input ${profileErrors.email ? 'border-[#DC2626]' : ''}`}
                 />
+                {profileErrors.email && (
+                  <p role="alert" className="text-[11px] font-medium text-[#DC2626] mt-1">
+                    {profileErrors.email}
+                  </p>
+                )}
               </div>
 
               <div>
@@ -357,12 +393,20 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
                 <input
                   id="profile-title"
                   type="text"
-                  required
+                  aria-invalid={Boolean(profileErrors.title)}
                   value={title}
-                  onChange={(e) => setTitle(e.target.value)}
+                  onChange={(e) => {
+                    setTitle(e.target.value);
+                    clearProfileError('title');
+                  }}
                   placeholder="e.g., Senior Process Engineer"
-                  className="field-input"
+                  className={`field-input ${profileErrors.title ? 'border-[#DC2626]' : ''}`}
                 />
+                {profileErrors.title && (
+                  <p role="alert" className="text-[11px] font-medium text-[#DC2626] mt-1">
+                    {profileErrors.title}
+                  </p>
+                )}
               </div>
 
               <div>
@@ -372,12 +416,20 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
                 <input
                   id="profile-department"
                   type="text"
-                  required
+                  aria-invalid={Boolean(profileErrors.department)}
                   value={department}
-                  onChange={(e) => setDepartment(e.target.value)}
+                  onChange={(e) => {
+                    setDepartment(e.target.value);
+                    clearProfileError('department');
+                  }}
                   placeholder="e.g., Machine Shop"
-                  className="field-input"
+                  className={`field-input ${profileErrors.department ? 'border-[#DC2626]' : ''}`}
                 />
+                {profileErrors.department && (
+                  <p role="alert" className="text-[11px] font-medium text-[#DC2626] mt-1">
+                    {profileErrors.department}
+                  </p>
+                )}
               </div>
 
               <div>
@@ -426,18 +478,17 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
                 placeholder="Describe your manufacturing area, CFT responsibilities, or approval scope..."
                 className="field-textarea resize-none"
               />
-              <p className="text-[11px] text-[#5C6470] mt-2 text-right font-mono tabular-nums">
+              <p className="text-[11px] text-[#606770] mt-2 text-right font-mono tabular-nums">
                 {bio.length} / 500
               </p>
             </div>
 
-            {/* Notification Preferences */}
-            <div className="pt-6 border-t border-[#E4E7EC] space-y-4">
-              <p className="text-xs font-bold text-[#111318]">Notification Preferences</p>
+            <div className="pt-6 border-t border-[#E5E7EB] space-y-4">
+              <p className="text-xs font-bold text-[#222222]">Notification Preferences</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <label
                   htmlFor="pref-email-notif"
-                  className="flex items-start gap-4 p-4 rounded-lg bg-[#F8F9FB] cursor-pointer"
+                  className="flex items-start gap-4 p-4 rounded-lg bg-[#F8F9FA] border border-[#E5E7EB] cursor-pointer hover:border-[#D1D5DB] transition-colors"
                 >
                   <input
                     id="pref-email-notif"
@@ -447,10 +498,10 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
                     className="mt-1 accent-[#F28C00] w-4 h-4 cursor-pointer"
                   />
                   <div>
-                    <span className="block text-xs font-bold text-[#111318]">
+                    <span className="block text-xs font-bold text-[#222222]">
                       Email Notifications
                     </span>
-                    <span className="block text-[11px] text-[#5C6470] mt-1 leading-4">
+                    <span className="block text-[11px] text-[#606770] mt-1 leading-4">
                       Receive email alerts for change request updates and approvals.
                     </span>
                   </div>
@@ -458,7 +509,7 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
 
                 <label
                   htmlFor="pref-inapp-notif"
-                  className="flex items-start gap-4 p-4 rounded-lg bg-[#F8F9FB] cursor-pointer"
+                  className="flex items-start gap-4 p-4 rounded-lg bg-[#F8F9FA] border border-[#E5E7EB] cursor-pointer hover:border-[#D1D5DB] transition-colors"
                 >
                   <input
                     id="pref-inapp-notif"
@@ -468,10 +519,10 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
                     className="mt-1 accent-[#F28C00] w-4 h-4 cursor-pointer"
                   />
                   <div>
-                    <span className="block text-xs font-bold text-[#111318]">
+                    <span className="block text-xs font-bold text-[#222222]">
                       In-App Notifications
                     </span>
-                    <span className="block text-[11px] text-[#5C6470] mt-1 leading-4">
+                    <span className="block text-[11px] text-[#606770] mt-1 leading-4">
                       Receive portal notifications for workflow updates.
                     </span>
                   </div>
@@ -479,7 +530,7 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
               </div>
             </div>
 
-            <div className="pt-6 border-t border-[#E4E7EC] flex flex-wrap items-center justify-end gap-4">
+            <div className="pt-6 border-t border-[#E5E7EB] flex flex-wrap items-center justify-end gap-3">
               <button
                 type="button"
                 onClick={handleResetForm}
@@ -489,11 +540,7 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
                 <RotateCcw className="w-4 h-4" />
                 <span>Reset Changes</span>
               </button>
-              <button
-                type="submit"
-                disabled={profileSaving}
-                className="btn-primary"
-              >
+              <button type="submit" disabled={profileSaving} className="btn-primary">
                 <Save className="w-4 h-4" />
                 <span>{profileSaving ? 'Saving Profile...' : 'Save Profile Changes'}</span>
               </button>
@@ -501,119 +548,112 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
           </form>
         </section>
 
-        {/* Right Column: Security & Read-Only RBAC Identity */}
         <div className="space-y-6">
-          {/* Administrator-Only Change Password Card */}
           {isAdmin && onChangePassword && (
-          <section className="surface-card overflow-hidden">
-            <div className="surface-header flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <KeyRound className="w-4 h-4 text-[#F28C00] shrink-0" />
-                <h3 className="text-sm font-bold text-[#111318]">Change My Password</h3>
-              </div>
-              <button
-                type="button"
-                aria-label={showPasswords ? 'Hide password fields' : 'Show password fields'}
-                onClick={() => setShowPasswords((v) => !v)}
-                className="w-8 h-8 rounded-lg flex items-center justify-center text-[#5C6470] hover:text-[#111318] hover:bg-[#F4F5F7] cursor-pointer shrink-0"
-              >
-                {showPasswords ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
-
-            <form onSubmit={handleSavePassword} className="p-6 space-y-4">
-              <div>
-                <label htmlFor="profile-current-password" className="field-label">
-                  Current Password *
-                </label>
-                <input
-                  id="profile-current-password"
-                  type={showPasswords ? 'text' : 'password'}
-                  required
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  placeholder="Enter current password"
-                  className="field-input"
-                />
+            <section className="surface-card overflow-hidden">
+              <div className="surface-header flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <KeyRound className="w-4 h-4 text-[#F28C00] shrink-0" />
+                  <h3 className="text-sm font-bold text-[#222222]">Change My Password</h3>
+                </div>
+                <button
+                  type="button"
+                  aria-label={showPasswords ? 'Hide password fields' : 'Show password fields'}
+                  onClick={() => setShowPasswords((v) => !v)}
+                  className="w-8 h-8 rounded-lg flex items-center justify-center text-[#606770] hover:text-[#222222] hover:bg-[#F5F6F7] cursor-pointer shrink-0"
+                >
+                  {showPasswords ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
 
-              <div>
-                <label htmlFor="profile-new-password" className="field-label">
-                  New Password * (min 4 chars)
-                </label>
-                <input
-                  id="profile-new-password"
-                  type={showPasswords ? 'text' : 'password'}
-                  required
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="Enter new password"
-                  className="field-input"
-                />
-              </div>
+              <form onSubmit={handleSavePassword} className="p-6 space-y-4">
+                <div>
+                  <label htmlFor="profile-current-password" className="field-label">
+                    Current Password *
+                  </label>
+                  <input
+                    id="profile-current-password"
+                    type={showPasswords ? 'text' : 'password'}
+                    required
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    placeholder="Enter current password"
+                    className="field-input"
+                  />
+                </div>
 
-              <div>
-                <label htmlFor="profile-confirm-password" className="field-label">
-                  Confirm New Password *
-                </label>
-                <input
-                  id="profile-confirm-password"
-                  type={showPasswords ? 'text' : 'password'}
-                  required
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Re-enter new password"
-                  className="field-input"
-                />
-              </div>
+                <div>
+                  <label htmlFor="profile-new-password" className="field-label">
+                    New Password * (min 4 chars)
+                  </label>
+                  <input
+                    id="profile-new-password"
+                    type={showPasswords ? 'text' : 'password'}
+                    required
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Enter new password"
+                    className="field-input"
+                  />
+                </div>
 
-              <button
-                type="submit"
-                disabled={passwordSaving}
-                className="w-full btn-dark"
-              >
-                <KeyRound className="w-4 h-4" />
-                <span>{passwordSaving ? 'Updating Password...' : 'Update Password'}</span>
-              </button>
-            </form>
-          </section>
+                <div>
+                  <label htmlFor="profile-confirm-password" className="field-label">
+                    Confirm New Password *
+                  </label>
+                  <input
+                    id="profile-confirm-password"
+                    type={showPasswords ? 'text' : 'password'}
+                    required
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Re-enter new password"
+                    className="field-input"
+                  />
+                </div>
+
+                <button type="submit" disabled={passwordSaving} className="w-full btn-dark">
+                  <KeyRound className="w-4 h-4" />
+                  <span>{passwordSaving ? 'Updating Password...' : 'Update Password'}</span>
+                </button>
+              </form>
+            </section>
           )}
 
-          {/* Read-Only Account & RBAC Scope Card */}
           <section className="surface-card overflow-hidden">
             <div className="surface-header flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-[#F28C00] shrink-0" />
-              <h3 className="text-sm font-bold text-[#111318]">Account Access Scope</h3>
+              <h3 className="text-sm font-bold text-[#222222]">Account Access Scope</h3>
             </div>
-            <dl className="divide-y divide-[#E4E7EC] text-xs">
+            <dl className="divide-y divide-[#E5E7EB] text-xs">
               <div className="px-6 py-4 flex items-center justify-between gap-4">
-                <dt className="text-[#5C6470]">
+                <dt className="text-[#606770]">
                   {user.role === 'COMPANY' ? 'Account ID' : 'Employee ID'}
                 </dt>
-                <dd className="font-mono font-bold text-[#111318]">{user.employeeId}</dd>
+                <dd className="font-mono font-bold text-[#222222]">{user.employeeId}</dd>
               </div>
               <div className="px-6 py-4 flex items-center justify-between gap-4">
-                <dt className="text-[#5C6470]">Login Username</dt>
-                <dd className="font-mono font-semibold text-[#111318]">
+                <dt className="text-[#606770]">Login Username</dt>
+                <dd className="font-mono font-semibold text-[#222222]">
                   {user.username || user.employeeId}
                 </dd>
               </div>
               <div className="px-6 py-4 flex items-center justify-between gap-4">
-                <dt className="text-[#5C6470]">Role</dt>
-                <dd className="font-bold text-[#D97700]">{RoleDisplayLabel(user.role)}</dd>
+                <dt className="text-[#606770]">Role</dt>
+                <dd className="font-bold text-[#D97706]">{RoleDisplayLabel(user.role)}</dd>
               </div>
               <div className="px-6 py-4 flex items-center justify-between gap-4">
-                <dt className="text-[#5C6470]">Password Access</dt>
-                <dd className={`font-semibold ${isAdmin ? 'text-emerald-700' : 'text-[#5C6470]'}`}>
+                <dt className="text-[#606770]">Password Access</dt>
+                <dd className={`font-semibold ${isAdmin ? 'text-[#16A34A]' : 'text-[#606770]'}`}>
                   {isAdmin ? 'Administrator Enabled' : 'Administrator Only'}
                 </dd>
               </div>
               <div className="px-6 py-4 flex items-center justify-between gap-4">
-                <dt className="text-[#5C6470] inline-flex items-center gap-2">
-                  <Building2 className="w-4 h-4 text-[#8A94A6]" />
+                <dt className="text-[#606770] inline-flex items-center gap-2">
+                  <Building2 className="w-4 h-4 text-[#606770]" />
                   <span>{user.role === 'COMPANY' ? 'Customer Company' : 'Organization'}</span>
                 </dt>
-                <dd className="font-semibold text-[#111318] text-right truncate max-w-[180px]">
+                <dd className="font-semibold text-[#222222] text-right truncate max-w-[180px]">
                   {user.companyName || 'Sakthi Auto Component Limited'}
                 </dd>
               </div>

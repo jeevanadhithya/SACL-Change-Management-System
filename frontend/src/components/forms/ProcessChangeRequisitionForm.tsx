@@ -43,13 +43,13 @@ function ApprovalStampField({
         className={`min-h-10 px-3 py-2 rounded-lg border text-xs flex items-center gap-2 ${
           hasValue
             ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900 font-semibold'
-            : 'bg-[#F8F9FB] border-[#E4E7EC] text-[#5C6470]'
+            : 'bg-[#F8F9FA] border-[#E5E7EB] text-[#606770]'
         }`}
       >
         {hasValue ? (
           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
         ) : (
-          <Clock className="w-3.5 h-3.5 text-[#8C95A4] shrink-0" />
+          <Clock className="w-3.5 h-3.5 text-[#606770] shrink-0" />
         )}
         <span className="truncate">{hasValue ? displayValue : pendingLabel}</span>
       </div>
@@ -126,10 +126,10 @@ export function ProcessChangeRequisitionForm({
       {/* Header Toolbar */}
       <div className="surface-card px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-0.5">
-          <p className="text-[11px] font-mono font-semibold text-[#526075]">
+          <p className="text-[11px] font-mono font-semibold text-[#606770]">
             QF/07/MRO-15 · Rev.No: 03
           </p>
-          <h3 className="text-base font-bold text-[#0F172A]">
+          <h3 className="text-base font-bold text-[#222222]">
             Process Change Requisition Form (PCRF)
           </h3>
         </div>
@@ -149,8 +149,8 @@ export function ProcessChangeRequisitionForm({
       <fieldset disabled={readOnly} className="space-y-5 min-w-0">
         {/* Section A: Header Information */}
         <div className="surface-card p-6 space-y-5">
-          <div className="border-b border-[#E2E6EE] pb-3">
-            <h4 className="text-sm font-bold text-[#0F172A]">
+          <div className="border-b border-[#E5E7EB] pb-3">
+            <h4 className="text-sm font-bold text-[#222222]">
               1. Requisition &amp; Part Details
             </h4>
           </div>
@@ -161,7 +161,7 @@ export function ProcessChangeRequisitionForm({
                 type="text"
                 value={form.pcrfNo}
                 onChange={(e) => updateField('pcrfNo', e.target.value)}
-                className="field-input font-mono font-bold bg-[#F8F9FB]"
+                className="field-input font-mono font-bold bg-[#F8F9FA]"
               />
             </div>
             <div>
@@ -231,7 +231,7 @@ export function ProcessChangeRequisitionForm({
           </div>
 
           {/* Classification + Change Category (3 types) */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-6 border-t border-[#E4E7EC]">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-6 border-t border-[#E5E7EB]">
             <div>
               <span className="field-label">Classification (4M)</span>
               <div className="flex flex-wrap gap-2">
@@ -247,8 +247,8 @@ export function ProcessChangeRequisitionForm({
                         readOnly ? 'cursor-default' : 'cursor-pointer'
                       } ${
                         active
-                          ? 'bg-[#111318] text-white border-[#111318]'
-                          : 'bg-white text-[#5C6470] border-[#E4E7EC] hover:border-[#111318]'
+                          ? 'bg-[#222222] text-white border-[#222222]'
+                          : 'bg-white text-[#606770] border-[#E5E7EB] hover:border-[#222222]'
                       }`}
                     >
                       {c}
@@ -272,7 +272,7 @@ export function ProcessChangeRequisitionForm({
                     } ${
                       form.changeType === t
                         ? 'bg-[#F28C00] text-white border-[#F28C00]'
-                        : 'bg-white text-[#111318] border-[#E4E7EC] hover:border-[#111318]'
+                        : 'bg-white text-[#222222] border-[#E5E7EB] hover:border-[#222222]'
                     }`}
                   >
                     {t}
@@ -287,8 +287,8 @@ export function ProcessChangeRequisitionForm({
         <div className="surface-card p-6 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="space-y-1">
-              <h4 className="text-sm font-bold text-[#111318]">2 · Details of Change Required</h4>
-              <p className="text-xs text-[#5C6470]">
+              <h4 className="text-sm font-bold text-[#222222]">2 · Details of Change Required</h4>
+              <p className="text-xs text-[#606770]">
                 Enter the affected particulars, current status, and required engineering change.
               </p>
             </div>
@@ -300,17 +300,17 @@ export function ProcessChangeRequisitionForm({
             )}
           </div>
 
-          <div className="overflow-x-auto no-scrollbar border border-[#E4E7EC] rounded-lg">
+          <div className="overflow-x-auto no-scrollbar border border-[#E5E7EB] rounded-lg">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="bg-[#F8F9FB] border-b border-[#E4E7EC] text-[11px] font-bold text-[#5C6470] uppercase tracking-wider">
+                <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-bold text-[#606770] uppercase tracking-wider">
                   <th className="h-10 px-4 w-64">Particulars</th>
                   <th className="h-10 px-4">Current Status</th>
                   <th className="h-10 px-4">Change Required</th>
                   {!readOnly && <th className="h-10 px-4 w-12"></th>}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E4E7EC]">
+              <tbody className="divide-y divide-[#E5E7EB]">
                 {form.particularsRows.map((row) => {
                   const particularText =
                     row.particulars === 'Any Other'
@@ -329,7 +329,7 @@ export function ProcessChangeRequisitionForm({
                             })
                           }
                           placeholder="e.g., CNC Fixture / Pattern / Process Parameter"
-                          className="w-full h-9 px-3 text-xs border border-[#E4E7EC] rounded-md bg-white focus:outline-none focus:border-[#F28C00]"
+                          className="w-full h-9 px-3 text-xs border border-[#E5E7EB] rounded-md bg-white focus:outline-none focus:border-[#F28C00]"
                         />
                       </td>
                       <td className="p-3 align-top">
@@ -339,7 +339,7 @@ export function ProcessChangeRequisitionForm({
                           onChange={(e) =>
                             updateParticularRow(row.id, { currentStatus: e.target.value })
                           }
-                          className="w-full px-3 py-2 text-xs border border-[#E4E7EC] rounded-md focus:outline-none focus:border-[#F28C00]"
+                          className="w-full px-3 py-2 text-xs border border-[#E5E7EB] rounded-md focus:outline-none focus:border-[#F28C00]"
                         />
                       </td>
                       <td className="p-3 align-top">
@@ -349,7 +349,7 @@ export function ProcessChangeRequisitionForm({
                           onChange={(e) =>
                             updateParticularRow(row.id, { changeRequired: e.target.value })
                           }
-                          className="w-full px-3 py-2 text-xs border border-[#E4E7EC] rounded-md focus:outline-none focus:border-[#F28C00]"
+                          className="w-full px-3 py-2 text-xs border border-[#E5E7EB] rounded-md focus:outline-none focus:border-[#F28C00]"
                         />
                       </td>
                       {!readOnly && (
@@ -359,7 +359,7 @@ export function ProcessChangeRequisitionForm({
                             aria-label="Remove particular row"
                             onClick={() => removeParticularRow(row.id)}
                             disabled={form.particularsRows.length <= 1}
-                            className="w-8 h-8 inline-flex items-center justify-center rounded-md text-[#8C95A4] hover:text-red-600 disabled:opacity-30 cursor-pointer"
+                            className="w-8 h-8 inline-flex items-center justify-center rounded-md text-[#606770] hover:text-red-600 disabled:opacity-30 cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -393,10 +393,10 @@ export function ProcessChangeRequisitionForm({
             <div className="surface-card p-6 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h4 className="text-sm font-bold text-[#111318]">
+                  <h4 className="text-sm font-bold text-[#222222]">
                     {machineShopRequired ? '3A · CFT Comments — Foundry' : '3 · CFT Comments — Foundry'}
                   </h4>
-                  <p className="text-[11px] text-[#5C6470]">
+                  <p className="text-[11px] text-[#606770]">
                     Approval Status: {form.foundryApprovalStatus || 'Pending'}
                   </p>
                 </div>
@@ -409,7 +409,7 @@ export function ProcessChangeRequisitionForm({
                       e.target.value as Form1PCRF['cftFoundryFeasibility'],
                     )
                   }
-                  className="h-8 min-w-[124px] px-2.5 text-xs font-semibold border border-[#D4D8E0] rounded-md bg-white text-[#111318] hover:border-[#98A2B3]"
+                  className="h-8 min-w-[124px] px-2.5 text-xs font-semibold border border-[#D1D5DB] rounded-md bg-white text-[#222222] hover:border-[#98A2B3]"
                 >
                   <option value="Pending">Pending</option>
                   <option value="Feasible">Feasible</option>
@@ -436,12 +436,12 @@ export function ProcessChangeRequisitionForm({
             <div className="surface-card p-6 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h4 className="text-sm font-bold text-[#111318]">
+                  <h4 className="text-sm font-bold text-[#222222]">
                     {foundryRequired
                       ? '3B · CFT Comments — Machine Shop'
                       : '3 · CFT Comments — Machine Shop'}
                   </h4>
-                  <p className="text-[11px] text-[#5C6470]">
+                  <p className="text-[11px] text-[#606770]">
                     Approval Status: {form.machineShopApprovalStatus || 'Pending'}
                   </p>
                 </div>
@@ -454,7 +454,7 @@ export function ProcessChangeRequisitionForm({
                       e.target.value as Form1PCRF['cftMachineShopFeasibility'],
                     )
                   }
-                  className="h-8 min-w-[124px] px-2.5 text-xs font-semibold border border-[#D4D8E0] rounded-md bg-white text-[#111318] hover:border-[#98A2B3]"
+                  className="h-8 min-w-[124px] px-2.5 text-xs font-semibold border border-[#D1D5DB] rounded-md bg-white text-[#222222] hover:border-[#98A2B3]"
                 >
                   <option value="Pending">Pending</option>
                   <option value="Feasible">Feasible</option>
@@ -480,19 +480,19 @@ export function ProcessChangeRequisitionForm({
 
         {/* Section D: Internal Approval & Customer Communication + SOP Reflection */}
         <div className="surface-card p-6 space-y-6">
-          <h4 className="text-sm font-bold text-[#111318] border-b border-[#E4E7EC] pb-4">
+          <h4 className="text-sm font-bold text-[#222222] border-b border-[#E5E7EB] pb-4">
             4 · Internal Approval &amp; Customer Communication / SOP Reflection
           </h4>
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <div>
               <label className="field-label">Internal Approval Status</label>
-              <div className="h-10 px-3 rounded-lg border border-[#E4E7EC] bg-[#F8F9FB] text-xs font-bold text-[#111318] flex items-center">
+              <div className="h-10 px-3 rounded-lg border border-[#E5E7EB] bg-[#F8F9FA] text-xs font-bold text-[#222222] flex items-center">
                 {form.internalApprovalStatus}
               </div>
             </div>
             <div>
               <label className="field-label">Approving Authority</label>
-              <div className="h-10 px-3 rounded-lg border border-[#E4E7EC] bg-[#F8F9FB] text-xs font-semibold text-[#111318] flex items-center truncate">
+              <div className="h-10 px-3 rounded-lg border border-[#E5E7EB] bg-[#F8F9FA] text-xs font-semibold text-[#222222] flex items-center truncate">
                 {form.approvingAuthority || 'Pending'}
               </div>
             </div>
@@ -530,8 +530,8 @@ export function ProcessChangeRequisitionForm({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-4 pt-4 border-t border-[#E4E7EC]">
-            <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#111318] cursor-pointer">
+          <div className="flex flex-wrap items-center gap-4 pt-4 border-t border-[#E5E7EB]">
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#222222] cursor-pointer">
               <input
                 type="checkbox"
                 checked={form.changeReflectionInSOP}

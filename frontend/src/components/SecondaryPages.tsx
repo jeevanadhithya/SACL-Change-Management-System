@@ -1,18 +1,21 @@
 import React, { useMemo, useState } from 'react';
 import {
-  ArrowLeft,
-  ArrowUpRight,
+  Activity,
   Building2,
   Check,
+  CheckCircle2,
+  ClipboardList,
   Eye,
   EyeOff,
   FileText,
   KeyRound,
   Landmark,
+  Mail,
   Maximize2,
   Package,
   Plus,
   Printer,
+  RotateCcw,
   Search,
   ShieldCheck,
   UserPlus,
@@ -37,14 +40,19 @@ import {
   OfficialFormRenderer,
   type PrintFormSelection,
 } from './print/OfficialFormsPrintTemplates';
+import { EmptyState } from './ui/EmptyState';
+import { PageHeader } from './ui/PageHeader';
+import { Select } from './ui/Select';
 import { RoleDisplayLabel, StatusText } from './ui/StatusBadge';
 import { AppTooltip, NotificationHoverCard } from './ui/Tooltip';
-import { Select } from './ui/Select';
 import { notifyError, notifySuccess } from '../utils/notify';
 import {
+  canUserSubmitStageForApproval,
   createEmptyOfficialFormTemplate,
   getChangeAccessLabel,
   getEffectiveStagePhase,
+  getStageApproverLabel,
+  isRecordPendingApprovalForUser,
   normalizeChangeAccess,
   partBelongsToCompany,
   WORKFLOW_STAGE_ORDER,
@@ -131,6 +139,10 @@ const FORM_CARDS: Array<{
   },
 ];
 
+/* ==========================================================================
+   1. Quality Forms Hub (ISO Template Library)
+   ========================================================================== */
+
 export function ConsultancyFormsHub({
   currentUser,
   onPreviewBlankForm,
@@ -139,179 +151,317 @@ export function ConsultancyFormsHub({
   onPreviewBlankForm: (formKey: PrintFormSelection) => void;
 }) {
   const [openedForm, setOpenedForm] = useState<FormIdentifier | null>(null);
+  const [search, setSearch] = useState('');
+  const [orientationFilter, setOrientationFilter] = useState<'ALL' | 'Portrait' | 'Landscape'>('ALL');
   const blankTemplate = useMemo(() => createEmptyOfficialFormTemplate(), []);
 
   if (currentUser.role !== 'ADMIN' && currentUser.role !== 'CFT_LEADER') {
     return null;
   }
 
-  // Individual Form View when "View Form" is clicked
   if (openedForm) {
     const activeCard = FORM_CARDS.find((c) => c.formKey === openedForm) || FORM_CARDS[0];
-
     return (
       <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <AppTooltip content="Back to Quality Forms" side="bottom">
-              <button
-                type="button"
-                onClick={() => setOpenedForm(null)}
-                aria-label="Back to Quality Forms"
-                className="w-9 h-9 rounded-md border border-[#D4D8E0] bg-white hover:bg-[#F8FAFC] hover:border-[#121417] text-[#111318] flex items-center justify-center transition-colors cursor-pointer shrink-0"
-              >
-                <ArrowLeft className="w-4 h-4" />
-              </button>
-            </AppTooltip>
-            <div className="space-y-0.5">
-              <p className="text-[11px] font-mono font-bold uppercase tracking-[0.08em] text-[#D97700]">
-                Form {activeCard.stageNo} · {activeCard.code}
-              </p>
-              <h2 className="text-2xl leading-8 font-bold text-[#111318] tracking-tight">
-                {activeCard.title}
-              </h2>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <PageHeader
+          title={activeCard.title}
+          subtitle={`Form ${activeCard.stageNo} · ${activeCard.code} · ${activeCard.orientation} A4`}
+          backLabel="Back to Quality Forms"
+          onBack={() => setOpenedForm(null)}
+          actions={
             <button
               type="button"
               onClick={() => onPreviewBlankForm(openedForm)}
-              className="btn-primary"
+              className="btn-primary whitespace-nowrap shrink-0"
             >
               <Printer className="w-4 h-4" />
               <span>Print Preview</span>
             </button>
-          </div>
-        </div>
+          }
+        />
 
-        {/* Full-Size Official Blank Form A4 Sheet Preview */}
         <div className="surface-card overflow-hidden">
-          <div className="bg-white p-5 sm:p-8 overflow-x-auto [&_.official-paper-sheet]:shadow-sm [&_.official-paper-sheet]:border [&_.official-paper-sheet]:border-[#E4E7EC]">
-            <OfficialFormRenderer
-              record={blankTemplate}
-              formKey={openedForm}
-              isBlankTemplate
-            />
+          <div className="bg-white p-5 sm:p-8 overflow-x-auto [&_.official-paper-sheet]:shadow-sm [&_.official-paper-sheet]:border [&_.official-paper-sheet]:border-[#E5E7EB]">
+            <OfficialFormRenderer record={blankTemplate} formKey={openedForm} isBlankTemplate />
           </div>
         </div>
       </div>
     );
   }
 
-  // Default View: Clean Cards with Form Name, Small Purpose Description & "View Form" Button
+  const q = search.trim().toLowerCase();
+  const filteredCards = FORM_CARDS.filter((card) => {
+    if (orientationFilter !== 'ALL' && card.orientation !== orientationFilter) return false;
+    if (!q) return true;
+    return (
+      card.code.toLowerCase().includes(q) ||
+      card.title.toLowerCase().includes(q) ||
+      card.purpose.toLowerCase().includes(q) ||
+      card.stageNo.includes(q)
+    );
+  });
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <h2 className="text-[28px] leading-[34px] font-bold text-[#111318] tracking-tight">
-          Quality Forms
-        </h2>
+      <PageHeader
+        title="Quality Forms"
+        subtitle="Controlled ISO / IATF 16949 blank form templates for Sakthi Auto MCMS stages"
+        actions={
+          <button
+            type="button"
+            onClick={() => onPreviewBlankForm('complete')}
+            className="btn-primary whitespace-nowrap shrink-0"
+          >
+            <Printer className="w-4 h-4" />
+            <span>Preview All Forms</span>
+          </button>
+        }
+      />
 
-        <button
-          type="button"
-          onClick={() => onPreviewBlankForm('complete')}
-          className="btn-primary shrink-0"
-        >
-          <Printer className="w-4 h-4" />
-          <span>Preview All Forms</span>
-        </button>
+      {/* Toolbar: Search & Orientation Filter */}
+      <div className="surface-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="relative flex-1 max-w-md">
+          <Search className="w-4 h-4 text-[#606770] absolute left-3.5 top-3 pointer-events-none" />
+          <input
+            type="search"
+            aria-label="Search quality forms"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by document code (QF/07/...) or form title..."
+            className="field-input !pl-10"
+          />
+        </div>
+
+        <div className="flex items-center gap-1 p-1 rounded-lg bg-[#F5F6F7] border border-[#E5E7EB] w-fit shrink-0">
+          {(['ALL', 'Portrait', 'Landscape'] as const).map((orient) => {
+            const active = orientationFilter === orient;
+            return (
+              <button
+                key={orient}
+                type="button"
+                onClick={() => setOrientationFilter(orient)}
+                className={`h-8 px-3.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  active
+                    ? 'bg-[#171717] text-white'
+                    : 'text-[#606770] hover:text-[#222222] hover:bg-white'
+                }`}
+              >
+                {orient === 'ALL' ? 'All Forms (7)' : orient}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      {/* 7 Official Blank Form Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-        {FORM_CARDS.map((card) => (
-          <div
-            key={card.formKey}
-            className="surface-card p-6 flex flex-col justify-between gap-5 hover:border-[#F28C00] transition-colors"
-          >
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-[11px] font-bold text-[#D97700]">
-                  {card.code}
-                </span>
-                <span className="font-mono text-[10px] font-semibold text-[#5C6470] uppercase">
-                  Form {card.stageNo}
-                </span>
-              </div>
-              <h3 className="text-base font-bold text-[#111318] leading-6">
-                {card.title}
-              </h3>
-              <p className="text-xs text-[#5C6470] leading-5">
-                {card.purpose}
-              </p>
-            </div>
-
-            <div className="pt-4 border-t border-[#E4E7EC] flex items-center justify-between gap-3">
+      {filteredCards.length === 0 ? (
+        <div className="surface-card">
+          <EmptyState
+            icon={FileText}
+            title="No Matching Quality Forms"
+            description="Adjust your search query or orientation filter to view available ISO templates."
+            action={
               <button
                 type="button"
-                onClick={() => setOpenedForm(card.formKey)}
-                className="flex-1 btn-dark h-9 text-xs"
+                onClick={() => {
+                  setSearch('');
+                  setOrientationFilter('ALL');
+                }}
+                className="btn-secondary"
               >
-                <Eye className="w-3.5 h-3.5" />
-                <span>View Form</span>
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Clear Filters</span>
               </button>
-              <AppTooltip content="Fullscreen Print Preview" side="top">
+            }
+          />
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+          {filteredCards.map((card) => (
+            <div
+              key={card.formKey}
+              className="surface-card p-6 flex flex-col justify-between gap-5 hover:border-[#F28C00] transition-colors"
+            >
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-[11px] font-bold text-[#D97706] tabular-nums">
+                    {card.code}
+                  </span>
+                  <span className="font-mono text-[11px] font-semibold text-[#606770] tabular-nums">
+                    Form {card.stageNo} · {card.orientation}
+                  </span>
+                </div>
+                <h3 className="text-base font-bold text-[#222222] leading-6">{card.title}</h3>
+                <p className="text-xs text-[#606770] leading-5">{card.purpose}</p>
+              </div>
+
+              <div className="pt-4 border-t border-[#E5E7EB] flex items-center justify-between gap-3">
                 <button
                   type="button"
-                  onClick={() => onPreviewBlankForm(card.formKey)}
-                  aria-label={`Fullscreen Print Preview: ${card.title}`}
-                  className="btn-secondary h-9 px-3 text-xs shrink-0"
+                  onClick={() => setOpenedForm(card.formKey)}
+                  className="flex-1 btn-dark h-9 text-xs"
                 >
-                  <Maximize2 className="w-3.5 h-3.5" />
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>View Form</span>
                 </button>
-              </AppTooltip>
+                <AppTooltip content="Fullscreen Print Preview" side="top">
+                  <button
+                    type="button"
+                    onClick={() => onPreviewBlankForm(card.formKey)}
+                    aria-label={`Fullscreen Print Preview: ${card.title}`}
+                    className="btn-secondary h-9 px-3 text-xs shrink-0"
+                  >
+                    <Maximize2 className="w-3.5 h-3.5" />
+                  </button>
+                </AppTooltip>
+              </div>
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
+/* ==========================================================================
+   2. My Tasks & Milestones
+   ========================================================================== */
+
 export function MyTasksPage({
   pcrfs,
-  user: _user,
+  user,
   onOpenPCRF,
 }: {
   pcrfs: ChangeRequestRecord[];
   user: UserAccount;
   onOpenPCRF: (id: string) => void;
 }) {
-  const [filter, setFilter] = useState<'ALL' | 'PENDING' | 'COMPLETED'>('ALL');
-  const rows = pcrfs.flatMap((p) =>
-    p.workflow
-      .filter((w) =>
-        filter === 'ALL'
-          ? w.status !== 'PENDING'
-          : filter === 'PENDING'
-            ? w.status === 'IN_PROGRESS' || w.status === 'RETURNED'
-            : w.status === 'COMPLETED',
-      )
-      .map((w) => ({
-        pcrf: p,
-        stage: w,
-      })),
+  const [filter, setFilter] = useState<'ALL' | 'ACTION' | 'OVERDUE' | 'COMPLETED'>('ALL');
+  const [search, setSearch] = useState('');
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+
+  const allTaskRows = useMemo(() => {
+    return pcrfs.flatMap((p) => {
+      const isClosedOrRejected =
+        p.overallStatus === 'Closed' || p.overallStatus === 'Rejected';
+      const isOverdue = !isClosedOrRejected && Boolean(p.dueDate && p.dueDate < todayIso);
+      const needsApproval = isRecordPendingApprovalForUser(user, p);
+      const needsFill = canUserSubmitStageForApproval(user, p);
+      const isActionForUser = needsApproval || needsFill;
+
+      return p.workflow
+        .filter((w) => w.status !== 'PENDING')
+        .map((w) => {
+          const isCurrentActive = !isClosedOrRejected && w.key === p.currentStage;
+          const phase = isCurrentActive ? getEffectiveStagePhase(p) : null;
+          const stageActionRequired =
+            isCurrentActive && (isActionForUser || w.status === 'RETURNED');
+          return {
+            pcrf: p,
+            stage: w,
+            isCurrentActive,
+            phase,
+            isOverdue: isCurrentActive && isOverdue,
+            stageActionRequired,
+            needsApproval: isCurrentActive && needsApproval,
+            needsFill: isCurrentActive && needsFill,
+          };
+        });
+    });
+  }, [pcrfs, user, todayIso]);
+
+  const counts = useMemo(
+    () => ({
+      ALL: allTaskRows.filter((r) => r.stage.status !== 'COMPLETED').length,
+      ACTION: allTaskRows.filter((r) => r.stageActionRequired).length,
+      OVERDUE: allTaskRows.filter((r) => r.isOverdue).length,
+      COMPLETED: allTaskRows.filter((r) => r.stage.status === 'COMPLETED').length,
+    }),
+    [allTaskRows],
   );
+
+  const filteredRows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return allTaskRows
+      .filter((r) => {
+        if (filter === 'ALL' && r.stage.status === 'COMPLETED') return false;
+        if (filter === 'ACTION' && !r.stageActionRequired) return false;
+        if (filter === 'OVERDUE' && !r.isOverdue) return false;
+        if (filter === 'COMPLETED' && r.stage.status !== 'COMPLETED') return false;
+
+        if (!q) return true;
+        return (
+          r.pcrf.pcrfNo.toLowerCase().includes(q) ||
+          r.stage.label.toLowerCase().includes(q) ||
+          r.pcrf.form1.partName.toLowerCase().includes(q) ||
+          r.pcrf.form1.partNo.toLowerCase().includes(q) ||
+          r.pcrf.form1.customer.toLowerCase().includes(q) ||
+          r.pcrf.form1.department.toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => {
+        if (a.stageActionRequired !== b.stageActionRequired) {
+          return a.stageActionRequired ? -1 : 1;
+        }
+        if (a.isOverdue !== b.isOverdue) {
+          return a.isOverdue ? -1 : 1;
+        }
+        return (a.pcrf.dueDate || '').localeCompare(b.pcrf.dueDate || '');
+      });
+  }, [allTaskRows, filter, search]);
+
+  const tabs: Array<{ key: typeof filter; label: string; count: number }> = [
+    { key: 'ALL', label: 'Active Tasks', count: counts.ALL },
+    { key: 'ACTION', label: 'Action Required', count: counts.ACTION },
+    { key: 'OVERDUE', label: 'Overdue', count: counts.OVERDUE },
+    { key: 'COMPLETED', label: 'Completed', count: counts.COMPLETED },
+  ];
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <h2 className="text-[28px] leading-[34px] font-bold text-[#0F172A] tracking-tight">
-          My Tasks &amp; Milestones
-        </h2>
-        <div className="surface-card flex items-center gap-1 p-1 w-fit">
-          {(['ALL', 'PENDING', 'COMPLETED'] as const).map((f) => (
-            <button
-              key={f}
-              type="button"
-              onClick={() => setFilter(f)}
-              className={`h-8 px-4 rounded text-xs font-semibold cursor-pointer transition-colors ${
-                filter === f ? 'bg-[#121417] text-white' : 'text-[#5C6470] hover:text-[#111318]'
-              }`}
-            >
-              {f === 'ALL' ? 'All Tasks' : f === 'PENDING' ? 'In Progress' : 'Completed'}
-            </button>
-          ))}
+      <PageHeader
+        title="My Tasks & Milestones"
+        subtitle="Track workflow stages requiring engineering form entry, review, or sign-off"
+      />
+
+      <div className="surface-card p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#F5F6F7] border border-[#E5E7EB] w-fit">
+          {tabs.map((tab) => {
+            const active = filter === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setFilter(tab.key)}
+                className={`h-8 px-3.5 rounded-md text-xs font-semibold cursor-pointer transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                  active
+                    ? 'bg-[#171717] text-white'
+                    : 'text-[#606770] hover:text-[#222222] hover:bg-white'
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span
+                  className={`font-mono text-[11px] tabular-nums ${
+                    active ? 'text-white/75' : 'text-[#606770]'
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="relative w-full lg:w-72">
+          <Search className="w-4 h-4 text-[#606770] absolute left-3.5 top-3 pointer-events-none" />
+          <input
+            type="search"
+            aria-label="Search workflow tasks"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search PCRF, part, customer..."
+            className="field-input !pl-10"
+          />
         </div>
       </div>
 
@@ -319,55 +469,119 @@ export function MyTasksPage({
         <div className="overflow-x-auto no-scrollbar">
           <table className="w-full text-left border-collapse text-sm">
             <thead>
-              <tr className="bg-[#F8FAFC] border-b border-[#E2E6EE] text-[11px] font-semibold text-[#526075] uppercase tracking-wider">
-                <th className="h-10 px-6">PCRF No.</th>
+              <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
+                <th className="h-10 px-6 whitespace-nowrap">PCRF No.</th>
                 <th className="h-10 px-4">Task / Stage</th>
-                <th className="h-10 px-4">Part</th>
-                <th className="h-10 px-4">Due Date</th>
-                <th className="h-10 px-6">Status</th>
+                <th className="h-10 px-4">Part &amp; Department</th>
+                <th className="h-10 px-4 whitespace-nowrap">Due Date</th>
+                <th className="h-10 px-4 whitespace-nowrap">Status</th>
+                <th className="h-10 px-6 text-right whitespace-nowrap">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E2E6EE]">
-              {rows.length === 0 ? (
+            <tbody className="divide-y divide-[#E5E7EB]">
+              {filteredRows.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-12 px-6 text-center text-xs text-[#526075]">
-                    No workflow tasks found.
+                  <td colSpan={6}>
+                    <EmptyState
+                      icon={ClipboardList}
+                      title="No Workflow Tasks Found"
+                      description={
+                        search || filter !== 'ALL'
+                          ? 'Try clearing your search or switching to another task tab.'
+                          : 'Active workflow stages will appear here when change requests are initiated.'
+                      }
+                      action={
+                        (search || filter !== 'ALL') && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSearch('');
+                              setFilter('ALL');
+                            }}
+                            className="btn-secondary"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            <span>Reset Filters</span>
+                          </button>
+                        )
+                      }
+                    />
                   </td>
                 </tr>
               ) : (
-                rows.map(({ pcrf, stage }, idx) => {
-                  const isActiveStage =
-                    stage.key === pcrf.currentStage &&
-                    pcrf.overallStatus !== 'Closed' &&
-                    pcrf.overallStatus !== 'Rejected';
-                  const phase = isActiveStage ? getEffectiveStagePhase(pcrf) : null;
+                filteredRows.map((row, idx) => {
+                  const { pcrf, stage, phase, isOverdue, needsApproval, needsFill } = row;
+                  const ctaLabel = needsFill
+                    ? 'Fill Form'
+                    : needsApproval
+                      ? 'Review'
+                      : 'Open';
                   return (
                     <tr
                       key={`${pcrf.id}-${stage.key}-${idx}`}
                       onClick={() => onOpenPCRF(pcrf.id)}
-                      className="hover:bg-[#F8FAFC] transition-colors cursor-pointer"
+                      className="hover:bg-[#FFF7ED]/50 transition-colors cursor-pointer"
                     >
-                      <td className="py-4 px-6 font-mono text-xs font-bold text-[#D97700] whitespace-nowrap">
+                      <td className="py-4 px-6 font-mono text-xs font-bold text-[#D97706] whitespace-nowrap tabular-nums">
                         {pcrf.pcrfNo}
                       </td>
                       <td className="py-4 px-4">
-                        <p className="font-semibold text-[#111318]">{stage.label}</p>
+                        <p className="font-semibold text-[#222222]">{stage.label}</p>
                         {phase && (
                           <p
                             className={`text-[11px] font-medium mt-0.5 ${
-                              phase === 'FILLING' ? 'text-[#D97700]' : 'text-[#5C6470]'
+                              phase === 'FILLING' ? 'text-[#D97706]' : 'text-[#606770]'
                             }`}
                           >
-                            {phase === 'FILLING' ? 'Action: Fill & Submit' : 'Awaiting Approval'}
+                            {phase === 'FILLING'
+                              ? 'Action: Fill & Submit Engineering Form'
+                              : `Awaiting ${getStageApproverLabel(stage.key, pcrf.form1.facilityScope)}`}
                           </p>
                         )}
                       </td>
-                      <td className="py-4 px-4 text-xs text-[#526075]">{pcrf.form1.partName}</td>
-                      <td className="py-4 px-4 font-mono text-xs tabular-nums text-[#526075]">
-                        {pcrf.dueDate}
+                      <td className="py-4 px-4">
+                        <p className="text-xs font-semibold text-[#222222]">
+                          {pcrf.form1.partName}
+                        </p>
+                        <p className="text-[11px] text-[#606770] mt-0.5">
+                          {pcrf.form1.customer} · {pcrf.form1.department}
+                        </p>
                       </td>
-                      <td className="py-4 px-6">
+                      <td className="py-4 px-4 font-mono text-xs tabular-nums whitespace-nowrap">
+                        <span
+                          className={
+                            isOverdue
+                              ? 'font-semibold text-[#DC2626]'
+                              : 'text-[#606770]'
+                          }
+                        >
+                          {pcrf.dueDate}
+                        </span>
+                        {isOverdue && (
+                          <span className="block text-[10px] font-sans font-semibold text-[#DC2626] mt-0.5">
+                            Overdue
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-4 px-4 whitespace-nowrap">
                         <StatusText status={stage.status} />
+                      </td>
+                      <td className="py-4 px-6 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenPCRF(pcrf.id);
+                          }}
+                          className={`btn-compact ${
+                            needsFill || needsApproval
+                              ? 'bg-[#171717] text-white hover:bg-[#F28C00]'
+                              : 'border border-[#D1D5DB] bg-white text-[#222222] hover:border-[#F28C00] hover:text-[#D97706]'
+                          }`}
+                        >
+                          <span>{ctaLabel}</span>
+                          <ArrowUpRightIcon />
+                        </button>
                       </td>
                     </tr>
                   );
@@ -380,6 +594,28 @@ export function MyTasksPage({
     </div>
   );
 }
+
+function ArrowUpRightIcon() {
+  return (
+    <svg
+      className="w-3.5 h-3.5 shrink-0"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M7 7h10v10" />
+      <path d="M7 17 17 7" />
+    </svg>
+  );
+}
+
+/* ==========================================================================
+   3. Notifications
+   ========================================================================== */
 
 function formatNotificationTimestamp(iso: string): string {
   try {
@@ -438,74 +674,85 @@ export function NotificationsPage({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <h2 className="text-[28px] leading-[34px] font-bold text-[#0F172A] tracking-tight">
-          Notifications
-        </h2>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="surface-card flex items-center gap-1 p-1 w-fit">
-            {filterTabs.map((tab) => {
-              const active = statusFilter === tab.key;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => setStatusFilter(tab.key)}
-                  className={`h-8 px-3.5 rounded text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
-                    active
-                      ? 'bg-[#121417] text-white'
-                      : 'text-[#5C6470] hover:text-[#111318] hover:bg-[#F4F5F7]'
-                  }`}
-                >
-                  <span>{tab.label}</span>
-                  <span
-                    className={`font-mono text-[11px] tabular-nums ${
-                      active ? 'text-white/75' : 'text-[#8A94A6]'
+      <PageHeader
+        title="Notifications"
+        subtitle="Workflow stage transitions, returns, and approval alerts"
+        actions={
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-1 p-1 rounded-lg bg-white border border-[#E5E7EB]">
+              {filterTabs.map((tab) => {
+                const active = statusFilter === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setStatusFilter(tab.key)}
+                    className={`h-8 px-3.5 rounded-md text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                      active
+                        ? 'bg-[#171717] text-white'
+                        : 'text-[#606770] hover:text-[#222222] hover:bg-[#F5F6F7]'
                     }`}
                   >
-                    {tab.count}
-                  </span>
-                </button>
-              );
-            })}
+                    <span>{tab.label}</span>
+                    <span
+                      className={`font-mono text-[11px] tabular-nums ${
+                        active ? 'text-white/75' : 'text-[#606770]'
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {unreadCount > 0 && (
+              <button
+                type="button"
+                onClick={onMarkAllRead}
+                className="btn-secondary whitespace-nowrap shrink-0"
+              >
+                <Check className="w-4 h-4" />
+                <span>Mark All Viewed</span>
+              </button>
+            )}
           </div>
+        }
+      />
 
-          {unreadCount > 0 && (
-            <button
-              type="button"
-              onClick={onMarkAllRead}
-              className="btn-secondary"
-            >
-              <Check className="w-4 h-4" />
-              <span>Mark All Viewed</span>
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Notifications Table — aligned with Change Requests & My Tasks */}
       <div className="surface-card overflow-hidden">
         <div className="overflow-x-auto no-scrollbar">
           <table className="w-full text-left border-collapse text-sm">
             <thead>
-              <tr className="bg-[#F8FAFC] border-b border-[#E2E6EE] text-[11px] font-semibold text-[#526075] uppercase tracking-wider">
+              <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
                 <th className="h-10 px-6 whitespace-nowrap">PCRF No.</th>
                 <th className="h-10 px-4">Notification</th>
-                <th className="h-10 px-4 whitespace-nowrap">Status</th>
+                <th className="h-10 px-4 whitespace-nowrap">State</th>
                 <th className="h-10 px-4 whitespace-nowrap">Date &amp; Time</th>
                 <th className="h-10 px-6 text-right whitespace-nowrap">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E2E6EE]">
+            <tbody className="divide-y divide-[#E5E7EB]">
               {filteredNotifications.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-12 px-6 text-center text-xs text-[#526075]">
-                    {notifications.length === 0
-                      ? 'No notifications yet.'
-                      : statusFilter === 'UNREAD'
-                        ? 'All notifications have been viewed.'
-                        : 'No viewed notifications yet.'}
+                  <td colSpan={5}>
+                    <EmptyState
+                      icon={Mail}
+                      title={
+                        notifications.length === 0
+                          ? 'No Notifications Yet'
+                          : statusFilter === 'UNREAD'
+                            ? 'All Caught Up'
+                            : 'No Viewed Notifications'
+                      }
+                      description={
+                        notifications.length === 0
+                          ? 'Alerts for change request submissions, approvals, and returns will appear here.'
+                          : statusFilter === 'UNREAD'
+                            ? 'Every notification in your inbox has already been viewed.'
+                            : 'Notifications you mark as viewed will be listed here.'
+                      }
+                    />
                   </td>
                 </tr>
               ) : (
@@ -518,30 +765,20 @@ export function NotificationsPage({
                     }}
                     className={`transition-colors cursor-pointer ${
                       n.read
-                        ? 'bg-[#F8FAFC] hover:bg-[#F1F5F9]/80'
-                        : 'bg-white hover:bg-[#FFF9F2] shadow-[inset_3px_0_0_#F28C00]'
+                        ? 'bg-white hover:bg-[#F8F9FA]'
+                        : 'bg-[#FFF7ED]/55 hover:bg-[#FFF7ED]'
                     }`}
                   >
-                    <td className="py-4 px-6 font-mono text-xs whitespace-nowrap">
-                      <div className="inline-flex items-center gap-2.5">
-                        {n.read ? (
-                          <Check className="w-3.5 h-3.5 text-[#94A3B8] shrink-0" aria-hidden="true" />
-                        ) : (
-                          <span
-                            className="w-2 h-2 rounded-full bg-[#F28C00] shrink-0"
-                            aria-hidden="true"
-                          />
-                        )}
-                        <span
-                          className={
-                            n.read
-                              ? 'font-medium text-[#64748B]'
-                              : 'font-semibold text-[#0F172A]'
-                          }
-                        >
-                          {n.pcrfNo}
-                        </span>
-                      </div>
+                    <td className="py-4 px-6 font-mono text-xs whitespace-nowrap tabular-nums">
+                      <span
+                        className={
+                          n.read
+                            ? 'font-medium text-[#606770]'
+                            : 'font-bold text-[#D97706]'
+                        }
+                      >
+                        {n.pcrfNo}
+                      </span>
                     </td>
 
                     <td className="py-4 px-4 max-w-[520px]">
@@ -550,8 +787,8 @@ export function NotificationsPage({
                           <p
                             className={`text-[13px] leading-5 truncate ${
                               n.read
-                                ? 'font-normal text-[#64748B]'
-                                : 'font-semibold text-[#0F172A]'
+                                ? 'font-normal text-[#606770]'
+                                : 'font-semibold text-[#222222]'
                             }`}
                           >
                             {n.title}
@@ -559,7 +796,7 @@ export function NotificationsPage({
                           {n.message && (
                             <p
                               className={`text-xs mt-0.5 truncate ${
-                                n.read ? 'text-[#94A3B8]' : 'text-[#526075]'
+                                n.read ? 'text-[#606770]/80' : 'text-[#606770]'
                               }`}
                             >
                               {n.message}
@@ -573,23 +810,22 @@ export function NotificationsPage({
                       <span
                         className={`inline-flex items-center gap-1.5 text-xs ${
                           n.read
-                            ? 'font-medium text-[#94A3B8]'
-                            : 'font-semibold text-[#D97700]'
+                            ? 'font-medium text-[#606770]'
+                            : 'font-semibold text-[#D97706]'
                         }`}
                       >
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full ${
-                            n.read ? 'bg-[#CBD5E1]' : 'bg-[#F28C00]'
-                          }`}
-                          aria-hidden="true"
-                        />
-                        {n.read ? 'Viewed' : 'Unread'}
+                        {n.read ? (
+                          <Check className="w-3.5 h-3.5 text-[#606770] shrink-0" />
+                        ) : (
+                          <Mail className="w-3.5 h-3.5 text-[#D97706] shrink-0" />
+                        )}
+                        <span>{n.read ? 'Viewed' : 'New'}</span>
                       </span>
                     </td>
 
                     <td
                       className={`py-4 px-4 font-mono text-xs tabular-nums whitespace-nowrap ${
-                        n.read ? 'text-[#94A3B8]' : 'text-[#334155]'
+                        n.read ? 'text-[#606770]' : 'text-[#222222]'
                       }`}
                     >
                       {formatNotificationTimestamp(n.createdAt)}
@@ -606,7 +842,7 @@ export function NotificationsPage({
                                 e.stopPropagation();
                                 onMarkRead(n.id);
                               }}
-                              className="w-8 h-8 rounded-md border border-transparent hover:border-[#E2E6EE] bg-transparent hover:bg-white text-[#64748B] hover:text-[#0F172A] inline-flex items-center justify-center transition-colors cursor-pointer"
+                              className="w-8 h-8 rounded-md border border-[#E5E7EB] bg-white hover:border-[#171717] text-[#606770] hover:text-[#222222] inline-flex items-center justify-center transition-colors cursor-pointer"
                             >
                               <Check className="w-4 h-4" />
                             </button>
@@ -619,14 +855,14 @@ export function NotificationsPage({
                             onMarkRead(n.id);
                             onOpenPCRF(n.pcrfId);
                           }}
-                          className={`btn-compact border bg-white hover:border-[#F28C00] hover:text-[#D97700] ${
+                          className={`btn-compact border bg-white hover:border-[#F28C00] hover:text-[#D97706] ${
                             n.read
-                              ? 'border-[#E2E6EE] text-[#64748B]'
-                              : 'border-[#D4D8E0] text-[#111318]'
+                              ? 'border-[#E5E7EB] text-[#606770]'
+                              : 'border-[#D1D5DB] text-[#222222]'
                           }`}
                         >
                           <span>Open</span>
-                          <ArrowUpRight className="w-4 h-4" />
+                          <ArrowUpRightIcon />
                         </button>
                       </div>
                     </td>
@@ -641,6 +877,10 @@ export function NotificationsPage({
   );
 }
 
+/* ==========================================================================
+   4. Document Center
+   ========================================================================== */
+
 export function DocumentCenterPage({
   pcrfs,
   onPrintForm,
@@ -648,29 +888,124 @@ export function DocumentCenterPage({
   pcrfs: ChangeRequestRecord[];
   onPrintForm: (pcrfId: string, formKey: PrintFormSelection) => void;
 }) {
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'IN_PROGRESS' | 'CLOSED' | 'REJECTED'>(
+    'ALL',
+  );
+
+  const filteredPcrfs = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return pcrfs.filter((p) => {
+      if (
+        statusFilter === 'IN_PROGRESS' &&
+        (p.overallStatus === 'Closed' || p.overallStatus === 'Rejected')
+      ) {
+        return false;
+      }
+      if (statusFilter === 'CLOSED' && p.overallStatus !== 'Closed') return false;
+      if (statusFilter === 'REJECTED' && p.overallStatus !== 'Rejected') return false;
+
+      if (!q) return true;
+      return (
+        p.pcrfNo.toLowerCase().includes(q) ||
+        p.form1.partName.toLowerCase().includes(q) ||
+        p.form1.partNo.toLowerCase().includes(q) ||
+        p.form1.customer.toLowerCase().includes(q)
+      );
+    });
+  }, [pcrfs, search, statusFilter]);
+
   return (
     <div className="space-y-6">
-      <h2 className="text-[28px] leading-[34px] font-bold text-[#111318] tracking-tight">
-        Document Center
-      </h2>
+      <PageHeader
+        title="Document Center"
+        subtitle="Generate official ISO A4 change request dossiers and individual form printouts"
+      />
+
+      <div className="surface-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="relative flex-1 max-w-md">
+          <Search className="w-4 h-4 text-[#606770] absolute left-3.5 top-3 pointer-events-none" />
+          <input
+            type="search"
+            aria-label="Search change request documents"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search PCRF No., part number, or customer..."
+            className="field-input !pl-10"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#F5F6F7] border border-[#E5E7EB] w-fit">
+          {(
+            [
+              { key: 'ALL', label: 'All' },
+              { key: 'IN_PROGRESS', label: 'In Progress' },
+              { key: 'CLOSED', label: 'Closed' },
+              { key: 'REJECTED', label: 'Rejected' },
+            ] as const
+          ).map((tab) => {
+            const active = statusFilter === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setStatusFilter(tab.key)}
+                className={`h-8 px-3.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  active
+                    ? 'bg-[#171717] text-white'
+                    : 'text-[#606770] hover:text-[#222222] hover:bg-white'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
       <div className="space-y-4">
-        {pcrfs.length === 0 ? (
-          <div className="surface-card p-12 text-center space-y-2">
-            <FileText className="w-8 h-8 text-[#D5DAE1] mx-auto" />
-            <p className="text-sm font-bold text-[#111318]">No Documents Available</p>
-            <p className="text-xs text-[#5C6470]">
-              Change request forms and supporting documents will appear here once a change request is raised.
-            </p>
+        {filteredPcrfs.length === 0 ? (
+          <div className="surface-card">
+            <EmptyState
+              icon={FileText}
+              title="No Documents Available"
+              description={
+                pcrfs.length === 0
+                  ? 'Change request forms and supporting documents will appear here once a change request is raised.'
+                  : 'No change requests match your current search or status filter.'
+              }
+              action={
+                pcrfs.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearch('');
+                      setStatusFilter('ALL');
+                    }}
+                    className="btn-secondary"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Clear Filters</span>
+                  </button>
+                )
+              }
+            />
           </div>
         ) : (
-          pcrfs.map((p) => (
+          filteredPcrfs.map((p) => (
             <div key={p.id} className="surface-card p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E4E7EC] pb-4">
-                <div className="space-y-1">
-                  <span className="font-mono text-xs font-bold text-[#D97700]">{p.pcrfNo}</span>
-                  <h3 className="text-sm font-bold text-[#111318]">
-                    {p.form1.partName} ({p.form1.partNo}) — {p.form1.customer}
+              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E5E7EB] pb-4">
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-xs font-bold text-[#D97706] tabular-nums">
+                      {p.pcrfNo}
+                    </span>
+                    <span className="text-[#D1D5DB]">·</span>
+                    <span className="text-xs text-[#606770]">{p.form1.department}</span>
+                  </div>
+                  <h3 className="text-sm font-bold text-[#222222]">
+                    {p.form1.partName} (<span className="font-mono">{p.form1.partNo}</span>) —{' '}
+                    {p.form1.customer}
                   </h3>
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
@@ -679,7 +1014,7 @@ export function DocumentCenterPage({
                     <button
                       type="button"
                       onClick={() => onPrintForm(p.id, 'complete')}
-                      className="btn-primary"
+                      className="btn-primary whitespace-nowrap shrink-0"
                     >
                       <Printer className="w-4 h-4" />
                       <span>Print Full Report</span>
@@ -688,7 +1023,7 @@ export function DocumentCenterPage({
                     <button
                       type="button"
                       onClick={() => onPrintForm(p.id, 'complete')}
-                      className="btn-secondary"
+                      className="btn-secondary whitespace-nowrap shrink-0"
                     >
                       <Eye className="w-4 h-4" />
                       <span>Print Preview</span>
@@ -696,7 +1031,7 @@ export function DocumentCenterPage({
                   )}
                 </div>
               </div>
-              <div className="flex flex-wrap gap-2 text-xs text-[#5C6470]">
+              <div className="flex flex-wrap gap-2 text-xs text-[#606770]">
                 {FORM_CARDS.map((fc) => (
                   <AppTooltip
                     key={fc.formKey}
@@ -706,7 +1041,7 @@ export function DocumentCenterPage({
                     <button
                       type="button"
                       onClick={() => onPrintForm(p.id, fc.formKey)}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#F8F9FB] border border-[#E4E7EC] hover:border-[#F28C00] hover:text-[#111318] font-mono text-[11px] text-[#344054] transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#F8F9FA] border border-[#E5E7EB] hover:border-[#F28C00] hover:text-[#222222] font-mono text-[11px] text-[#222222] transition-colors cursor-pointer whitespace-nowrap shrink-0"
                     >
                       <FileText className="w-3.5 h-3.5 text-[#F28C00]" />
                       <span>{fc.code}</span>
@@ -722,28 +1057,53 @@ export function DocumentCenterPage({
   );
 }
 
+/* ==========================================================================
+   5. Reports & Analytics
+   ========================================================================== */
+
 export function ReportsAnalyticsPage({ pcrfs }: { pcrfs: ChangeRequestRecord[] }) {
   const [deptFilter, setDeptFilter] = useState('ALL');
-  const filtered = pcrfs.filter(
-    (p) => deptFilter === 'ALL' || p.form1.department === deptFilter,
-  );
-  const departments = Array.from(new Set(pcrfs.map((p) => p.form1.department)));
+  const [facilityFilter, setFacilityFilter] = useState('ALL');
+  const [typeFilter, setTypeFilter] = useState('ALL');
 
+  const departments = useMemo(
+    () => Array.from(new Set(pcrfs.map((p) => p.form1.department).filter(Boolean))).sort(),
+    [pcrfs],
+  );
+  const facilities = useMemo(
+    () => Array.from(new Set(pcrfs.map((p) => p.form1.facilityScope).filter(Boolean))).sort(),
+    [pcrfs],
+  );
+
+  const filtered = useMemo(
+    () =>
+      pcrfs.filter((p) => {
+        if (deptFilter !== 'ALL' && p.form1.department !== deptFilter) return false;
+        if (facilityFilter !== 'ALL' && p.form1.facilityScope !== facilityFilter) return false;
+        if (typeFilter !== 'ALL' && p.form1.changeType !== typeFilter) return false;
+        return true;
+      }),
+    [pcrfs, deptFilter, facilityFilter, typeFilter],
+  );
+
+  const hasFilters = deptFilter !== 'ALL' || facilityFilter !== 'ALL' || typeFilter !== 'ALL';
   const ptrCompleted = filtered.filter((p) => p.form6.ptr1.sampleStatus === 'OK').length;
   const ppapCompleted = filtered.filter((p) => p.form7.submissionStatus === 'Yes').length;
   const closed = filtered.filter((p) => p.overallStatus === 'Closed').length;
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <h2 className="text-[28px] leading-[34px] font-bold text-[#111318] tracking-tight">
-          Reports
-        </h2>
+      <PageHeader
+        title="Reports"
+        subtitle="MCMS throughput, validation progress, and workflow stage distribution"
+      />
+
+      <div className="surface-card p-4 flex flex-wrap items-center gap-3">
         <Select
           aria-label="Filter analytics by department"
           value={deptFilter}
           onChange={(e) => setDeptFilter(e.target.value)}
-          className="h-10 min-w-[180px] px-3.5 text-xs font-semibold text-[#111318] border border-[#D4D8E0] rounded-md bg-white hover:border-[#98A2B3]"
+          className="h-10 min-w-[180px] px-3.5 text-xs font-semibold text-[#222222] border border-[#D1D5DB] rounded-lg bg-white hover:border-[#606770]"
         >
           <option value="ALL">All Departments</option>
           {departments.map((d) => (
@@ -752,58 +1112,117 @@ export function ReportsAnalyticsPage({ pcrfs }: { pcrfs: ChangeRequestRecord[] }
             </option>
           ))}
         </Select>
+
+        <Select
+          aria-label="Filter analytics by facility"
+          value={facilityFilter}
+          onChange={(e) => setFacilityFilter(e.target.value)}
+          className="h-10 min-w-[180px] px-3.5 text-xs font-semibold text-[#222222] border border-[#D1D5DB] rounded-lg bg-white hover:border-[#606770]"
+        >
+          <option value="ALL">All Facilities</option>
+          {facilities.map((f) => (
+            <option key={f} value={f}>
+              {f}
+            </option>
+          ))}
+        </Select>
+
+        <Select
+          aria-label="Filter analytics by change type"
+          value={typeFilter}
+          onChange={(e) => setTypeFilter(e.target.value)}
+          className="h-10 min-w-[180px] px-3.5 text-xs font-semibold text-[#222222] border border-[#D1D5DB] rounded-lg bg-white hover:border-[#606770]"
+        >
+          <option value="ALL">All Change Types</option>
+          <option value="Process">Process Change</option>
+          <option value="Product">Product Change</option>
+          <option value="Process & Product">Process &amp; Product</option>
+        </Select>
+
+        {hasFilters && (
+          <button
+            type="button"
+            onClick={() => {
+              setDeptFilter('ALL');
+              setFacilityFilter('ALL');
+              setTypeFilter('ALL');
+            }}
+            className="btn-secondary h-10 text-xs whitespace-nowrap shrink-0"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Clear Filters</span>
+          </button>
+        )}
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="surface-card p-6">
-          <p className="text-xs font-medium text-[#5C6470]">Filtered PCRFs</p>
-          <p className="kpi-value text-[#111318] mt-2">
-            {filtered.length}
-          </p>
+          <p className="text-xs font-medium text-[#606770]">Filtered PCRFs</p>
+          <p className="kpi-value text-[#222222] mt-2">{filtered.length}</p>
         </div>
         <div className="surface-card p-6">
-          <p className="text-xs font-medium text-[#5C6470]">PTR 1+ Passed</p>
-          <p className="kpi-value text-[#D97700] mt-2">
-            {ptrCompleted}
-          </p>
+          <p className="text-xs font-medium text-[#606770]">PTR 1+ Passed</p>
+          <p className="kpi-value text-[#D97706] mt-2">{ptrCompleted}</p>
         </div>
         <div className="surface-card p-6">
-          <p className="text-xs font-medium text-[#5C6470]">PPAP Submitted</p>
-          <p className="kpi-value text-[#111318] mt-2">
-            {ppapCompleted}
-          </p>
+          <p className="text-xs font-medium text-[#606770]">PPAP Submitted</p>
+          <p className="kpi-value text-[#222222] mt-2">{ppapCompleted}</p>
         </div>
         <div className="surface-card p-6">
-          <p className="text-xs font-medium text-[#5C6470]">Closure Rate</p>
-          <p className="kpi-value text-emerald-700 mt-2">
+          <p className="text-xs font-medium text-[#606770]">Closure Rate</p>
+          <p className="kpi-value text-[#16A34A] mt-2">
             {filtered.length ? Math.round((closed / filtered.length) * 100) : 0}%
           </p>
         </div>
       </div>
 
       <div className="surface-card p-6 space-y-6">
-        <h3 className="text-sm font-bold text-[#111318]">Stage Distribution Breakdown</h3>
-        <div className="space-y-4">
-          {WORKFLOW_STAGE_ORDER.map((st) => {
-            const cnt = filtered.filter((p) => p.currentStage === st.key).length;
-            const pct = filtered.length ? Math.round((cnt / filtered.length) * 100) : 0;
-            return (
-              <div key={st.key} className="grid grid-cols-12 items-center gap-4 text-xs">
-                <span className="col-span-4 font-semibold text-[#111318] truncate">{st.label}</span>
-                <div className="col-span-6 h-2 bg-[#F4F5F7] rounded-full overflow-hidden">
-                  <div className="h-full bg-[#F28C00] rounded-full" style={{ width: `${pct}%` }} />
-                </div>
-                <span className="col-span-2 text-right font-mono font-bold text-[#111318] tabular-nums">
-                  {cnt} ({pct}%)
-                </span>
-              </div>
-            );
-          })}
+        <div className="flex items-center justify-between gap-4 pb-3 border-b border-[#E5E7EB]">
+          <h3 className="text-sm font-bold text-[#222222]">Stage Distribution Breakdown</h3>
+          <span className="text-xs text-[#606770] tabular-nums">
+            {filtered.length} {filtered.length === 1 ? 'request' : 'requests'}
+          </span>
         </div>
+
+        {filtered.length === 0 ? (
+          <EmptyState
+            compact
+            icon={FileText}
+            title="No Matching Requests"
+            description="No change requests match the selected department, facility, or change type filters."
+          />
+        ) : (
+          <div className="space-y-4">
+            {WORKFLOW_STAGE_ORDER.map((st) => {
+              const cnt = filtered.filter((p) => p.currentStage === st.key).length;
+              const pct = filtered.length ? Math.round((cnt / filtered.length) * 100) : 0;
+              return (
+                <div key={st.key} className="grid grid-cols-12 items-center gap-4 text-xs">
+                  <span className="col-span-5 sm:col-span-4 font-semibold text-[#222222] truncate">
+                    {st.label}
+                  </span>
+                  <div className="col-span-5 sm:col-span-6 h-2 bg-[#F5F6F7] rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-[#F28C00] rounded-full transition-all"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                  <span className="col-span-2 text-right font-mono font-bold text-[#222222] tabular-nums">
+                    {cnt} ({pct}%)
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );
 }
+
+/* ==========================================================================
+   6. Users & Roles (Admin)
+   ========================================================================== */
 
 export function UsersRolesPage({
   currentUser,
@@ -821,6 +1240,12 @@ export function UsersRolesPage({
   onChangeUserPassword?: (id: string, password: string) => Promise<void>;
 }) {
   const isAdmin = !currentUser || currentUser.role === 'ADMIN';
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [search, setSearch] = useState('');
+  const [roleFilter, setRoleFilter] = useState<
+    'ALL' | 'EMPLOYEE' | 'CFT_LEADER' | 'PLANT_HEAD' | 'ADMIN' | 'COMPANY'
+  >('ALL');
+
   const [username, setUsername] = useState('');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -833,7 +1258,6 @@ export function UsersRolesPage({
   const [submitting, setSubmitting] = useState(false);
   const [updatingAccessUserId, setUpdatingAccessUserId] = useState<string | null>(null);
 
-  // Admin inline password management for all accounts
   const [passwordUserId, setPasswordUserId] = useState<string | null>(null);
   const [resetPasswordVal, setResetPasswordVal] = useState('');
   const [resetPasswordConfirm, setResetPasswordConfirm] = useState('');
@@ -844,6 +1268,36 @@ export function UsersRolesPage({
     return null;
   }
 
+  const loginUsers = useMemo(() => users.filter((u) => u.role !== 'CFT'), [users]);
+
+  const roleCounts = useMemo(
+    () => ({
+      ALL: loginUsers.length,
+      EMPLOYEE: loginUsers.filter((u) => u.role === 'EMPLOYEE').length,
+      CFT_LEADER: loginUsers.filter((u) => u.role === 'CFT_LEADER').length,
+      PLANT_HEAD: loginUsers.filter((u) => u.role === 'PLANT_HEAD').length,
+      ADMIN: loginUsers.filter((u) => u.role === 'ADMIN').length,
+      COMPANY: loginUsers.filter((u) => u.role === 'COMPANY').length,
+    }),
+    [loginUsers],
+  );
+
+  const filteredUsers = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return loginUsers.filter((u) => {
+      if (roleFilter !== 'ALL' && u.role !== roleFilter) return false;
+      if (!q) return true;
+      return (
+        u.name.toLowerCase().includes(q) ||
+        (u.username || '').toLowerCase().includes(q) ||
+        u.employeeId.toLowerCase().includes(q) ||
+        u.email.toLowerCase().includes(q) ||
+        u.department.toLowerCase().includes(q) ||
+        (u.companyName || '').toLowerCase().includes(q)
+      );
+    });
+  }, [loginUsers, roleFilter, search]);
+
   function startPasswordReset(u: UserAccount) {
     setPasswordUserId(u.id);
     setResetPasswordVal('');
@@ -851,7 +1305,7 @@ export function UsersRolesPage({
     setShowResetPassword(false);
   }
 
-  async function handleSaveUserPassword(userId: string, _label: string) {
+  async function handleSaveUserPassword(userId: string) {
     if (!onChangeUserPassword) return;
     if (resetPasswordVal.trim().length < 4) {
       notifyError('Password min 4 characters.');
@@ -906,6 +1360,7 @@ export function UsersRolesPage({
       setEmail('');
       setPassword('');
       setChangeAccess('Both');
+      setShowAddForm(false);
     } catch (err) {
       notifyError(err instanceof Error ? err.message : 'Account creation failed.');
     } finally {
@@ -926,164 +1381,232 @@ export function UsersRolesPage({
     }
   }
 
+  const roleTabs: Array<{ key: typeof roleFilter; label: string; count: number }> = [
+    { key: 'ALL', label: 'All', count: roleCounts.ALL },
+    { key: 'EMPLOYEE', label: 'Initiators', count: roleCounts.EMPLOYEE },
+    { key: 'CFT_LEADER', label: 'Approvers', count: roleCounts.CFT_LEADER },
+    { key: 'PLANT_HEAD', label: 'Authoriser', count: roleCounts.PLANT_HEAD },
+    { key: 'ADMIN', label: 'Admin', count: roleCounts.ADMIN },
+    { key: 'COMPANY', label: 'Companies', count: roleCounts.COMPANY },
+  ];
+
   return (
     <div className="space-y-6">
-      <h2 className="text-[28px] leading-[34px] font-bold text-[#111318] tracking-tight">
-        Users &amp; Roles
-      </h2>
-
-      <form onSubmit={handleAdd} className="surface-card p-6 space-y-6">
-        <div className="flex items-center gap-2 pb-4 border-b border-[#E4E7EC]">
-          <UserPlus className="w-4 h-4 text-[#F28C00]" />
-          <h3 className="text-sm font-bold text-[#111318]">Add User Account</h3>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div>
-            <label htmlFor="user-username" className="field-label">
-              User ID / E-mail *
-            </label>
-            <input
-              id="user-username"
-              type="text"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              placeholder="e.g., name@sakthiauto.com"
-              className="field-input font-mono"
-            />
-          </div>
-          <div>
-            <label htmlFor="user-fullname" className="field-label">
-              Full Name *
-            </label>
-            <input
-              id="user-fullname"
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Account Holder Name"
-              className="field-input"
-            />
-          </div>
-          <div>
-            <label htmlFor="user-email" className="field-label">
-              Email ID
-            </label>
-            <input
-              id="user-email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="user@sakthiauto.com"
-              className="field-input"
-            />
-          </div>
-          <div>
-            <label htmlFor="user-password" className="field-label">
-              Password *
-            </label>
-            <div className="relative flex items-center">
-              <input
-                id="user-password"
-                type={showPassword ? 'text' : 'password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Min 4 characters"
-                className="field-input !pr-10"
-              />
-              <AppTooltip content={showPassword ? 'Hide password' : 'Show password'} side="top">
-                <button
-                  type="button"
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute right-2 w-8 h-8 flex items-center justify-center text-[#5C6470] hover:text-[#111318] cursor-pointer"
-                >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </AppTooltip>
-            </div>
-          </div>
-          <div>
-            <label htmlFor="user-role" className="field-label">
-              Role
-            </label>
-            <Select
-              id="user-role"
-              value={role}
-              onChange={(e) => setRole(e.target.value as UserRole)}
-              className="field-input"
-            >
-              {(
-                ['EMPLOYEE', 'CFT_LEADER', 'PLANT_HEAD', 'ADMIN'] as const
-              ).map((r) => (
-                <option key={r} value={r}>
-                  {RoleDisplayLabel(r)}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div>
-            <label htmlFor="user-change-access" className="field-label">
-              Change Request Access
-            </label>
-            <Select
-              id="user-change-access"
-              value={changeAccess}
-              onChange={(e) => setChangeAccess(e.target.value as ChangeAccessPermission)}
-              className="field-input"
-            >
-              <option value="Process">Process Change Only</option>
-              <option value="Product">Product Change Only</option>
-              <option value="Both">Process, Product &amp; Both</option>
-            </Select>
-          </div>
-          <div>
-            <label htmlFor="user-dept" className="field-label">
-              Department
-            </label>
-            <input
-              id="user-dept"
-              type="text"
-              value={dept}
-              onChange={(e) => setDept(e.target.value)}
-              className="field-input"
-            />
-          </div>
-          <div>
-            <label htmlFor="user-facility" className="field-label">
-              Facility
-            </label>
-            <Select
-              id="user-facility"
-              value={facility}
-              onChange={(e) => setFacility(e.target.value as UserAccount['facility'])}
-              className="field-input"
-            >
-              <option value="Foundry">Foundry</option>
-              <option value="Machine Shop">Machine Shop</option>
-              <option value="Quality">Quality</option>
-              <option value="Corporate">Corporate</option>
-            </Select>
-          </div>
-        </div>
-        <div className="flex justify-end pt-2 border-t border-[#E4E7EC]">
+      <PageHeader
+        title="Users & Roles"
+        subtitle="Manage initiator logins, approver scopes, authoriser access, and credentials"
+        actions={
           <button
-            type="submit"
-            disabled={submitting}
-            className="btn-primary"
+            type="button"
+            onClick={() => setShowAddForm((prev) => !prev)}
+            className="btn-primary whitespace-nowrap shrink-0"
           >
             <UserPlus className="w-4 h-4" />
-            <span>{submitting ? 'Creating...' : 'Create Account'}</span>
+            <span>{showAddForm ? 'Close Add User' : 'Add User Account'}</span>
           </button>
+        }
+      />
+
+      {showAddForm && (
+        <form onSubmit={handleAdd} className="surface-card p-6 space-y-6">
+          <div className="flex items-center justify-between gap-4 pb-4 border-b border-[#E5E7EB]">
+            <div className="flex items-center gap-2">
+              <UserPlus className="w-4 h-4 text-[#F28C00]" />
+              <h3 className="text-sm font-bold text-[#222222]">Add User Account</h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowAddForm(false)}
+              className="text-xs font-semibold text-[#606770] hover:text-[#222222] cursor-pointer"
+            >
+              Cancel
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div>
+              <label htmlFor="user-username" className="field-label">
+                User ID / E-mail *
+              </label>
+              <input
+                id="user-username"
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="e.g., name@sakthiauto.com"
+                className="field-input font-mono"
+              />
+            </div>
+            <div>
+              <label htmlFor="user-fullname" className="field-label">
+                Full Name *
+              </label>
+              <input
+                id="user-fullname"
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Account Holder Name"
+                className="field-input"
+              />
+            </div>
+            <div>
+              <label htmlFor="user-email" className="field-label">
+                Email ID
+              </label>
+              <input
+                id="user-email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="user@sakthiauto.com"
+                className="field-input"
+              />
+            </div>
+            <div>
+              <label htmlFor="user-password" className="field-label">
+                Password *
+              </label>
+              <div className="relative flex items-center">
+                <input
+                  id="user-password"
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Min 4 characters"
+                  className="field-input !pr-10"
+                />
+                <AppTooltip content={showPassword ? 'Hide password' : 'Show password'} side="top">
+                  <button
+                    type="button"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="absolute right-2 w-8 h-8 flex items-center justify-center text-[#606770] hover:text-[#222222] cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </AppTooltip>
+              </div>
+            </div>
+            <div>
+              <label htmlFor="user-role" className="field-label">
+                Role
+              </label>
+              <Select
+                id="user-role"
+                value={role}
+                onChange={(e) => setRole(e.target.value as UserRole)}
+                className="field-input"
+              >
+                {(['EMPLOYEE', 'CFT_LEADER', 'PLANT_HEAD', 'ADMIN'] as const).map((r) => (
+                  <option key={r} value={r}>
+                    {RoleDisplayLabel(r)}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div>
+              <label htmlFor="user-change-access" className="field-label">
+                Change Request Access
+              </label>
+              <Select
+                id="user-change-access"
+                value={changeAccess}
+                onChange={(e) => setChangeAccess(e.target.value as ChangeAccessPermission)}
+                className="field-input"
+              >
+                <option value="Process">Process Change Only</option>
+                <option value="Product">Product Change Only</option>
+                <option value="Both">Process, Product &amp; Both</option>
+              </Select>
+            </div>
+            <div>
+              <label htmlFor="user-dept" className="field-label">
+                Department
+              </label>
+              <input
+                id="user-dept"
+                type="text"
+                value={dept}
+                onChange={(e) => setDept(e.target.value)}
+                className="field-input"
+              />
+            </div>
+            <div>
+              <label htmlFor="user-facility" className="field-label">
+                Facility
+              </label>
+              <Select
+                id="user-facility"
+                value={facility}
+                onChange={(e) => setFacility(e.target.value as UserAccount['facility'])}
+                className="field-input"
+              >
+                <option value="Foundry">Foundry</option>
+                <option value="Machine Shop">Machine Shop</option>
+                <option value="Quality">Quality</option>
+                <option value="Corporate">Corporate</option>
+              </Select>
+            </div>
+          </div>
+
+          <div className="flex justify-end pt-2 border-t border-[#E5E7EB]">
+            <button type="submit" disabled={submitting} className="btn-primary">
+              <UserPlus className="w-4 h-4" />
+              <span>{submitting ? 'Creating...' : 'Create Account'}</span>
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Search + Role Tabs Toolbar */}
+      <div className="surface-card p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#F5F6F7] border border-[#E5E7EB] w-fit">
+          {roleTabs.map((tab) => {
+            const active = roleFilter === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setRoleFilter(tab.key)}
+                className={`h-8 px-3 rounded-md text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                  active
+                    ? 'bg-[#171717] text-white'
+                    : 'text-[#606770] hover:text-[#222222] hover:bg-white'
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span
+                  className={`font-mono text-[11px] tabular-nums ${
+                    active ? 'text-white/75' : 'text-[#606770]'
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
         </div>
-      </form>
+
+        <div className="relative w-full xl:w-72">
+          <Search className="w-4 h-4 text-[#606770] absolute left-3.5 top-3 pointer-events-none" />
+          <input
+            type="search"
+            aria-label="Search user accounts"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search name, email, or department..."
+            className="field-input !pl-10"
+          />
+        </div>
+      </div>
 
       <div className="surface-card overflow-hidden">
         <div className="surface-header flex items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             <KeyRound className="w-4 h-4 text-[#F28C00] shrink-0" />
-            <h3 className="text-sm font-bold text-[#111318]">
-              User Accounts ({users.filter((u) => u.role !== 'CFT').length})
+            <h3 className="text-sm font-bold text-[#222222] tabular-nums">
+              User Accounts ({filteredUsers.length})
             </h3>
           </div>
         </div>
@@ -1091,7 +1614,7 @@ export function UsersRolesPage({
         <div className="overflow-x-auto no-scrollbar">
           <table className="w-full text-left border-collapse text-sm">
             <thead>
-              <tr className="bg-[#F8F9FB] border-b border-[#E4E7EC] text-[11px] font-semibold text-[#5C6470] uppercase tracking-wider">
+              <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
                 <th className="h-10 px-6">User ID / E-mail</th>
                 <th className="h-10 px-4">Name</th>
                 <th className="h-10 px-4">Organization</th>
@@ -1102,156 +1625,182 @@ export function UsersRolesPage({
                 {onChangeUserPassword && <th className="h-10 px-6 text-right">Password</th>}
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E4E7EC]">
-              {users.filter((u) => u.role !== 'CFT').map((u) => {
-                const matchedCompany = u.companyId
-                  ? companies.find((c) => c.id === u.companyId)
-                  : undefined;
-                const loginLabel = u.username || u.employeeId;
-                const isResettingThis = passwordUserId === u.id;
-                const currentAccess = normalizeChangeAccess(u.changeAccess);
-                return (
-                  <React.Fragment key={u.id}>
-                    <tr className="hover:bg-[#F8F9FB] transition-colors">
-                      <td className="py-4 px-6 font-mono text-xs font-bold text-[#111318] whitespace-nowrap">
-                        {loginLabel}
-                      </td>
-                      <td className="py-4 px-4">
-                        <p className="font-semibold text-[#111318]">{u.name}</p>
-                        <p className="text-xs text-[#5C6470] mt-1">{u.email}</p>
-                      </td>
-                      <td className="py-4 px-4 text-xs text-[#111318]">
-                        {matchedCompany ? (
-                          <div>
-                            <span className="font-mono font-bold text-[#D97700]">{matchedCompany.code}</span>
-                            <p className="text-xs text-[#5C6470] mt-1">{matchedCompany.name}</p>
-                          </div>
-                        ) : u.companyCode ? (
-                          <span className="font-mono font-bold text-[#D97700]">{u.companyCode}</span>
-                        ) : (
-                          <span className="text-[#5C6470]">Sakthi Auto Component Limited</span>
-                        )}
-                      </td>
-                      <td className="py-4 px-4 text-xs font-bold text-[#D97700] whitespace-nowrap">
-                        {RoleDisplayLabel(u.role)}
-                      </td>
-                      <td className="py-4 px-4 text-xs whitespace-nowrap">
-                        {onUpdateUser && u.role !== 'ADMIN' && u.role !== 'COMPANY' ? (
-                          <Select
-                            aria-label={`Change request access for ${loginLabel}`}
-                            disabled={updatingAccessUserId === u.id}
-                            value={currentAccess}
-                            onChange={(e) =>
-                              void handleUpdateChangeAccess(
-                                u,
-                                e.target.value as ChangeAccessPermission,
-                              )
-                            }
-                            className="h-8 min-w-[144px] px-2.5 text-xs font-semibold border border-[#D4D8E0] rounded-md bg-white text-[#111318] hover:border-[#98A2B3]"
-                          >
-                            <option value="Process">Process Only</option>
-                            <option value="Product">Product Only</option>
-                            <option value="Both">Process &amp; Product</option>
-                          </Select>
-                        ) : (
-                          <span className="font-semibold text-[#111318]">
-                            {getChangeAccessLabel(currentAccess)}
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-4 px-4 text-xs text-[#5C6470]">{u.department}</td>
-                      <td className="py-4 px-4 text-xs text-[#5C6470]">{u.facility}</td>
-                      {onChangeUserPassword && (
-                        <td className="py-4 px-6 text-right whitespace-nowrap">
-                          <button
-                            type="button"
-                            aria-label={`Change password for ${loginLabel}`}
-                            onClick={() =>
-                              isResettingThis ? setPasswordUserId(null) : startPasswordReset(u)
-                            }
-                            className="btn-compact border border-[#D5DAE1] bg-white hover:border-[#F28C00] hover:text-[#D97700] text-[#111318]"
-                          >
-                            <KeyRound className="w-3.5 h-3.5" />
-                            <span>{isResettingThis ? 'Close' : 'Change Password'}</span>
-                          </button>
+            <tbody className="divide-y divide-[#E5E7EB]">
+              {filteredUsers.length === 0 ? (
+                <tr>
+                  <td colSpan={onChangeUserPassword ? 8 : 7}>
+                    <EmptyState
+                      icon={Users}
+                      title="No Matching User Accounts"
+                      description="Try clearing your search or switching role tabs to view accounts."
+                    />
+                  </td>
+                </tr>
+              ) : (
+                filteredUsers.map((u) => {
+                  const matchedCompany = u.companyId
+                    ? companies.find((c) => c.id === u.companyId)
+                    : undefined;
+                  const loginLabel = u.username || u.employeeId;
+                  const isResettingThis = passwordUserId === u.id;
+                  const currentAccess = normalizeChangeAccess(u.changeAccess);
+                  return (
+                    <React.Fragment key={u.id}>
+                      <tr className="hover:bg-[#F8F9FA] transition-colors">
+                        <td className="py-4 px-6 font-mono text-xs font-bold text-[#222222] whitespace-nowrap">
+                          {loginLabel}
                         </td>
-                      )}
-                    </tr>
+                        <td className="py-4 px-4">
+                          <p className="font-semibold text-[#222222]">{u.name}</p>
+                          <p className="text-xs text-[#606770] mt-0.5">{u.email}</p>
+                        </td>
+                        <td className="py-4 px-4 text-xs text-[#222222]">
+                          {matchedCompany ? (
+                            <div>
+                              <span className="font-mono font-bold text-[#D97706]">
+                                {matchedCompany.code}
+                              </span>
+                              <p className="text-xs text-[#606770] mt-0.5">{matchedCompany.name}</p>
+                            </div>
+                          ) : u.companyCode ? (
+                            <span className="font-mono font-bold text-[#D97706]">
+                              {u.companyCode}
+                            </span>
+                          ) : (
+                            <span className="text-[#606770]">Sakthi Auto Component Limited</span>
+                          )}
+                        </td>
+                        <td className="py-4 px-4 text-xs font-bold text-[#D97706] whitespace-nowrap">
+                          {RoleDisplayLabel(u.role)}
+                        </td>
+                        <td className="py-4 px-4 text-xs whitespace-nowrap">
+                          {onUpdateUser && u.role !== 'ADMIN' && u.role !== 'COMPANY' ? (
+                            <Select
+                              aria-label={`Change request access for ${loginLabel}`}
+                              disabled={updatingAccessUserId === u.id}
+                              value={currentAccess}
+                              onChange={(e) =>
+                                void handleUpdateChangeAccess(
+                                  u,
+                                  e.target.value as ChangeAccessPermission,
+                                )
+                              }
+                              className="h-8 min-w-[144px] px-2.5 text-xs font-semibold border border-[#D1D5DB] rounded-md bg-white text-[#222222] hover:border-[#606770]"
+                            >
+                              <option value="Process">Process Only</option>
+                              <option value="Product">Product Only</option>
+                              <option value="Both">Process &amp; Product</option>
+                            </Select>
+                          ) : (
+                            <span className="font-semibold text-[#222222]">
+                              {getChangeAccessLabel(currentAccess)}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-4 px-4 text-xs text-[#606770]">{u.department}</td>
+                        <td className="py-4 px-4 text-xs text-[#606770]">{u.facility}</td>
+                        {onChangeUserPassword && (
+                          <td className="py-4 px-6 text-right whitespace-nowrap">
+                            <button
+                              type="button"
+                              aria-label={`Change password for ${loginLabel}`}
+                              onClick={() =>
+                                isResettingThis ? setPasswordUserId(null) : startPasswordReset(u)
+                              }
+                              className="btn-compact border border-[#D1D5DB] bg-white hover:border-[#F28C00] hover:text-[#D97706] text-[#222222]"
+                            >
+                              <KeyRound className="w-3.5 h-3.5" />
+                              <span>{isResettingThis ? 'Close' : 'Change Password'}</span>
+                            </button>
+                          </td>
+                        )}
+                      </tr>
 
-                    {onChangeUserPassword && isResettingThis && (
-                      <tr className="bg-[#FFF6EB]/60">
-                        <td colSpan={8} className="p-6">
-                          <div className="flex flex-wrap items-end gap-4">
-                            <div className="flex-1 min-w-[200px]">
-                              <label htmlFor={`users-reset-pw-${u.id}`} className="field-label">
-                                New Password for {loginLabel} (min 4 chars) *
-                              </label>
-                              <div className="relative flex items-center">
-                                <input
-                                  id={`users-reset-pw-${u.id}`}
-                                  type={showResetPassword ? 'text' : 'password'}
-                                  value={resetPasswordVal}
-                                  onChange={(e) => setResetPasswordVal(e.target.value)}
-                                  placeholder="Enter new password"
-                                  className="field-input !pr-10"
-                                />
-                                <AppTooltip
-                                  content={showResetPassword ? 'Hide password' : 'Show password'}
-                                  side="top"
+                      {onChangeUserPassword && isResettingThis && (
+                        <tr className="bg-[#FFF7ED]/70">
+                          <td colSpan={8} className="p-6">
+                            <div className="flex flex-wrap items-end gap-4">
+                              <div className="flex-1 min-w-[200px]">
+                                <label
+                                  htmlFor={`users-reset-pw-${u.id}`}
+                                  className="field-label"
                                 >
-                                  <button
-                                    type="button"
-                                    aria-label={showResetPassword ? 'Hide reset password' : 'Show reset password'}
-                                    onClick={() => setShowResetPassword((p) => !p)}
-                                    className="absolute right-2 w-8 h-8 flex items-center justify-center text-[#5C6470] hover:text-[#111318] cursor-pointer"
+                                  New Password for {loginLabel} (min 4 chars) *
+                                </label>
+                                <div className="relative flex items-center">
+                                  <input
+                                    id={`users-reset-pw-${u.id}`}
+                                    type={showResetPassword ? 'text' : 'password'}
+                                    value={resetPasswordVal}
+                                    onChange={(e) => setResetPasswordVal(e.target.value)}
+                                    placeholder="Enter new password"
+                                    className="field-input !pr-10"
+                                  />
+                                  <AppTooltip
+                                    content={showResetPassword ? 'Hide password' : 'Show password'}
+                                    side="top"
                                   >
-                                    {showResetPassword ? (
-                                      <EyeOff className="w-4 h-4" />
-                                    ) : (
-                                      <Eye className="w-4 h-4" />
-                                    )}
-                                  </button>
-                                </AppTooltip>
+                                    <button
+                                      type="button"
+                                      aria-label={
+                                        showResetPassword
+                                          ? 'Hide reset password'
+                                          : 'Show reset password'
+                                      }
+                                      onClick={() => setShowResetPassword((p) => !p)}
+                                      className="absolute right-2 w-8 h-8 flex items-center justify-center text-[#606770] hover:text-[#222222] cursor-pointer"
+                                    >
+                                      {showResetPassword ? (
+                                        <EyeOff className="w-4 h-4" />
+                                      ) : (
+                                        <Eye className="w-4 h-4" />
+                                      )}
+                                    </button>
+                                  </AppTooltip>
+                                </div>
+                              </div>
+                              <div className="flex-1 min-w-[200px]">
+                                <label
+                                  htmlFor={`users-reset-pw-confirm-${u.id}`}
+                                  className="field-label"
+                                >
+                                  Confirm New Password
+                                </label>
+                                <input
+                                  id={`users-reset-pw-confirm-${u.id}`}
+                                  type={showResetPassword ? 'text' : 'password'}
+                                  value={resetPasswordConfirm}
+                                  onChange={(e) => setResetPasswordConfirm(e.target.value)}
+                                  placeholder="Re-enter new password"
+                                  className="field-input"
+                                />
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  disabled={passwordSaving}
+                                  onClick={() => void handleSaveUserPassword(u.id)}
+                                  className="btn-primary"
+                                >
+                                  <KeyRound className="w-4 h-4" />
+                                  <span>{passwordSaving ? 'Updating...' : 'Update Password'}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setPasswordUserId(null)}
+                                  className="btn-secondary"
+                                >
+                                  Cancel
+                                </button>
                               </div>
                             </div>
-                            <div className="flex-1 min-w-[200px]">
-                              <label htmlFor={`users-reset-pw-confirm-${u.id}`} className="field-label">
-                                Confirm New Password
-                              </label>
-                              <input
-                                id={`users-reset-pw-confirm-${u.id}`}
-                                type={showResetPassword ? 'text' : 'password'}
-                                value={resetPasswordConfirm}
-                                onChange={(e) => setResetPasswordConfirm(e.target.value)}
-                                placeholder="Re-enter new password"
-                                className="field-input"
-                              />
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <button
-                                type="button"
-                                disabled={passwordSaving}
-                                onClick={() => void handleSaveUserPassword(u.id, loginLabel)}
-                                className="btn-primary"
-                              >
-                                <KeyRound className="w-4 h-4" />
-                                <span>{passwordSaving ? 'Updating...' : 'Update Password'}</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setPasswordUserId(null)}
-                                className="btn-secondary"
-                              >
-                                Cancel
-                              </button>
-                            </div>
-                          </div>
-                        </td>
-                      </tr>
-                    )}
-                  </React.Fragment>
-                );
-              })}
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>
@@ -1259,6 +1808,10 @@ export function UsersRolesPage({
     </div>
   );
 }
+
+/* ==========================================================================
+   7. Companies Directory & Add Company
+   ========================================================================== */
 
 export function CompaniesPage({
   companies,
@@ -1276,21 +1829,23 @@ export function CompaniesPage({
   onViewCompany: (companyId: string) => void;
 }) {
   const [search, setSearch] = useState('');
+  const [facilityFilter, setFacilityFilter] = useState<string>('ALL');
 
   if (currentUser.role !== 'ADMIN') {
     return (
-      <div className="surface-card p-8 text-center space-y-2">
-        <Building2 className="w-8 h-8 text-[#F28C00] mx-auto" />
-        <h2 className="text-lg font-bold text-[#111318]">Administrator Access Required</h2>
-        <p className="text-sm text-[#5C6470]">
-          Companies can only be added or managed from the System Administrator workspace.
-        </p>
+      <div className="surface-card">
+        <EmptyState
+          icon={Building2}
+          title="Administrator Access Required"
+          description="Companies can only be added or managed from the System Administrator workspace."
+        />
       </div>
     );
   }
 
   const q = search.trim().toLowerCase();
   const filteredCompanies = companies.filter((c) => {
+    if (facilityFilter !== 'ALL' && c.facilityType !== facilityFilter) return false;
     if (!q) return true;
     return (
       c.code.toLowerCase().includes(q) ||
@@ -1304,75 +1859,82 @@ export function CompaniesPage({
 
   return (
     <div className="space-y-6">
-      {/* Page Header with Top-Right Add Company CTA */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <h2 className="text-[28px] leading-[34px] font-bold text-[#111318] tracking-tight">
-          Companies
-        </h2>
+      <PageHeader
+        title="Companies"
+        subtitle="OEM customer portals, single-login access, and supplied part links"
+        actions={
+          <button
+            type="button"
+            onClick={onOpenAddCompany}
+            className="btn-primary whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Add Company</span>
+          </button>
+        }
+      />
 
-        <button
-          type="button"
-          onClick={onOpenAddCompany}
-          className="btn-primary self-start sm:self-auto shrink-0"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Add Company</span>
-        </button>
-      </div>
-
-      {/* Summary KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="surface-card p-6">
-          <div className="flex items-center justify-between text-xs font-medium text-[#5C6470]">
+          <div className="flex items-center justify-between text-xs font-medium text-[#606770]">
             <span>Registered Companies</span>
             <Landmark className="w-4 h-4 text-[#F28C00]" />
           </div>
-          <p className="kpi-value text-[#111318] mt-3">
-            {companies.length}
-          </p>
+          <p className="kpi-value text-[#222222] mt-3">{companies.length}</p>
         </div>
         <div className="surface-card p-6">
-          <div className="flex items-center justify-between text-xs font-medium text-[#5C6470]">
+          <div className="flex items-center justify-between text-xs font-medium text-[#606770]">
             <span>Active Company Logins</span>
-            <Users className="w-4 h-4 text-[#111318]" />
+            <Users className="w-4 h-4 text-[#222222]" />
           </div>
-          <p className="kpi-value text-[#D97700] mt-3">
-            {companyScopedUsersCount}
-          </p>
+          <p className="kpi-value text-[#D97706] mt-3">{companyScopedUsersCount}</p>
         </div>
         <div className="surface-card p-6">
-          <div className="flex items-center justify-between text-xs font-medium text-[#5C6470]">
+          <div className="flex items-center justify-between text-xs font-medium text-[#606770]">
             <span>Manufactured Parts</span>
-            <Package className="w-4 h-4 text-emerald-600" />
+            <Package className="w-4 h-4 text-[#16A34A]" />
           </div>
-          <p className="kpi-value text-emerald-700 mt-3">
-            {parts.length}
-          </p>
+          <p className="kpi-value text-[#16A34A] mt-3">{parts.length}</p>
         </div>
       </div>
 
-      {/* Registered Companies Directory Table */}
       <div className="surface-card overflow-hidden">
         <div className="surface-header flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <span className="text-sm font-bold text-[#111318] tabular-nums">
+          <span className="text-sm font-bold text-[#222222] tabular-nums">
             All Registered Companies ({filteredCompanies.length})
           </span>
-          <div className="relative w-full sm:w-72">
-            <Search className="w-4 h-4 text-[#8A94A6] absolute left-3.5 top-3 pointer-events-none" />
-            <input
-              type="search"
-              aria-label="Search companies"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Filter by code, name, or location..."
-              className="w-full h-10 pl-10 pr-4 text-xs bg-[#F8F9FB] border border-[#D5DAE1] rounded-lg text-[#111318] focus:outline-none focus:bg-white focus:border-[#F28C00]"
-            />
+          <div className="flex flex-wrap items-center gap-3">
+            <Select
+              aria-label="Filter companies by facility"
+              value={facilityFilter}
+              onChange={(e) => setFacilityFilter(e.target.value)}
+              className="h-10 min-w-[170px] px-3 text-xs font-semibold border border-[#D1D5DB] rounded-lg bg-white text-[#222222]"
+            >
+              <option value="ALL">All Facilities</option>
+              <option value="Machine Shop">Machine Shop</option>
+              <option value="Foundry">Foundry</option>
+              <option value="Foundry & Machine Shop">Foundry &amp; Machine Shop</option>
+              <option value="Corporate">Corporate</option>
+            </Select>
+
+            <div className="relative w-full sm:w-64">
+              <Search className="w-4 h-4 text-[#606770] absolute left-3.5 top-3 pointer-events-none" />
+              <input
+                type="search"
+                aria-label="Search companies"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search code, name, or city..."
+                className="field-input !pl-10"
+              />
+            </div>
           </div>
         </div>
+
         <div className="overflow-x-auto no-scrollbar">
           <table className="w-full text-left border-collapse text-sm">
             <thead>
-              <tr className="bg-[#F8F9FB] border-b border-[#E4E7EC] text-[11px] font-bold text-[#5C6470] uppercase tracking-wider">
+              <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
                 <th className="h-10 px-6">Code</th>
                 <th className="h-10 px-4">Company / Customer Name</th>
                 <th className="h-10 px-4">Facility Scope</th>
@@ -1382,55 +1944,82 @@ export function CompaniesPage({
                 <th className="h-10 px-6 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E4E7EC]">
+            <tbody className="divide-y divide-[#E5E7EB]">
               {filteredCompanies.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 px-6 text-center space-y-3">
-                    <p className="text-sm font-bold text-[#111318]">No Companies Found</p>
-                    <p className="text-xs text-[#5C6470]">
-                      Click &ldquo;Add Company&rdquo; to register a company and its login account.
-                    </p>
+                  <td colSpan={7}>
+                    <EmptyState
+                      icon={Building2}
+                      title="No Companies Found"
+                      description={
+                        companies.length === 0
+                          ? 'Click "Add Company" to register a customer company and its single login account.'
+                          : 'No registered companies match your search or facility filter.'
+                      }
+                      action={
+                        companies.length === 0 ? (
+                          <button type="button" onClick={onOpenAddCompany} className="btn-primary">
+                            <Plus className="w-4 h-4" />
+                            <span>Add Company</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSearch('');
+                              setFacilityFilter('ALL');
+                            }}
+                            className="btn-secondary"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            <span>Reset Filters</span>
+                          </button>
+                        )
+                      }
+                    />
                   </td>
                 </tr>
               ) : (
                 filteredCompanies.map((c) => {
                   const companyAccounts = users.filter((u) => u.companyId === c.id);
-                  const companyPartsCount = parts.filter((pt) => partBelongsToCompany(pt, c.id)).length;
+                  const companyPartsCount = parts.filter((pt) =>
+                    partBelongsToCompany(pt, c.id),
+                  ).length;
                   const primaryLogin =
                     companyAccounts.find((u) => u.role === 'COMPANY') || companyAccounts[0];
                   return (
                     <tr
                       key={c.id}
                       onClick={() => onViewCompany(c.id)}
-                      className="hover:bg-[#FFF6EB]/50 cursor-pointer transition-colors"
+                      className="hover:bg-[#FFF7ED]/50 cursor-pointer transition-colors"
                     >
-                      <td className="py-4 px-6 font-mono text-xs font-bold text-[#D97700] whitespace-nowrap">
+                      <td className="py-4 px-6 font-mono text-xs font-bold text-[#D97706] whitespace-nowrap">
                         {c.code}
                       </td>
                       <td className="py-4 px-4">
-                        <p className="font-semibold text-[#111318]">{c.name}</p>
-                        <p className="text-xs text-[#5C6470] mt-0.5">{c.unitName}</p>
+                        <p className="font-semibold text-[#222222]">{c.name}</p>
+                        <p className="text-xs text-[#606770] mt-0.5">{c.unitName}</p>
                       </td>
-                      <td className="py-4 px-4 text-xs font-medium text-[#111318]">
+                      <td className="py-4 px-4 text-xs font-medium text-[#222222]">
                         {c.facilityType}
                       </td>
-                      <td className="py-4 px-4 text-xs text-[#5C6470]">{c.location}</td>
+                      <td className="py-4 px-4 text-xs text-[#606770]">{c.location}</td>
                       <td className="py-4 px-4">
                         {primaryLogin ? (
                           <div className="text-xs flex items-center gap-2">
-                            <span className="font-mono font-bold text-[#111318]">
+                            <span className="font-mono font-bold text-[#222222]">
                               {primaryLogin.username || primaryLogin.employeeId}
                             </span>
-                            <span className="text-[11px] text-[#5C6470]">
+                            <span className="text-[11px] text-[#606770]">
                               · {primaryLogin.name}
                             </span>
                           </div>
                         ) : (
-                          <span className="text-xs text-[#8C95A4]">No login assigned</span>
+                          <span className="text-xs text-[#606770]">No login assigned</span>
                         )}
                       </td>
-                      <td className="py-4 px-4 text-xs font-mono tabular-nums text-[#111318]">
-                        <span className="font-bold text-[#D97700]">{companyPartsCount}</span>{' '}
+                      <td className="py-4 px-4 text-xs font-mono tabular-nums text-[#222222]">
+                        <span className="font-bold text-[#D97706]">{companyPartsCount}</span>{' '}
                         {companyPartsCount === 1 ? 'part' : 'parts'}
                       </td>
                       <td className="py-4 px-6 text-right whitespace-nowrap">
@@ -1441,7 +2030,7 @@ export function CompaniesPage({
                             e.stopPropagation();
                             onViewCompany(c.id);
                           }}
-                          className="btn-compact bg-[#121417] text-white hover:bg-[#F28C00]"
+                          className="btn-compact bg-[#171717] text-white hover:bg-[#F28C00]"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           <span>Manage</span>
@@ -1482,38 +2071,50 @@ export function AddCompanyPage({
   const [gstOrRegNo, setGstOrRegNo] = useState('');
   const [contactEmail, setContactEmail] = useState('');
 
-  // Mandatory Company Login Credentials asked when a new customer company is added (strictly JWT role COMPANY)
   const [initUsername, setInitUsername] = useState('');
   const [initFullName, setInitFullName] = useState('');
   const [initPassword, setInitPassword] = useState('');
   const [showInitPassword, setShowInitPassword] = useState(false);
 
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
 
   if (currentUser.role !== 'ADMIN') {
     return (
-      <div className="surface-card p-8 text-center space-y-2">
-        <Building2 className="w-8 h-8 text-[#F28C00] mx-auto" />
-        <h2 className="text-lg font-bold text-[#111318]">Administrator Access Required</h2>
-        <p className="text-sm text-[#526075]">
-          Only the System Administrator can register new customer companies and provision company logins.
-        </p>
+      <div className="surface-card">
+        <EmptyState
+          icon={Building2}
+          title="Administrator Access Required"
+          description="Only the System Administrator can register new customer companies and provision company logins."
+        />
       </div>
     );
   }
 
+  function clearError(field: string) {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!code.trim() || !name.trim() || !location.trim()) {
-      notifyError('Code, name, and location required.');
-      return;
+    const nextErrors: Record<string, string> = {};
+    if (!code.trim()) nextErrors.code = 'Company code is required.';
+    if (!name.trim()) nextErrors.name = 'Company name is required.';
+    if (!location.trim()) nextErrors.location = 'Location is required.';
+    if (!initUsername.trim()) nextErrors.initUsername = 'Login username is required.';
+    if (!initFullName.trim()) nextErrors.initFullName = 'Account holder name is required.';
+    if (!initPassword.trim() || initPassword.trim().length < 4) {
+      nextErrors.initPassword = 'Password must be at least 4 characters.';
     }
-    if (!initUsername.trim() || !initFullName.trim() || !initPassword.trim()) {
-      notifyError('Login details required.');
-      return;
-    }
-    if (initPassword.trim().length < 4) {
-      notifyError('Password min 4 characters.');
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
+      notifyError('Check highlighted required fields.');
       return;
     }
 
@@ -1547,35 +2148,19 @@ export function AddCompanyPage({
 
   return (
     <div className="w-full space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <AppTooltip content="Back to Companies" side="bottom">
-            <button
-              type="button"
-              onClick={onCancel}
-              aria-label="Back to Companies"
-              className="w-9 h-9 rounded-md border border-[#D4D8E0] bg-white hover:bg-[#F8FAFC] hover:border-[#121417] text-[#111318] flex items-center justify-center transition-colors cursor-pointer shrink-0"
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </button>
-          </AppTooltip>
-          <h2 className="text-2xl leading-8 font-bold text-[#111318] tracking-tight">
-            Add Customer Company
-          </h2>
-        </div>
-      </div>
+      <PageHeader
+        title="Add Customer Company"
+        subtitle="Create a customer record with its single dedicated portal login account"
+        backLabel="Back to Companies"
+        onBack={onCancel}
+      />
 
       <form onSubmit={handleSubmit} className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        {/* Left 8 Columns: Company Registration & Primary Login */}
         <div className="xl:col-span-8 space-y-6">
-          {/* Step 1: Customer Company Details */}
           <section className="surface-card p-6 space-y-6">
-            <div className="flex items-center gap-2 border-b border-[#E4E7EC] pb-4">
+            <div className="flex items-center gap-2 border-b border-[#E5E7EB] pb-4">
               <Building2 className="w-4 h-4 text-[#F28C00]" />
-              <h3 className="text-sm font-bold text-[#111318]">
-                1. Customer Company Details
-              </h3>
+              <h3 className="text-sm font-bold text-[#222222]">1. Customer Company Details</h3>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -1586,17 +2171,25 @@ export function AddCompanyPage({
                 <input
                   id="comp-code"
                   type="text"
+                  aria-invalid={Boolean(fieldErrors.code)}
                   value={code}
                   onChange={(e) => {
                     const next = e.target.value;
                     setCode(next);
+                    clearError('code');
                     if (!initUsername && next.trim()) {
                       setInitUsername(next.trim().toUpperCase().replace(/[^A-Z0-9_]/g, '_'));
+                      clearError('initUsername');
                     }
                   }}
                   placeholder="e.g., TML-CV"
-                  className="field-input font-mono"
+                  className={`field-input font-mono ${fieldErrors.code ? 'border-[#DC2626]' : ''}`}
                 />
+                {fieldErrors.code && (
+                  <p role="alert" className="text-[11px] font-medium text-[#DC2626] mt-1">
+                    {fieldErrors.code}
+                  </p>
+                )}
               </div>
               <div className="sm:col-span-2">
                 <label htmlFor="comp-name" className="field-label">
@@ -1605,11 +2198,20 @@ export function AddCompanyPage({
                 <input
                   id="comp-name"
                   type="text"
+                  aria-invalid={Boolean(fieldErrors.name)}
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    clearError('name');
+                  }}
                   placeholder="e.g., Ashok Leyland Ltd."
-                  className="field-input"
+                  className={`field-input ${fieldErrors.name ? 'border-[#DC2626]' : ''}`}
                 />
+                {fieldErrors.name && (
+                  <p role="alert" className="text-[11px] font-medium text-[#DC2626] mt-1">
+                    {fieldErrors.name}
+                  </p>
+                )}
               </div>
               <div>
                 <label htmlFor="comp-facility" className="field-label">
@@ -1618,7 +2220,9 @@ export function AddCompanyPage({
                 <Select
                   id="comp-facility"
                   value={facilityType}
-                  onChange={(e) => setFacilityType(e.target.value as CompanyRecord['facilityType'])}
+                  onChange={(e) =>
+                    setFacilityType(e.target.value as CompanyRecord['facilityType'])
+                  }
                   className="field-input"
                 >
                   <option value="Machine Shop">Machine Shop</option>
@@ -1647,11 +2251,20 @@ export function AddCompanyPage({
                 <input
                   id="comp-location"
                   type="text"
+                  aria-invalid={Boolean(fieldErrors.location)}
                   value={location}
-                  onChange={(e) => setLocation(e.target.value)}
+                  onChange={(e) => {
+                    setLocation(e.target.value);
+                    clearError('location');
+                  }}
                   placeholder="e.g., Hosur, Tamil Nadu"
-                  className="field-input"
+                  className={`field-input ${fieldErrors.location ? 'border-[#DC2626]' : ''}`}
                 />
+                {fieldErrors.location && (
+                  <p role="alert" className="text-[11px] font-medium text-[#DC2626] mt-1">
+                    {fieldErrors.location}
+                  </p>
+                )}
               </div>
               <div>
                 <label htmlFor="comp-gst" className="field-label">
@@ -1682,13 +2295,15 @@ export function AddCompanyPage({
             </div>
           </section>
 
-          {/* Step 2: Mandatory Company Login Credentials */}
           <section className="surface-card p-6 space-y-6">
-            <div className="flex items-center gap-2 border-b border-[#E2E6EE] pb-4">
-              <KeyRound className="w-4 h-4 text-[#F28C00]" />
-              <h3 className="text-sm font-bold text-[#111318]">
-                2. Company Login Account
-              </h3>
+            <div className="flex items-center justify-between gap-2 border-b border-[#E5E7EB] pb-4">
+              <div className="flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-[#F28C00]" />
+                <h3 className="text-sm font-bold text-[#222222]">2. Company Login Account</h3>
+              </div>
+              <span className="text-[11px] font-semibold text-[#606770]">
+                1 portal login per company
+              </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1699,11 +2314,22 @@ export function AddCompanyPage({
                 <input
                   id="comp-acc-username"
                   type="text"
+                  aria-invalid={Boolean(fieldErrors.initUsername)}
                   value={initUsername}
-                  onChange={(e) => setInitUsername(e.target.value)}
+                  onChange={(e) => {
+                    setInitUsername(e.target.value);
+                    clearError('initUsername');
+                  }}
                   placeholder="e.g., OEM_PORTAL"
-                  className="field-input font-mono"
+                  className={`field-input font-mono ${
+                    fieldErrors.initUsername ? 'border-[#DC2626]' : ''
+                  }`}
                 />
+                {fieldErrors.initUsername && (
+                  <p role="alert" className="text-[11px] font-medium text-[#DC2626] mt-1">
+                    {fieldErrors.initUsername}
+                  </p>
+                )}
               </div>
               <div>
                 <label htmlFor="comp-acc-name" className="field-label">
@@ -1712,11 +2338,20 @@ export function AddCompanyPage({
                 <input
                   id="comp-acc-name"
                   type="text"
+                  aria-invalid={Boolean(fieldErrors.initFullName)}
                   value={initFullName}
-                  onChange={(e) => setInitFullName(e.target.value)}
+                  onChange={(e) => {
+                    setInitFullName(e.target.value);
+                    clearError('initFullName');
+                  }}
                   placeholder="e.g., S. Ramesh"
-                  className="field-input"
+                  className={`field-input ${fieldErrors.initFullName ? 'border-[#DC2626]' : ''}`}
                 />
+                {fieldErrors.initFullName && (
+                  <p role="alert" className="text-[11px] font-medium text-[#DC2626] mt-1">
+                    {fieldErrors.initFullName}
+                  </p>
+                )}
               </div>
               <div>
                 <label htmlFor="comp-acc-password" className="field-label">
@@ -1726,10 +2361,16 @@ export function AddCompanyPage({
                   <input
                     id="comp-acc-password"
                     type={showInitPassword ? 'text' : 'password'}
+                    aria-invalid={Boolean(fieldErrors.initPassword)}
                     value={initPassword}
-                    onChange={(e) => setInitPassword(e.target.value)}
+                    onChange={(e) => {
+                      setInitPassword(e.target.value);
+                      clearError('initPassword');
+                    }}
                     placeholder="Set company password"
-                    className="field-input !pr-10"
+                    className={`field-input !pr-10 ${
+                      fieldErrors.initPassword ? 'border-[#DC2626]' : ''
+                    }`}
                   />
                   <AppTooltip
                     content={showInitPassword ? 'Hide password' : 'Show password'}
@@ -1737,14 +2378,25 @@ export function AddCompanyPage({
                   >
                     <button
                       type="button"
-                      aria-label={showInitPassword ? 'Hide initial password' : 'Show initial password'}
+                      aria-label={
+                        showInitPassword ? 'Hide initial password' : 'Show initial password'
+                      }
                       onClick={() => setShowInitPassword((prev) => !prev)}
-                      className="absolute right-2 w-8 h-8 flex items-center justify-center text-[#526075] hover:text-[#0F172A] cursor-pointer"
+                      className="absolute right-2 w-8 h-8 flex items-center justify-center text-[#606770] hover:text-[#222222] cursor-pointer"
                     >
-                      {showInitPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      {showInitPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
                     </button>
                   </AppTooltip>
                 </div>
+                {fieldErrors.initPassword && (
+                  <p role="alert" className="text-[11px] font-medium text-[#DC2626] mt-1">
+                    {fieldErrors.initPassword}
+                  </p>
+                )}
               </div>
               <div>
                 <label htmlFor="comp-acc-role" className="field-label">
@@ -1755,54 +2407,58 @@ export function AddCompanyPage({
                   type="text"
                   readOnly
                   value="Company"
-                  className="field-input bg-[#F8FAFC] text-xs font-bold text-[#D97700] cursor-not-allowed"
+                  className="field-input bg-[#F8F9FA] text-xs font-bold text-[#D97706] cursor-not-allowed"
                 />
               </div>
             </div>
 
-            <div className="pt-4 border-t border-[#E2E6EE] flex flex-wrap items-center justify-end gap-3">
+            <div className="pt-4 border-t border-[#E5E7EB] flex flex-wrap items-center justify-end gap-3">
               <button type="button" onClick={onCancel} className="btn-secondary">
                 Cancel
               </button>
               <button type="submit" disabled={submitting} className="btn-primary px-6">
                 <Plus className="w-4 h-4" />
-                <span>{submitting ? 'Registering Company...' : 'Register Company & Create Login'}</span>
+                <span>
+                  {submitting ? 'Registering Company...' : 'Register Company & Create Login'}
+                </span>
               </button>
             </div>
           </section>
         </div>
 
-        {/* Right 4 Columns: Registered Companies */}
         <aside className="xl:col-span-4 space-y-6 xl:sticky xl:top-24">
-
           <div className="surface-card p-6 space-y-4">
-            <div className="flex items-center justify-between gap-2 pb-4 border-b border-[#E2E6EE]">
+            <div className="flex items-center justify-between gap-2 pb-4 border-b border-[#E5E7EB]">
               <div className="flex items-center gap-2">
                 <Landmark className="w-4 h-4 text-[#F28C00]" />
-                <h3 className="text-sm font-bold text-[#111318]">Registered Companies</h3>
+                <h3 className="text-sm font-bold text-[#222222]">Registered Companies</h3>
               </div>
-              <span className="font-mono text-xs font-bold text-[#5C6470]">{companies.length}</span>
+              <span className="font-mono text-xs font-bold text-[#606770] tabular-nums">
+                {companies.length}
+              </span>
             </div>
 
             {companies.length === 0 ? (
-              <p className="text-xs text-[#5C6470]">No customer companies registered yet.</p>
+              <p className="text-xs text-[#606770]">No customer companies registered yet.</p>
             ) : (
-              <ul className="space-y-2 max-h-64 overflow-y-auto no-scrollbar">
+              <ul className="space-y-2 max-h-72 overflow-y-auto no-scrollbar">
                 {companies.map((c) => (
                   <li key={c.id}>
                     <button
                       type="button"
                       onClick={() => onViewCompany?.(c.id)}
-                      className="w-full text-left p-2.5 rounded-md bg-[#F8FAFC] border border-[#E4E7EC] hover:border-[#121417]/40 transition-colors cursor-pointer"
+                      className="w-full text-left p-3 rounded-lg bg-[#F8F9FA] border border-[#E5E7EB] hover:border-[#F28C00] transition-colors cursor-pointer"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-xs font-bold text-[#D97700]">{c.code}</span>
-                        <span className="text-[11px] text-[#5C6470]">{c.facilityType}</span>
+                        <span className="font-mono text-xs font-bold text-[#D97706]">
+                          {c.code}
+                        </span>
+                        <span className="text-[11px] text-[#606770]">{c.facilityType}</span>
                       </div>
-                      <p className="text-xs font-semibold text-[#111318] mt-0.5 truncate">
+                      <p className="text-xs font-semibold text-[#222222] mt-0.5 truncate">
                         {c.name}
                       </p>
-                      <p className="text-[11px] text-[#526075] truncate">{c.location}</p>
+                      <p className="text-[11px] text-[#606770] truncate">{c.location}</p>
                     </button>
                   </li>
                 ))}
@@ -1814,6 +2470,10 @@ export function AddCompanyPage({
     </div>
   );
 }
+
+/* ==========================================================================
+   8. Departments
+   ========================================================================== */
 
 export function DepartmentsPage({
   departments,
@@ -1834,6 +2494,10 @@ export function DepartmentsPage({
     !!onCreateDepartment &&
     !!currentUser &&
     ['ADMIN', 'COF', 'PLANT_HEAD'].includes(currentUser.role);
+  const [showAdd, setShowAdd] = useState(false);
+  const [search, setSearch] = useState('');
+  const [facilityFilter, setFacilityFilter] = useState('ALL');
+
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [facility, setFacility] = useState<DepartmentRecord['facility']>('Machine Shop');
@@ -1862,6 +2526,7 @@ export function DepartmentsPage({
       setName('');
       setHodName('');
       setMemberCount('0');
+      setShowAdd(false);
     } catch (err) {
       notifyError(err instanceof Error ? err.message : 'Failed to save department.');
     } finally {
@@ -1869,15 +2534,50 @@ export function DepartmentsPage({
     }
   }
 
+  const q = search.trim().toLowerCase();
+  const filteredDepartments = departments.filter((d) => {
+    if (facilityFilter !== 'ALL' && d.facility !== facilityFilter) return false;
+    if (!q) return true;
+    return (
+      d.code.toLowerCase().includes(q) ||
+      d.name.toLowerCase().includes(q) ||
+      (d.hodName || '').toLowerCase().includes(q)
+    );
+  });
+
   return (
     <div className="space-y-6">
-      <h2 className="text-[28px] leading-[34px] font-bold text-[#111318] tracking-tight">Departments</h2>
+      <PageHeader
+        title="Departments"
+        subtitle="Plant process owners and functional units across Foundry and Machine Shop"
+        actions={
+          canManage ? (
+            <button
+              type="button"
+              onClick={() => setShowAdd((v) => !v)}
+              className="btn-primary whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{showAdd ? 'Close Form' : 'Add Department'}</span>
+            </button>
+          ) : undefined
+        }
+      />
 
-      {canManage && (
+      {canManage && showAdd && (
         <form onSubmit={handleAddDepartment} className="surface-card p-6 space-y-6">
-          <div className="flex items-center gap-2 pb-4 border-b border-[#E4E7EC]">
-            <Plus className="w-4 h-4 text-[#F28C00]" />
-            <h3 className="text-sm font-bold text-[#111318]">Add Department / CFT Unit</h3>
+          <div className="flex items-center justify-between gap-4 pb-4 border-b border-[#E5E7EB]">
+            <div className="flex items-center gap-2">
+              <Plus className="w-4 h-4 text-[#F28C00]" />
+              <h3 className="text-sm font-bold text-[#222222]">Add Department / CFT Unit</h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowAdd(false)}
+              className="text-xs font-semibold text-[#606770] hover:text-[#222222] cursor-pointer"
+            >
+              Cancel
+            </button>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             <div>
@@ -1958,24 +2658,60 @@ export function DepartmentsPage({
         </form>
       )}
 
-      {departments.length === 0 ? (
-        <div className="surface-card p-12 text-center space-y-2">
-          <p className="text-sm font-bold text-[#111318]">No Departments Found</p>
-          <p className="text-xs text-[#5C6470]">
-            Add a department above to assign it to change requests.
-          </p>
+      <div className="surface-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#F5F6F7] border border-[#E5E7EB] w-fit">
+          {(['ALL', 'Foundry', 'Machine Shop', 'Quality', 'Corporate'] as const).map((f) => {
+            const active = facilityFilter === f;
+            return (
+              <button
+                key={f}
+                type="button"
+                onClick={() => setFacilityFilter(f)}
+                className={`h-8 px-3.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  active
+                    ? 'bg-[#171717] text-white'
+                    : 'text-[#606770] hover:text-[#222222] hover:bg-white'
+                }`}
+              >
+                {f === 'ALL' ? 'All Facilities' : f}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="relative w-full sm:w-64">
+          <Search className="w-4 h-4 text-[#606770] absolute left-3.5 top-3 pointer-events-none" />
+          <input
+            type="search"
+            aria-label="Search departments"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search code, name, or HOD..."
+            className="field-input !pl-10"
+          />
+        </div>
+      </div>
+
+      {filteredDepartments.length === 0 ? (
+        <div className="surface-card">
+          <EmptyState
+            icon={Building2}
+            title="No Departments Found"
+            description="No departments match your current search or facility filter."
+          />
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {departments.map((d) => (
-            <div key={d.id} className="surface-card p-6 space-y-2">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+          {filteredDepartments.map((d) => (
+            <div key={d.id} className="surface-card p-6 space-y-2.5">
               <div className="flex justify-between items-center gap-2">
-                <span className="font-mono text-xs font-bold text-[#D97700]">{d.code}</span>
-                <span className="text-xs text-[#5C6470]">{d.facility}</span>
+                <span className="font-mono text-xs font-bold text-[#D97706]">{d.code}</span>
+                <span className="text-xs font-medium text-[#606770]">{d.facility}</span>
               </div>
-              <h3 className="text-base font-bold text-[#111318]">{d.name}</h3>
-              <p className="text-xs text-[#5C6470] tabular-nums">
-                HOD: <strong className="text-[#111318]">{d.hodName || 'Unassigned'}</strong> · {d.memberCount} members
+              <h3 className="text-base font-bold text-[#222222]">{d.name}</h3>
+              <p className="text-xs text-[#606770] tabular-nums pt-1 border-t border-[#E5E7EB]">
+                HOD: <strong className="text-[#222222]">{d.hodName || 'Unassigned'}</strong> ·{' '}
+                {d.memberCount} members
               </p>
             </div>
           ))}
@@ -1984,6 +2720,10 @@ export function DepartmentsPage({
     </div>
   );
 }
+
+/* ==========================================================================
+   9. Customers & Parts Master
+   ========================================================================== */
 
 export function CustomersPartsPage({
   customers,
@@ -2082,12 +2822,15 @@ export function CustomersPartsPage({
 
   return (
     <div className="space-y-6">
-      <h2 className="text-[28px] leading-[34px] font-bold text-[#111318] tracking-tight">Customers &amp; Parts Master</h2>
+      <PageHeader
+        title="Customers & Parts Master"
+        subtitle="OEM customer records and controlled component revisions"
+      />
 
       {canManage && onCreateCustomer && onCreatePart && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <form onSubmit={handleAddCustomer} className="surface-card p-6 space-y-4">
-            <h3 className="text-sm font-bold text-[#111318] pb-4 border-b border-[#E4E7EC]">
+            <h3 className="text-sm font-bold text-[#222222] pb-4 border-b border-[#E5E7EB]">
               Add OEM Customer
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -2153,7 +2896,7 @@ export function CustomersPartsPage({
           </form>
 
           <form onSubmit={handleAddPart} className="surface-card p-6 space-y-4">
-            <h3 className="text-sm font-bold text-[#111318] pb-4 border-b border-[#E4E7EC]">
+            <h3 className="text-sm font-bold text-[#222222] pb-4 border-b border-[#E5E7EB]">
               Add Part to Master
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -2255,25 +2998,27 @@ export function CustomersPartsPage({
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="surface-card overflow-hidden">
-          <div className="surface-header text-xs font-bold uppercase tracking-wider text-[#111318] tabular-nums">
+          <div className="surface-header text-xs font-bold uppercase tracking-wider text-[#222222] tabular-nums">
             OEM Customers ({customers.length})
           </div>
           <div className="overflow-x-auto no-scrollbar">
             <table className="w-full text-left border-collapse text-xs">
-              <tbody className="divide-y divide-[#E4E7EC]">
+              <tbody className="divide-y divide-[#E5E7EB]">
                 {customers.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="py-10 px-6 text-center text-[#5C6470]">
-                      No customers found.
+                    <td colSpan={4}>
+                      <EmptyState compact title="No Customers Found" />
                     </td>
                   </tr>
                 ) : (
                   customers.map((c) => (
-                    <tr key={c.id} className="hover:bg-[#F8F9FB] transition-colors">
-                      <td className="py-4 px-6 font-mono font-bold text-[#D97700] whitespace-nowrap">{c.code}</td>
-                      <td className="py-4 px-4 font-bold text-[#111318]">{c.name}</td>
-                      <td className="py-4 px-4 text-[#5C6470]">{c.location}</td>
-                      <td className="py-4 px-6 text-[#111318]">{c.contactPerson}</td>
+                    <tr key={c.id} className="hover:bg-[#F8F9FA] transition-colors">
+                      <td className="py-4 px-6 font-mono font-bold text-[#D97706] whitespace-nowrap">
+                        {c.code}
+                      </td>
+                      <td className="py-4 px-4 font-bold text-[#222222]">{c.name}</td>
+                      <td className="py-4 px-4 text-[#606770]">{c.location}</td>
+                      <td className="py-4 px-6 text-[#222222]">{c.contactPerson}</td>
                     </tr>
                   ))
                 )}
@@ -2283,39 +3028,41 @@ export function CustomersPartsPage({
         </div>
 
         <div className="surface-card overflow-hidden">
-          <div className="surface-header text-xs font-bold uppercase tracking-wider text-[#111318] tabular-nums">
+          <div className="surface-header text-xs font-bold uppercase tracking-wider text-[#222222] tabular-nums">
             Parts Master ({parts.length})
           </div>
           <div className="overflow-x-auto no-scrollbar">
             <table className="w-full text-left border-collapse text-xs">
-              <tbody className="divide-y divide-[#E4E7EC]">
+              <tbody className="divide-y divide-[#E5E7EB]">
                 {parts.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="py-10 px-6 text-center text-[#5C6470]">
-                      No parts found.
+                    <td colSpan={4}>
+                      <EmptyState compact title="No Parts Found" />
                     </td>
                   </tr>
                 ) : (
                   parts.map((pt) => (
-                    <tr key={pt.id} className="hover:bg-[#F8F9FB] transition-colors">
-                      <td className="py-4 px-6 font-mono font-bold text-[#111318] whitespace-nowrap">
+                    <tr key={pt.id} className="hover:bg-[#F8F9FA] transition-colors">
+                      <td className="py-4 px-6 font-mono font-bold text-[#222222] whitespace-nowrap">
                         <div>{pt.partNumber}</div>
                         {pt.drawingNumber && (
-                          <div className="text-[11px] font-normal text-[#5C6470] mt-0.5">
+                          <div className="text-[11px] font-normal text-[#606770] mt-0.5">
                             Drg: {pt.drawingNumber}
                           </div>
                         )}
                       </td>
                       <td className="py-4 px-4">
-                        <div className="font-semibold text-[#111318]">{pt.partName}</div>
+                        <div className="font-semibold text-[#222222]">{pt.partName}</div>
                         {(pt.materialGrade || pt.processType) && (
-                          <div className="text-[11px] text-[#5C6470] mt-0.5">
+                          <div className="text-[11px] text-[#606770] mt-0.5">
                             {[pt.materialGrade, pt.processType].filter(Boolean).join(' · ')}
                           </div>
                         )}
                       </td>
-                      <td className="py-4 px-4 text-[#5C6470]">{pt.customer}</td>
-                      <td className="py-4 px-6 font-mono text-[#D97700] whitespace-nowrap">{pt.currentRevision}</td>
+                      <td className="py-4 px-4 text-[#606770]">{pt.customer}</td>
+                      <td className="py-4 px-6 font-mono text-[#D97706] whitespace-nowrap">
+                        {pt.currentRevision}
+                      </td>
                     </tr>
                   ))
                 )}
@@ -2328,43 +3075,131 @@ export function CustomersPartsPage({
   );
 }
 
+/* ==========================================================================
+   10. System Audit Logs
+   ========================================================================== */
+
 export function AuditLogsPage({ auditLogs }: { auditLogs: AuditLogItem[] }) {
+  const [search, setSearch] = useState('');
+  const [actionFilter, setActionFilter] = useState('ALL');
+
+  const actionTypes = useMemo(
+    () => Array.from(new Set(auditLogs.map((l) => l.action).filter(Boolean))).sort(),
+    [auditLogs],
+  );
+
+  const filteredLogs = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return auditLogs.filter((log) => {
+      if (actionFilter !== 'ALL' && log.action !== actionFilter) return false;
+      if (!q) return true;
+      return (
+        log.actorName.toLowerCase().includes(q) ||
+        log.actorRole.toLowerCase().includes(q) ||
+        log.entityId.toLowerCase().includes(q) ||
+        log.action.toLowerCase().includes(q) ||
+        log.details.toLowerCase().includes(q)
+      );
+    });
+  }, [auditLogs, search, actionFilter]);
+
   return (
     <div className="space-y-6">
-      <h2 className="text-[28px] leading-[34px] font-bold text-[#111318] tracking-tight">System Audit Logs</h2>
+      <PageHeader
+        title="System Audit Logs"
+        subtitle="Immutable chronological record of approvals, form updates, and account changes"
+      />
+
+      <div className="surface-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="relative flex-1 max-w-md">
+          <Search className="w-4 h-4 text-[#606770] absolute left-3.5 top-3 pointer-events-none" />
+          <input
+            type="search"
+            aria-label="Search audit logs"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search actor, PCRF / entity ID, or details..."
+            className="field-input !pl-10"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <Select
+            aria-label="Filter audit logs by action"
+            value={actionFilter}
+            onChange={(e) => setActionFilter(e.target.value)}
+            className="h-10 min-w-[190px] px-3 text-xs font-semibold border border-[#D1D5DB] rounded-lg bg-white text-[#222222]"
+          >
+            <option value="ALL">All Actions ({auditLogs.length})</option>
+            {actionTypes.map((act) => (
+              <option key={act} value={act}>
+                {act}
+              </option>
+            ))}
+          </Select>
+
+          {(search || actionFilter !== 'ALL') && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch('');
+                setActionFilter('ALL');
+              }}
+              className="btn-secondary h-10 text-xs whitespace-nowrap shrink-0"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Clear</span>
+            </button>
+          )}
+        </div>
+      </div>
+
       <div className="surface-card overflow-hidden">
         <div className="overflow-x-auto no-scrollbar">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-[#F8F9FB] border-b border-[#E4E7EC] text-[11px] font-bold text-[#5C6470] uppercase tracking-wider">
-                <th className="h-10 px-6">Timestamp</th>
+              <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-bold text-[#606770] uppercase tracking-wider">
+                <th className="h-10 px-6 whitespace-nowrap">Timestamp</th>
                 <th className="h-10 px-4">Actor</th>
                 <th className="h-10 px-4">Entity</th>
                 <th className="h-10 px-4">Action</th>
                 <th className="h-10 px-6">Details</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E4E7EC]">
-              {auditLogs.length === 0 ? (
+            <tbody className="divide-y divide-[#E5E7EB]">
+              {filteredLogs.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-12 px-6 text-center text-[#5C6470]">
-                    No audit events recorded.
+                  <td colSpan={5}>
+                    <EmptyState
+                      icon={Activity}
+                      title="No Audit Events Found"
+                      description={
+                        auditLogs.length === 0
+                          ? 'System activity events will be recorded here.'
+                          : 'No audit log entries match your current search or action filter.'
+                      }
+                    />
                   </td>
                 </tr>
               ) : (
-                auditLogs.map((log) => (
-                  <tr key={log.id} className="hover:bg-[#F8F9FB] transition-colors">
-                    <td className="py-4 px-6 font-mono text-[#5C6470] whitespace-nowrap tabular-nums">
+                filteredLogs.map((log) => (
+                  <tr key={log.id} className="hover:bg-[#F8F9FA] transition-colors">
+                    <td className="py-4 px-6 font-mono text-[#606770] whitespace-nowrap tabular-nums">
                       {new Date(log.timestamp).toLocaleString()}
                     </td>
-                    <td className="py-4 px-4 font-semibold text-[#111318]">
-                      {log.actorName} ({log.actorRole})
+                    <td className="py-4 px-4 font-semibold text-[#222222]">
+                      <span>{log.actorName}</span>{' '}
+                      <span className="text-[11px] font-normal text-[#606770]">
+                        ({log.actorRole})
+                      </span>
                     </td>
-                    <td className="py-4 px-4 font-mono font-bold text-[#D97700] whitespace-nowrap">
+                    <td className="py-4 px-4 font-mono font-bold text-[#D97706] whitespace-nowrap">
                       {log.entityId}
                     </td>
-                    <td className="py-4 px-4 font-mono text-[#111318]">{log.action}</td>
-                    <td className="py-4 px-6 text-[#5C6470]">{log.details}</td>
+                    <td className="py-4 px-4 font-mono font-semibold text-[#222222] whitespace-nowrap">
+                      {log.action}
+                    </td>
+                    <td className="py-4 px-6 text-[#606770]">{log.details}</td>
                   </tr>
                 ))
               )}
@@ -2375,4 +3210,3 @@ export function AuditLogsPage({ auditLogs }: { auditLogs: AuditLogItem[] }) {
     </div>
   );
 }
-

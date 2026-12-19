@@ -1,6 +1,5 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  ArrowLeft,
   Building2,
   Check,
   Cog,
@@ -14,6 +13,7 @@ import {
   Package,
   Plus,
   Save,
+  Search,
   ShieldCheck,
   Trash2,
   UserPlus,
@@ -29,9 +29,11 @@ import type {
 } from '../types/pcms';
 import { notifyError, notifySuccess } from '../utils/notify';
 import { getPartCompanyIds, partBelongsToCompany } from '../utils/workflow';
+import { EmptyState } from './ui/EmptyState';
+import { PageHeader } from './ui/PageHeader';
+import { Select } from './ui/Select';
 import { RoleDisplayLabel, StatusText } from './ui/StatusBadge';
 import { AppTooltip } from './ui/Tooltip';
-import { Select } from './ui/Select';
 
 interface CompanyViewPageProps {
   company: CompanyRecord;
@@ -77,24 +79,33 @@ export function CompanyViewPage({
   const canManageCompanyAssets =
     isAdmin || (currentUser.role === 'COMPANY' && currentUser.companyId === company.id);
   const companyUsers = users.filter((u) => u.companyId === company.id);
-  const companyParts = parts.filter((pt) => partBelongsToCompany(pt, company.id));
-  const companyPcrfs = pcrfs.filter((p) => p.companyId === company.id);
+  const companyParts = useMemo(
+    () => parts.filter((pt) => partBelongsToCompany(pt, company.id)),
+    [parts, company.id],
+  );
+  const companyPcrfs = useMemo(
+    () => pcrfs.filter((p) => p.companyId === company.id),
+    [pcrfs, company.id],
+  );
 
   // Section filter
   const [activeTab, setActiveTab] = useState<'all' | 'users' | 'parts' | 'pcrfs'>('all');
+  const [partSearch, setPartSearch] = useState('');
 
   // Company edit state
   const [editingCompany, setEditingCompany] = useState(false);
   const [compName, setCompName] = useState(company.name);
   const [compUnit, setCompUnit] = useState(company.unitName);
-  const [compFacility, setCompFacility] = useState<CompanyRecord['facilityType']>(company.facilityType);
+  const [compFacility, setCompFacility] = useState<CompanyRecord['facilityType']>(
+    company.facilityType,
+  );
   const [compLocation, setCompLocation] = useState(company.location);
   const [compGst, setCompGst] = useState(company.gstOrRegNo);
   const [compEmail, setCompEmail] = useState(company.contactEmail);
   const [compActive, setCompActive] = useState(company.active);
   const [compSaving, setCompSaving] = useState(false);
 
-  // Add User state (strictly JWT role COMPANY)
+  // Add User state (strictly JWT role COMPANY, 1 per company)
   const [showAddUser, setShowAddUser] = useState(false);
   const [newUsername, setNewUsername] = useState('');
   const [newFullName, setNewFullName] = useState('');
@@ -104,7 +115,7 @@ export function CompanyViewPage({
   const [newDept, setNewDept] = useState(company.unitName);
   const [userSaving, setUserSaving] = useState(false);
 
-  // Modify User state (strictly JWT role COMPANY)
+  // Modify User state
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
   const [editUserName, setEditUserName] = useState('');
   const [editUserEmail, setEditUserEmail] = useState('');
@@ -120,7 +131,7 @@ export function CompanyViewPage({
   // Delete User inline confirmation
   const [confirmDeleteUserId, setConfirmDeleteUserId] = useState<string | null>(null);
 
-  // Add / Edit Manufactured Part state (supports single or multiple customer companies)
+  // Add / Edit Manufactured Part state
   const [showAddPart, setShowAddPart] = useState(false);
   const [partNumber, setPartNumber] = useState('');
   const [partName, setPartName] = useState('');
@@ -133,8 +144,8 @@ export function CompanyViewPage({
     company.facilityType === 'Foundry'
       ? 'Foundry'
       : company.facilityType === 'Foundry & Machine Shop'
-      ? 'Foundry & Machine Shop'
-      : 'Machine Shop',
+        ? 'Foundry & Machine Shop'
+        : 'Machine Shop',
   );
   const [partSpecs, setPartSpecs] = useState('');
   const [partSaving, setPartSaving] = useState(false);
@@ -142,6 +153,18 @@ export function CompanyViewPage({
   const [editingPartId, setEditingPartId] = useState<string | null>(null);
   const [editPartData, setEditPartData] = useState<Partial<PartMasterRecord>>({});
   const [confirmDeletePartId, setConfirmDeletePartId] = useState<string | null>(null);
+
+  const filteredParts = useMemo(() => {
+    const q = partSearch.trim().toLowerCase();
+    if (!q) return companyParts;
+    return companyParts.filter(
+      (pt) =>
+        pt.partNumber.toLowerCase().includes(q) ||
+        pt.partName.toLowerCase().includes(q) ||
+        (pt.drawingNumber || '').toLowerCase().includes(q) ||
+        (pt.materialGrade || '').toLowerCase().includes(q),
+    );
+  }, [companyParts, partSearch]);
 
   function toggleNewPartCompany(cid: string) {
     setPartCompanyIds((prev) => {
@@ -272,7 +295,7 @@ export function CompanyViewPage({
     setShowResetPassword(false);
   }
 
-  async function handleSavePassword(userId: string, _label: string) {
+  async function handleSavePassword(userId: string) {
     if (resetPasswordVal.trim().length < 4) {
       notifyError('Password min 4 characters.');
       return;
@@ -405,87 +428,62 @@ export function CompanyViewPage({
 
   return (
     <div className="space-y-6">
-      {/* Top Page Navigation & Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div className="flex items-start gap-4">
-          {onBack && (
-            <AppTooltip content="Back to Companies" side="bottom">
+      <PageHeader
+        title={company.name}
+        subtitle={`${company.code} · ${company.unitName} · ${company.facilityType} · ${
+          company.active ? 'Active' : 'Inactive'
+        }`}
+        backLabel="Back to Companies"
+        onBack={onBack}
+        actions={
+          <div className="flex flex-wrap items-center gap-3">
+            {isAdmin && (
               <button
                 type="button"
-                onClick={onBack}
-                aria-label="Back to Companies list"
-                className="w-10 h-10 rounded-lg border border-[#D5DAE1] bg-white hover:bg-[#F8F9FB] hover:border-[#121417] text-[#111318] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                onClick={() => setEditingCompany((v) => !v)}
+                className="btn-secondary whitespace-nowrap shrink-0"
               >
-                <ArrowLeft className="w-4 h-4" />
+                <Edit3 className="w-4 h-4" />
+                <span>{editingCompany ? 'Close Editor' : 'Edit Company Details'}</span>
               </button>
-            </AppTooltip>
-          )}
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="font-mono font-extrabold text-[#D97700] uppercase tracking-wider">
-                {company.code}
-              </span>
-              <span className="text-[#D5DAE1]">·</span>
-              <span className="font-semibold text-[#5C6470]">{company.facilityType}</span>
-              <span className="text-[#D5DAE1]">·</span>
-              <span
-                className={`font-bold ${
-                  company.active ? 'text-emerald-700' : 'text-red-600'
-                }`}
-              >
-                {company.active ? 'Active' : 'Inactive'}
-              </span>
-            </div>
-            <h2 className="text-2xl leading-8 font-extrabold text-[#111318] tracking-tight">
-              {company.name}
-            </h2>
-            <p className="text-sm text-[#5C6470]">{company.unitName}</p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-4 shrink-0">
-          {isAdmin && (
+            )}
             <button
               type="button"
-              onClick={() => setEditingCompany((v) => !v)}
-              className="btn-secondary"
+              onClick={onCreatePCRFForCompany}
+              className="btn-primary whitespace-nowrap shrink-0"
             >
-              <Edit3 className="w-4 h-4" />
-              <span>{editingCompany ? 'Close Editor' : 'Edit Company Details'}</span>
+              <Plus className="w-4 h-4" />
+              <span>New Change Request</span>
             </button>
-          )}
-          <button
-            type="button"
-            onClick={onCreatePCRFForCompany}
-            className="btn-primary"
-          >
-            <Plus className="w-4 h-4" />
-            <span>New Change Request</span>
-          </button>
-        </div>
-      </div>
+          </div>
+        }
+      />
 
       {/* Company Overview Details + Summary KPIs */}
       <section className="surface-card p-6 space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#E4E7EC]">
+        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#E5E7EB]">
           <div className="flex items-center gap-2">
             <Building2 className="w-4 h-4 text-[#F28C00]" />
-            <h3 className="text-sm font-bold text-[#111318]">Company Profile &amp; Plant Details</h3>
+            <h3 className="text-sm font-bold text-[#222222]">Company Profile &amp; Plant Details</h3>
           </div>
-          <div className="flex flex-wrap items-center gap-4 text-xs">
-            <span className="font-semibold text-[#5C6470]">
+          <div className="flex flex-wrap items-center gap-5 text-xs">
+            <span className="font-semibold text-[#606770]">
               Login Account:{' '}
-              <strong className="font-mono tabular-nums text-[#111318]">
+              <strong className="font-mono tabular-nums text-[#222222]">
                 {companyUsers.length > 0 ? 'Active' : 'Unassigned'}
               </strong>
             </span>
-            <span className="font-semibold text-[#5C6470]">
+            <span className="font-semibold text-[#606770]">
               Manufactured Parts:{' '}
-              <strong className="font-mono tabular-nums text-[#D97700]">{companyParts.length}</strong>
+              <strong className="font-mono tabular-nums text-[#D97706]">
+                {companyParts.length}
+              </strong>
             </span>
-            <span className="font-semibold text-[#5C6470]">
+            <span className="font-semibold text-[#606770]">
               Linked PCRFs:{' '}
-              <strong className="font-mono tabular-nums text-[#111318]">{companyPcrfs.length}</strong>
+              <strong className="font-mono tabular-nums text-[#222222]">
+                {companyPcrfs.length}
+              </strong>
             </span>
           </div>
         </div>
@@ -524,7 +522,9 @@ export function CompanyViewPage({
                 <Select
                   id="edit-comp-facility"
                   value={compFacility}
-                  onChange={(e) => setCompFacility(e.target.value as CompanyRecord['facilityType'])}
+                  onChange={(e) =>
+                    setCompFacility(e.target.value as CompanyRecord['facilityType'])
+                  }
                   className="field-input"
                 >
                   <option value="Machine Shop">Machine Shop</option>
@@ -570,8 +570,8 @@ export function CompanyViewPage({
                 />
               </div>
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-[#E4E7EC]">
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#111318] cursor-pointer">
+            <div className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-[#E5E7EB]">
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#222222] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={compActive}
@@ -601,31 +601,31 @@ export function CompanyViewPage({
           </form>
         ) : (
           <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
-            <div className="p-4 rounded-lg bg-[#F8F9FB] space-y-2">
-              <dt className="text-[#5C6470] flex items-center gap-2">
+            <div className="p-4 rounded-lg bg-[#F8F9FA] border border-[#E5E7EB]/60 space-y-2">
+              <dt className="text-[#606770] flex items-center gap-2">
                 <MapPin className="w-4 h-4 text-[#F28C00] shrink-0" /> Plant Location
               </dt>
-              <dd className="font-bold text-[#111318]">{company.location}</dd>
+              <dd className="font-bold text-[#222222]">{company.location}</dd>
             </div>
-            <div className="p-4 rounded-lg bg-[#F8F9FB] space-y-2">
-              <dt className="text-[#5C6470] flex items-center gap-2">
+            <div className="p-4 rounded-lg bg-[#F8F9FA] border border-[#E5E7EB]/60 space-y-2">
+              <dt className="text-[#606770] flex items-center gap-2">
                 <Cog className="w-4 h-4 text-[#F28C00] shrink-0" /> Facility Scope
               </dt>
-              <dd className="font-bold text-[#111318]">{company.facilityType}</dd>
+              <dd className="font-bold text-[#222222]">{company.facilityType}</dd>
             </div>
-            <div className="p-4 rounded-lg bg-[#F8F9FB] space-y-2">
-              <dt className="text-[#5C6470] flex items-center gap-2">
+            <div className="p-4 rounded-lg bg-[#F8F9FA] border border-[#E5E7EB]/60 space-y-2">
+              <dt className="text-[#606770] flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-[#F28C00] shrink-0" /> GST / Reg. No.
               </dt>
-              <dd className="font-mono font-bold text-[#111318]">
+              <dd className="font-mono font-bold text-[#222222]">
                 {company.gstOrRegNo || 'Not specified'}
               </dd>
             </div>
-            <div className="p-4 rounded-lg bg-[#F8F9FB] space-y-2">
-              <dt className="text-[#5C6470] flex items-center gap-2">
+            <div className="p-4 rounded-lg bg-[#F8F9FA] border border-[#E5E7EB]/60 space-y-2">
+              <dt className="text-[#606770] flex items-center gap-2">
                 <Mail className="w-4 h-4 text-[#F28C00] shrink-0" /> Contact Email
               </dt>
-              <dd className="font-bold text-[#111318] truncate">
+              <dd className="font-bold text-[#222222] truncate">
                 {company.contactEmail || 'Not specified'}
               </dd>
             </div>
@@ -634,7 +634,7 @@ export function CompanyViewPage({
       </section>
 
       {/* Section Filter Tabs */}
-      <div className="surface-card flex flex-wrap items-center gap-1 p-2 w-fit">
+      <div className="surface-card flex flex-wrap items-center gap-1 p-1.5 w-fit">
         {(
           [
             { key: 'all', label: 'All Sections' },
@@ -647,10 +647,10 @@ export function CompanyViewPage({
             key={tab.key}
             type="button"
             onClick={() => setActiveTab(tab.key)}
-            className={`h-8 px-4 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+            className={`h-8 px-4 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === tab.key
-                ? 'bg-[#121417] text-white'
-                : 'text-[#5C6470] hover:text-[#111318] hover:bg-[#F8F9FB]'
+                ? 'bg-[#171717] text-white'
+                : 'text-[#606770] hover:text-[#222222] hover:bg-[#F8F9FA]'
             }`}
           >
             {tab.label}
@@ -662,14 +662,12 @@ export function CompanyViewPage({
       {(activeTab === 'all' || activeTab === 'users') && (
         <section className="surface-card overflow-hidden">
           <div className="surface-header flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-4 min-w-0">
-              <div className="w-10 h-10 rounded-lg bg-[#FFF6EB] text-[#D97700] flex items-center justify-center shrink-0">
-                <Users className="w-5 h-5" />
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-lg bg-[#FFF7ED] text-[#D97706] flex items-center justify-center shrink-0">
+                <Users className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <h3 className="text-sm font-bold text-[#111318]">
-                  Company Login Account
-                </h3>
+                <h3 className="text-sm font-bold text-[#222222]">Company Login Account</h3>
               </div>
             </div>
 
@@ -685,13 +683,12 @@ export function CompanyViewPage({
             )}
           </div>
 
-          {/* Create Single Company Login Form */}
           {canManageCompanyAssets && companyUsers.length === 0 && showAddUser && (
             <form
               onSubmit={handleAddUser}
-              className="p-6 bg-[#F8F9FB] border-b border-[#E4E7EC] space-y-6"
+              className="p-6 bg-[#F8F9FA] border-b border-[#E5E7EB] space-y-6"
             >
-              <p className="text-xs font-bold text-[#111318] uppercase tracking-wider">
+              <p className="text-xs font-bold text-[#222222] uppercase tracking-wider">
                 Company Login for {company.code}
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -740,11 +737,17 @@ export function CompanyViewPage({
                     >
                       <button
                         type="button"
-                        aria-label={showNewPassword ? 'Hide new user password' : 'Show new user password'}
+                        aria-label={
+                          showNewPassword ? 'Hide new user password' : 'Show new user password'
+                        }
                         onClick={() => setShowNewPassword((p) => !p)}
-                        className="absolute right-2 w-8 h-8 flex items-center justify-center text-[#5C6470] hover:text-[#111318] cursor-pointer"
+                        className="absolute right-2 w-8 h-8 flex items-center justify-center text-[#606770] hover:text-[#222222] cursor-pointer"
                       >
-                        {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        {showNewPassword ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
                       </button>
                     </AppTooltip>
                   </div>
@@ -758,7 +761,7 @@ export function CompanyViewPage({
                     type="text"
                     readOnly
                     value="Company"
-                    className="field-input bg-[#F4F5F7] text-xs font-bold text-[#D97700] cursor-not-allowed"
+                    className="field-input bg-[#F5F6F7] text-xs font-bold text-[#D97706] cursor-not-allowed"
                   />
                 </div>
                 <div>
@@ -788,7 +791,7 @@ export function CompanyViewPage({
                   />
                 </div>
               </div>
-              <div className="flex justify-end gap-4">
+              <div className="flex justify-end gap-3">
                 <button
                   type="button"
                   onClick={() => setShowAddUser(false)}
@@ -796,11 +799,7 @@ export function CompanyViewPage({
                 >
                   Cancel
                 </button>
-                <button
-                  type="submit"
-                  disabled={userSaving}
-                  className="btn-primary"
-                >
+                <button type="submit" disabled={userSaving} className="btn-primary">
                   <UserPlus className="w-4 h-4" />
                   <span>{userSaving ? 'Creating...' : 'Create User Account'}</span>
                 </button>
@@ -808,11 +807,10 @@ export function CompanyViewPage({
             </form>
           )}
 
-          {/* Company Users Table */}
           <div className="overflow-x-auto no-scrollbar">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="bg-[#F8F9FB] border-b border-[#E4E7EC] text-[11px] font-semibold text-[#5C6470] uppercase tracking-wider">
+                <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
                   <th className="h-10 px-6">Username / ID</th>
                   <th className="h-10 px-4">Name &amp; Email</th>
                   <th className="h-10 px-4">Role</th>
@@ -821,11 +819,16 @@ export function CompanyViewPage({
                   {isAdmin && <th className="h-10 px-6 text-right">Admin Actions</th>}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E4E7EC]">
+              <tbody className="divide-y divide-[#E5E7EB]">
                 {companyUsers.length === 0 ? (
                   <tr>
-                    <td colSpan={isAdmin ? 6 : 5} className="py-12 px-6 text-center text-xs text-[#5C6470]">
-                      No company login assigned to {company.code} yet. Click &ldquo;Create Company Login&rdquo; above.
+                    <td colSpan={isAdmin ? 6 : 5}>
+                      <EmptyState
+                        compact
+                        icon={Users}
+                        title={`No Company Login Assigned to ${company.code}`}
+                        description='Click "Create Company Login" above to provision this customer portal account.'
+                      />
                     </td>
                   </tr>
                 ) : (
@@ -838,20 +841,20 @@ export function CompanyViewPage({
 
                     return (
                       <React.Fragment key={u.id}>
-                        <tr className="hover:bg-[#F8F9FB] transition-colors">
-                          <td className="py-4 px-6 font-mono text-xs font-bold text-[#111318] whitespace-nowrap">
+                        <tr className="hover:bg-[#F8F9FA] transition-colors">
+                          <td className="py-4 px-6 font-mono text-xs font-bold text-[#222222] whitespace-nowrap">
                             {loginLabel}
                           </td>
                           <td className="py-4 px-4">
-                            <p className="font-semibold text-[#111318]">{u.name}</p>
-                            <p className="text-xs text-[#5C6470] mt-1">{u.email}</p>
+                            <p className="font-semibold text-[#222222]">{u.name}</p>
+                            <p className="text-xs text-[#606770] mt-0.5">{u.email}</p>
                           </td>
-                          <td className="py-4 px-4 text-xs font-bold text-[#D97700] whitespace-nowrap">
+                          <td className="py-4 px-4 text-xs font-bold text-[#D97706] whitespace-nowrap">
                             {RoleDisplayLabel(u.role)}
                           </td>
-                          <td className="py-4 px-4 text-xs text-[#5C6470]">{u.department}</td>
+                          <td className="py-4 px-4 text-xs text-[#606770]">{u.department}</td>
                           <td className="py-4 px-4 text-xs font-semibold">
-                            <span className={u.active ? 'text-emerald-700' : 'text-red-600'}>
+                            <span className={u.active ? 'text-[#16A34A]' : 'text-[#DC2626]'}>
                               {u.active ? 'Active' : 'Inactive'}
                             </span>
                           </td>
@@ -864,7 +867,7 @@ export function CompanyViewPage({
                                   onClick={() =>
                                     isEditingThis ? setEditingUserId(null) : startEditUser(u)
                                   }
-                                  className="btn-compact border border-[#D5DAE1] bg-white hover:border-[#121417] text-[#111318]"
+                                  className="btn-compact border border-[#D1D5DB] bg-white hover:border-[#171717] text-[#222222]"
                                 >
                                   <Edit3 className="w-3.5 h-3.5" />
                                   <span>Modify</span>
@@ -875,7 +878,7 @@ export function CompanyViewPage({
                                   onClick={() =>
                                     isResettingThis ? setPasswordUserId(null) : startPasswordReset(u)
                                   }
-                                  className="btn-compact border border-[#D5DAE1] bg-white hover:border-[#F28C00] hover:text-[#D97700] text-[#111318]"
+                                  className="btn-compact border border-[#D1D5DB] bg-white hover:border-[#F28C00] hover:text-[#D97706] text-[#222222]"
                                 >
                                   <KeyRound className="w-3.5 h-3.5" />
                                   <span>Password</span>
@@ -889,7 +892,7 @@ export function CompanyViewPage({
                                       setPasswordUserId(null);
                                       setConfirmDeleteUserId(u.id);
                                     }}
-                                    className="btn-compact border border-red-200 bg-white text-red-600 hover:bg-red-50"
+                                    className="btn-compact border border-red-200 bg-white text-[#DC2626] hover:bg-red-50"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
                                     <span>Delete</span>
@@ -902,14 +905,14 @@ export function CompanyViewPage({
                                       disabled={userSaving}
                                       aria-label={`Confirm delete user ${loginLabel}`}
                                       onClick={() => void handleDeleteUserConfirm(u)}
-                                      className="btn-compact bg-red-600 hover:bg-red-700 text-white"
+                                      className="btn-compact bg-[#DC2626] hover:bg-red-700 text-white"
                                     >
                                       Confirm Delete
                                     </button>
                                     <button
                                       type="button"
                                       onClick={() => setConfirmDeleteUserId(null)}
-                                      className="btn-compact border border-[#D5DAE1] bg-white text-[#5C6470]"
+                                      className="btn-compact border border-[#D1D5DB] bg-white text-[#606770]"
                                     >
                                       Cancel
                                     </button>
@@ -920,9 +923,8 @@ export function CompanyViewPage({
                           )}
                         </tr>
 
-                        {/* Inline Modify User Panel */}
                         {isAdmin && isEditingThis && (
-                          <tr className="bg-[#FFF6EB]/60">
+                          <tr className="bg-[#FFF7ED]/70">
                             <td colSpan={6} className="p-6">
                               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-end">
                                 <div>
@@ -958,7 +960,7 @@ export function CompanyViewPage({
                                     type="text"
                                     readOnly
                                     value="Company"
-                                    className="field-input bg-[#F4F5F7] text-xs font-bold text-[#D97700] cursor-not-allowed"
+                                    className="field-input bg-[#F5F6F7] text-xs font-bold text-[#D97706] cursor-not-allowed"
                                   />
                                 </div>
                                 <div>
@@ -974,7 +976,7 @@ export function CompanyViewPage({
                                   />
                                 </div>
                                 <div className="flex items-center justify-between gap-2 h-10">
-                                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#111318] cursor-pointer">
+                                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#222222] cursor-pointer">
                                     <input
                                       type="checkbox"
                                       checked={editUserActive}
@@ -988,7 +990,7 @@ export function CompanyViewPage({
                                       type="button"
                                       disabled={userSaving}
                                       onClick={() => void handleSaveUserEdit(u.id)}
-                                      className="btn-compact bg-[#121417] hover:bg-[#F28C00] text-white"
+                                      className="btn-compact bg-[#171717] hover:bg-[#F28C00] text-white"
                                     >
                                       <Check className="w-4 h-4" />
                                       <span>Save</span>
@@ -997,7 +999,7 @@ export function CompanyViewPage({
                                       <button
                                         type="button"
                                         onClick={() => setEditingUserId(null)}
-                                        className="w-8 h-8 rounded-lg border border-[#D5DAE1] bg-white text-[#5C6470] hover:text-[#111318] flex items-center justify-center cursor-pointer"
+                                        className="w-8 h-8 rounded-lg border border-[#D1D5DB] bg-white text-[#606770] hover:text-[#222222] flex items-center justify-center cursor-pointer"
                                         aria-label="Cancel user edit"
                                       >
                                         <X className="w-4 h-4" />
@@ -1010,9 +1012,8 @@ export function CompanyViewPage({
                           </tr>
                         )}
 
-                        {/* Inline Change Password Panel */}
                         {isAdmin && isResettingThis && (
-                          <tr className="bg-[#FFF6EB]/60">
+                          <tr className="bg-[#FFF7ED]/70">
                             <td colSpan={6} className="p-6">
                               <div className="flex flex-wrap items-end gap-4">
                                 <div className="flex-1 min-w-[200px]">
@@ -1034,9 +1035,13 @@ export function CompanyViewPage({
                                     >
                                       <button
                                         type="button"
-                                        aria-label={showResetPassword ? 'Hide reset password' : 'Show reset password'}
+                                        aria-label={
+                                          showResetPassword
+                                            ? 'Hide reset password'
+                                            : 'Show reset password'
+                                        }
                                         onClick={() => setShowResetPassword((p) => !p)}
-                                        className="absolute right-2 w-8 h-8 flex items-center justify-center text-[#5C6470] hover:text-[#111318] cursor-pointer"
+                                        className="absolute right-2 w-8 h-8 flex items-center justify-center text-[#606770] hover:text-[#222222] cursor-pointer"
                                       >
                                         {showResetPassword ? (
                                           <EyeOff className="w-4 h-4" />
@@ -1048,7 +1053,10 @@ export function CompanyViewPage({
                                   </div>
                                 </div>
                                 <div className="flex-1 min-w-[200px]">
-                                  <label htmlFor={`reset-pw-confirm-${u.id}`} className="field-label">
+                                  <label
+                                    htmlFor={`reset-pw-confirm-${u.id}`}
+                                    className="field-label"
+                                  >
                                     Confirm New Password
                                   </label>
                                   <input
@@ -1064,7 +1072,7 @@ export function CompanyViewPage({
                                   <button
                                     type="button"
                                     disabled={userSaving}
-                                    onClick={() => void handleSavePassword(u.id, loginLabel)}
+                                    onClick={() => void handleSavePassword(u.id)}
                                     className="btn-primary"
                                   >
                                     <KeyRound className="w-4 h-4" />
@@ -1092,40 +1100,55 @@ export function CompanyViewPage({
         </section>
       )}
 
-      {/* SECTION B: Manufactured Parts for this Company (Reflected on Forms 1-7) */}
+      {/* SECTION B: Manufactured Parts */}
       {(activeTab === 'all' || activeTab === 'parts') && (
         <section className="surface-card overflow-hidden">
           <div className="surface-header flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-4 flex-1 min-w-0">
-              <div className="w-10 h-10 rounded-lg bg-[#FFF6EB] text-[#D97700] flex items-center justify-center shrink-0">
-                <Package className="w-5 h-5" />
+            <div className="flex items-center gap-3 flex-1 min-w-0">
+              <div className="w-9 h-9 rounded-lg bg-[#FFF7ED] text-[#D97706] flex items-center justify-center shrink-0">
+                <Package className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <h3 className="text-sm font-bold text-[#111318]">
+                <h3 className="text-sm font-bold text-[#222222] tabular-nums">
                   Manufactured Components — {company.code} ({companyParts.length})
                 </h3>
               </div>
             </div>
 
-            {canManageCompanyAssets && (
-              <button
-                type="button"
-                onClick={() => setShowAddPart((v) => !v)}
-                className="btn-primary self-start sm:self-center shrink-0"
-              >
-                <Plus className="w-4 h-4" />
-                <span>{showAddPart ? 'Close Add Part' : 'Add Manufactured Part'}</span>
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-3">
+              {companyParts.length > 0 && (
+                <div className="relative w-full sm:w-56">
+                  <Search className="w-4 h-4 text-[#606770] absolute left-3 top-3 pointer-events-none" />
+                  <input
+                    type="search"
+                    aria-label="Filter company parts"
+                    value={partSearch}
+                    onChange={(e) => setPartSearch(e.target.value)}
+                    placeholder="Filter parts..."
+                    className="field-input !pl-9"
+                  />
+                </div>
+              )}
+
+              {canManageCompanyAssets && (
+                <button
+                  type="button"
+                  onClick={() => setShowAddPart((v) => !v)}
+                  className="btn-primary whitespace-nowrap shrink-0"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>{showAddPart ? 'Close Add Part' : 'Add Manufactured Part'}</span>
+                </button>
+              )}
+            </div>
           </div>
 
-          {/* Add Manufactured Part Form */}
           {canManageCompanyAssets && showAddPart && (
             <form
               onSubmit={handleAddPart}
-              className="p-6 bg-[#F8F9FB] border-b border-[#E4E7EC] space-y-6"
+              className="p-6 bg-[#F8F9FA] border-b border-[#E5E7EB] space-y-6"
             >
-              <p className="text-xs font-bold text-[#111318] uppercase tracking-wider">
+              <p className="text-xs font-bold text-[#222222] uppercase tracking-wider">
                 Add Manufactured Component for {company.name}
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1214,7 +1237,9 @@ export function CompanyViewPage({
                   <Select
                     id="cv-part-facility"
                     value={partFacility}
-                    onChange={(e) => setPartFacility(e.target.value as PartMasterRecord['facility'])}
+                    onChange={(e) =>
+                      setPartFacility(e.target.value as PartMasterRecord['facility'])
+                    }
                     className="field-input"
                   >
                     <option value="Machine Shop">Machine Shop</option>
@@ -1248,8 +1273,8 @@ export function CompanyViewPage({
                             key={c.id}
                             className={`inline-flex items-center gap-2 h-9 px-3 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
                               checked
-                                ? 'bg-[#FFF6EB] border-[#F28C00] text-[#111318]'
-                                : 'bg-white border-[#D5DAE1] text-[#5C6470] hover:border-[#98A2B3]'
+                                ? 'bg-[#FFF7ED] border-[#F28C00] text-[#222222]'
+                                : 'bg-white border-[#D1D5DB] text-[#606770] hover:border-[#606770]'
                             }`}
                           >
                             <input
@@ -1258,7 +1283,7 @@ export function CompanyViewPage({
                               onChange={() => toggleNewPartCompany(c.id)}
                               className="w-4 h-4 accent-[#F28C00]"
                             />
-                            <span className="font-mono font-bold text-[#D97700]">{c.code}</span>
+                            <span className="font-mono font-bold text-[#D97706]">{c.code}</span>
                             <span>{c.name}</span>
                           </label>
                         );
@@ -1267,7 +1292,7 @@ export function CompanyViewPage({
                   </div>
                 )}
               </div>
-              <div className="flex justify-end gap-4">
+              <div className="flex justify-end gap-3">
                 <button
                   type="button"
                   onClick={() => setShowAddPart(false)}
@@ -1287,11 +1312,10 @@ export function CompanyViewPage({
             </form>
           )}
 
-          {/* Manufactured Parts Table */}
           <div className="overflow-x-auto no-scrollbar">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="bg-[#F8F9FB] border-b border-[#E4E7EC] text-[11px] font-semibold text-[#5C6470] uppercase tracking-wider">
+                <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
                   <th className="h-10 px-6">Part No.</th>
                   <th className="h-10 px-4">Drawing No.</th>
                   <th className="h-10 px-4">Component Name</th>
@@ -1302,50 +1326,63 @@ export function CompanyViewPage({
                   {canManageCompanyAssets && <th className="h-10 px-6 text-right">Actions</th>}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E4E7EC]">
-                {companyParts.length === 0 ? (
+              <tbody className="divide-y divide-[#E5E7EB]">
+                {filteredParts.length === 0 ? (
                   <tr>
-                    <td
-                      colSpan={canManageCompanyAssets ? 8 : 7}
-                      className="py-12 px-6 text-center text-xs text-[#5C6470]"
-                    >
-                      No manufactured components registered for {company.code}. Click &ldquo;Add Manufactured Part&rdquo; above to add components supplied to this customer.
+                    <td colSpan={canManageCompanyAssets ? 8 : 7}>
+                      <EmptyState
+                        compact
+                        icon={Package}
+                        title={
+                          companyParts.length === 0
+                            ? `No Manufactured Components for ${company.code}`
+                            : 'No Matching Parts'
+                        }
+                        description={
+                          companyParts.length === 0
+                            ? 'Click "Add Manufactured Part" above to add components supplied to this customer.'
+                            : 'Try clearing your part search query.'
+                        }
+                      />
                     </td>
                   </tr>
                 ) : (
-                  companyParts.map((pt) => {
+                  filteredParts.map((pt) => {
                     const isEditingThis = editingPartId === pt.id;
                     const isConfirmingDelete = confirmDeletePartId === pt.id;
                     return (
                       <React.Fragment key={pt.id}>
-                        <tr className="hover:bg-[#F8F9FB] transition-colors">
-                          <td className="py-4 px-6 font-mono text-xs font-bold text-[#111318] whitespace-nowrap">
+                        <tr className="hover:bg-[#F8F9FA] transition-colors">
+                          <td className="py-4 px-6 font-mono text-xs font-bold text-[#222222] whitespace-nowrap">
                             {pt.partNumber}
                           </td>
-                          <td className="py-4 px-4 font-mono text-xs text-[#5C6470] whitespace-nowrap">
+                          <td className="py-4 px-4 font-mono text-xs text-[#606770] whitespace-nowrap">
                             {pt.drawingNumber || '—'}
                           </td>
                           <td className="py-4 px-4">
-                            <p className="font-semibold text-[#111318]">{pt.partName}</p>
+                            <p className="font-semibold text-[#222222]">{pt.partName}</p>
                             {isAdmin && getPartCompanyIds(pt).length > 1 && (
-                              <p className="text-[11px] font-mono font-bold text-[#D97700] mt-1">
+                              <p className="text-[11px] font-mono font-bold text-[#D97706] mt-0.5">
                                 Supplied to:{' '}
                                 {getPartCompanyIds(pt)
-                                  .map((cid) => availableCompanies.find((c) => c.id === cid)?.code || cid)
+                                  .map(
+                                    (cid) =>
+                                      availableCompanies.find((c) => c.id === cid)?.code || cid,
+                                  )
                                   .join(', ')}
                               </p>
                             )}
                           </td>
-                          <td className="py-4 px-4 text-xs text-[#111318]">
+                          <td className="py-4 px-4 text-xs text-[#222222]">
                             {pt.materialGrade || '—'}
                           </td>
-                          <td className="py-4 px-4 text-xs text-[#5C6470]">
+                          <td className="py-4 px-4 text-xs text-[#606770]">
                             {pt.processType || '—'}
                           </td>
-                          <td className="py-4 px-4 text-xs font-medium text-[#111318] whitespace-nowrap">
+                          <td className="py-4 px-4 text-xs font-medium text-[#222222] whitespace-nowrap">
                             {pt.facility}
                           </td>
-                          <td className="py-4 px-4 font-mono text-xs font-bold text-[#D97700] whitespace-nowrap">
+                          <td className="py-4 px-4 font-mono text-xs font-bold text-[#D97706] whitespace-nowrap">
                             {pt.currentRevision}
                           </td>
                           {canManageCompanyAssets && (
@@ -1357,7 +1394,7 @@ export function CompanyViewPage({
                                   onClick={() =>
                                     isEditingThis ? setEditingPartId(null) : startEditPart(pt)
                                   }
-                                  className="btn-compact border border-[#D5DAE1] bg-white hover:border-[#121417] text-[#111318]"
+                                  className="btn-compact border border-[#D1D5DB] bg-white hover:border-[#171717] text-[#222222]"
                                 >
                                   <Edit3 className="w-3.5 h-3.5" />
                                   <span>Edit</span>
@@ -1370,7 +1407,7 @@ export function CompanyViewPage({
                                       setEditingPartId(null);
                                       setConfirmDeletePartId(pt.id);
                                     }}
-                                    className="btn-compact border border-red-200 bg-white text-red-600 hover:bg-red-50"
+                                    className="btn-compact border border-red-200 bg-white text-[#DC2626] hover:bg-red-50"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
                                     <span>Delete</span>
@@ -1382,14 +1419,14 @@ export function CompanyViewPage({
                                       disabled={partSaving}
                                       aria-label={`Confirm delete part ${pt.partNumber}`}
                                       onClick={() => void handleDeletePartConfirm(pt)}
-                                      className="btn-compact bg-red-600 hover:bg-red-700 text-white"
+                                      className="btn-compact bg-[#DC2626] hover:bg-red-700 text-white"
                                     >
                                       Confirm Delete
                                     </button>
                                     <button
                                       type="button"
                                       onClick={() => setConfirmDeletePartId(null)}
-                                      className="btn-compact border border-[#D5DAE1] bg-white text-[#5C6470]"
+                                      className="btn-compact border border-[#D1D5DB] bg-white text-[#606770]"
                                     >
                                       Cancel
                                     </button>
@@ -1400,9 +1437,8 @@ export function CompanyViewPage({
                           )}
                         </tr>
 
-                        {/* Inline Edit Part Row */}
                         {canManageCompanyAssets && isEditingThis && (
-                          <tr className="bg-[#FFF6EB]/60">
+                          <tr className="bg-[#FFF7ED]/70">
                             <td colSpan={8} className="p-6">
                               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                                 <div>
@@ -1433,7 +1469,10 @@ export function CompanyViewPage({
                                     type="text"
                                     value={editPartData.drawingNumber || ''}
                                     onChange={(e) =>
-                                      setEditPartData((d) => ({ ...d, drawingNumber: e.target.value }))
+                                      setEditPartData((d) => ({
+                                        ...d,
+                                        drawingNumber: e.target.value,
+                                      }))
                                     }
                                     className="field-input font-mono"
                                   />
@@ -1444,7 +1483,10 @@ export function CompanyViewPage({
                                     type="text"
                                     value={editPartData.currentRevision || ''}
                                     onChange={(e) =>
-                                      setEditPartData((d) => ({ ...d, currentRevision: e.target.value }))
+                                      setEditPartData((d) => ({
+                                        ...d,
+                                        currentRevision: e.target.value,
+                                      }))
                                     }
                                     className="field-input font-mono"
                                   />
@@ -1455,7 +1497,10 @@ export function CompanyViewPage({
                                     type="text"
                                     value={editPartData.materialGrade || ''}
                                     onChange={(e) =>
-                                      setEditPartData((d) => ({ ...d, materialGrade: e.target.value }))
+                                      setEditPartData((d) => ({
+                                        ...d,
+                                        materialGrade: e.target.value,
+                                      }))
                                     }
                                     className="field-input"
                                   />
@@ -1466,7 +1511,10 @@ export function CompanyViewPage({
                                     type="text"
                                     value={editPartData.processType || ''}
                                     onChange={(e) =>
-                                      setEditPartData((d) => ({ ...d, processType: e.target.value }))
+                                      setEditPartData((d) => ({
+                                        ...d,
+                                        processType: e.target.value,
+                                      }))
                                     }
                                     className="field-input"
                                   />
@@ -1477,7 +1525,10 @@ export function CompanyViewPage({
                                     type="text"
                                     value={editPartData.specifications || ''}
                                     onChange={(e) =>
-                                      setEditPartData((d) => ({ ...d, specifications: e.target.value }))
+                                      setEditPartData((d) => ({
+                                        ...d,
+                                        specifications: e.target.value,
+                                      }))
                                     }
                                     className="field-input"
                                   />
@@ -1499,8 +1550,8 @@ export function CompanyViewPage({
                                             key={c.id}
                                             className={`inline-flex items-center gap-2 h-9 px-3 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
                                               checked
-                                                ? 'bg-white border-[#F28C00] text-[#111318]'
-                                                : 'bg-white/70 border-[#D5DAE1] text-[#5C6470] hover:border-[#98A2B3]'
+                                                ? 'bg-white border-[#F28C00] text-[#222222]'
+                                                : 'bg-white/70 border-[#D1D5DB] text-[#606770] hover:border-[#606770]'
                                             }`}
                                           >
                                             <input
@@ -1509,7 +1560,7 @@ export function CompanyViewPage({
                                               onChange={() => toggleEditPartCompany(c.id)}
                                               className="w-4 h-4 accent-[#F28C00]"
                                             />
-                                            <span className="font-mono font-bold text-[#D97700]">
+                                            <span className="font-mono font-bold text-[#D97706]">
                                               {c.code}
                                             </span>
                                             <span>{c.name}</span>
@@ -1556,14 +1607,14 @@ export function CompanyViewPage({
         <section className="surface-card overflow-hidden">
           <div className="surface-header flex items-center gap-2">
             <FileText className="w-4 h-4 text-[#F28C00]" />
-            <h3 className="text-sm font-bold text-[#111318]">
+            <h3 className="text-sm font-bold text-[#222222] tabular-nums">
               Change Requests Linked to {company.code} ({companyPcrfs.length})
             </h3>
           </div>
           <div className="overflow-x-auto no-scrollbar">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="bg-[#F8F9FB] border-b border-[#E4E7EC] text-[11px] font-semibold text-[#5C6470] uppercase tracking-wider">
+                <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
                   <th className="h-10 px-6">PCRF No.</th>
                   <th className="h-10 px-4">Part Name &amp; No.</th>
                   <th className="h-10 px-4">Customer</th>
@@ -1571,11 +1622,16 @@ export function CompanyViewPage({
                   <th className="h-10 px-6">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E4E7EC]">
+              <tbody className="divide-y divide-[#E5E7EB]">
                 {companyPcrfs.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-12 px-6 text-center text-xs text-[#5C6470]">
-                      No Change Requests raised for {company.code} yet.
+                    <td colSpan={5}>
+                      <EmptyState
+                        compact
+                        icon={FileText}
+                        title={`No Change Requests for ${company.code}`}
+                        description="Click New Change Request above to initiate a PCRF for this customer."
+                      />
                     </td>
                   </tr>
                 ) : (
@@ -1583,17 +1639,17 @@ export function CompanyViewPage({
                     <tr
                       key={p.id}
                       onClick={() => onOpenPCRF(p.id)}
-                      className="hover:bg-[#FFF6EB]/50 transition-colors cursor-pointer"
+                      className="hover:bg-[#FFF7ED]/50 transition-colors cursor-pointer"
                     >
-                      <td className="py-4 px-6 font-mono text-xs font-bold text-[#D97700] whitespace-nowrap">
+                      <td className="py-4 px-6 font-mono text-xs font-bold text-[#D97706] whitespace-nowrap">
                         {p.pcrfNo}
                       </td>
                       <td className="py-4 px-4">
-                        <p className="font-semibold text-[#111318]">{p.form1.partName}</p>
-                        <p className="font-mono text-xs text-[#5C6470] mt-1">{p.form1.partNo}</p>
+                        <p className="font-semibold text-[#222222]">{p.form1.partName}</p>
+                        <p className="font-mono text-xs text-[#606770] mt-0.5">{p.form1.partNo}</p>
                       </td>
-                      <td className="py-4 px-4 text-xs text-[#5C6470]">{p.form1.customer}</td>
-                      <td className="py-4 px-4 text-xs font-semibold text-[#111318]">
+                      <td className="py-4 px-4 text-xs text-[#606770]">{p.form1.customer}</td>
+                      <td className="py-4 px-4 text-xs font-semibold text-[#222222]">
                         {p.currentStage}
                       </td>
                       <td className="py-4 px-6">

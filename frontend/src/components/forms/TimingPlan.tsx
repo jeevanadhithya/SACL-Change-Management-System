@@ -80,8 +80,8 @@ export function TimingPlan({
         {/* Band 1: Title & Primary Save Action */}
         <div className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E8ECF2]">
           <div className="space-y-1 min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#526075]">
-              <span className="font-mono font-semibold text-[#111318]">QF/07/MKT-08</span>
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#606770]">
+              <span className="font-mono font-semibold text-[#222222]">QF/07/MKT-08</span>
               <span aria-hidden="true">·</span>
               <span className="font-mono">{form.drawingPartNo}</span>
               <span aria-hidden="true">·</span>
@@ -90,12 +90,12 @@ export function TimingPlan({
               <span className="truncate">{form.customer}</span>
             </div>
             <div className="flex flex-wrap items-center gap-3">
-              <h3 className="text-base font-bold text-[#0F172A]">Timing Plan (APQP Phase I)</h3>
-              <div className="flex items-center gap-2 text-xs tabular-nums text-[#5C6470]">
-                <span aria-hidden="true" className="text-[#D4D8E0]">
+              <h3 className="text-base font-bold text-[#222222]">Timing Plan (APQP Phase I)</h3>
+              <div className="flex items-center gap-2 text-xs tabular-nums text-[#606770]">
+                <span aria-hidden="true" className="text-[#D1D5DB]">
                   |
                 </span>
-                <span className="font-medium text-[#111318]">
+                <span className="font-medium text-[#222222]">
                   {form.activities.length} activities
                 </span>
                 <span aria-hidden="true">·</span>
@@ -142,7 +142,7 @@ export function TimingPlan({
                 type="text"
                 readOnly
                 value={form.drawingPartNo}
-                className="field-input font-mono bg-[#F8FAFC]"
+                className="field-input font-mono bg-[#F8F9FA]"
               />
             </div>
             <div>
@@ -151,7 +151,7 @@ export function TimingPlan({
                 type="text"
                 readOnly
                 value={form.productName}
-                className="field-input bg-[#F8FAFC]"
+                className="field-input bg-[#F8F9FA]"
               />
             </div>
             <div>
@@ -160,7 +160,7 @@ export function TimingPlan({
                 type="text"
                 readOnly
                 value={form.customer}
-                className="field-input bg-[#F8FAFC]"
+                className="field-input bg-[#F8F9FA]"
               />
             </div>
             <div>
@@ -193,7 +193,7 @@ export function TimingPlan({
             </div>
             <div>
               <span className="field-label">Classification (AA/A New · B/C Change)</span>
-              <div className="inline-flex w-full rounded-md border border-[#D4D8E0] overflow-hidden bg-white">
+              <div className="inline-flex w-full rounded-md border border-[#D1D5DB] overflow-hidden bg-white">
                 {(['AA', 'A', 'B', 'C'] as const).map((flag, idx) => {
                   const active = form.productTypeFlags.includes(flag);
                   return (
@@ -202,11 +202,11 @@ export function TimingPlan({
                       type="button"
                       onClick={() => toggleFlag(flag)}
                       className={`flex-1 h-9 text-xs font-bold cursor-pointer transition-colors ${
-                        idx > 0 ? 'border-l border-[#E2E6EE]' : ''
+                        idx > 0 ? 'border-l border-[#E5E7EB]' : ''
                       } ${
                         active
                           ? 'bg-[#F28C00] text-white'
-                          : 'bg-white text-[#5C6470] hover:bg-[#F8FAFC] hover:text-[#111318]'
+                          : 'bg-white text-[#606770] hover:bg-[#F8F9FA] hover:text-[#222222]'
                       }`}
                     >
                       {flag}
@@ -222,15 +222,15 @@ export function TimingPlan({
       <fieldset disabled={readOnly} className="space-y-5 min-w-0">
         {/* Major Milestones — Stakeholder Timeline Alignment Notes */}
         <section className="surface-card overflow-hidden">
-          <div className="px-6 py-3.5 bg-[#F8FAFC] border-b border-[#E2E6EE] flex flex-wrap items-center justify-between gap-3">
+          <div className="px-6 py-3.5 bg-[#F8F9FA] border-b border-[#E5E7EB] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <span className="font-mono text-xs font-bold text-[#111318]">01</span>
-              <span className="text-[#D4D8E0]">/</span>
-              <h4 className="text-sm font-bold text-[#111318]">
+              <span className="font-mono text-xs font-bold text-[#222222]">01</span>
+              <span className="text-[#D1D5DB]">/</span>
+              <h4 className="text-sm font-bold text-[#222222]">
                 Activity (Major Milestones) — Timeline Alignment
               </h4>
             </div>
-            <span className="text-xs text-[#5C6470]">
+            <span className="text-xs text-[#606770]">
               Customer, internal CFT, and sub-supplier milestone notes
             </span>
           </div>
@@ -271,13 +271,13 @@ export function TimingPlan({
 
         {/* APQP Phase I Activity Schedule Table — Unified Light Enterprise Theme (No Controls Column) */}
         <section className="surface-card overflow-hidden">
-          <div className="px-6 py-3.5 bg-[#F8FAFC] border-b border-[#E2E6EE] flex flex-wrap items-center justify-between gap-3">
+          <div className="px-6 py-3.5 bg-[#F8F9FA] border-b border-[#E5E7EB] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <span className="font-mono text-xs font-bold text-[#111318]">02</span>
-              <span className="text-[#D4D8E0]">/</span>
-              <h4 className="text-sm font-bold text-[#111318]">APQP Phase I — Activity Schedule</h4>
+              <span className="font-mono text-xs font-bold text-[#222222]">02</span>
+              <span className="text-[#D1D5DB]">/</span>
+              <h4 className="text-sm font-bold text-[#222222]">APQP Phase I — Activity Schedule</h4>
             </div>
-            <span className="text-xs text-[#5C6470] tabular-nums">
+            <span className="text-xs text-[#606770] tabular-nums">
               {totalActual} actual / {totalPlanned} planned weeks
             </span>
           </div>
@@ -285,7 +285,7 @@ export function TimingPlan({
           <div className="overflow-x-auto no-scrollbar">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-[#F8FAFC] border-b border-[#E2E6EE] text-[11px] font-semibold text-[#526075] uppercase tracking-wider">
+                <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
                   <th className="h-9 px-6 min-w-[240px]">APQP Phase / Activity</th>
                   <th className="h-9 px-4 w-32">Applicability</th>
                   <th className="h-9 px-4 w-32 text-center">Planned (Wks)</th>
@@ -294,19 +294,19 @@ export function TimingPlan({
                   <th className="h-9 px-6 min-w-[220px]">Remarks</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E2E6EE]">
+              <tbody className="divide-y divide-[#E5E7EB]">
                 {form.activities.map((act) => {
                   const pCount = act.plannedWeeks.filter(Boolean).length;
                   const aCount = act.actualWeeks.filter(Boolean).length;
                   return (
-                    <tr key={act.id} className="hover:bg-[#F8FAFC] transition-colors">
-                      <td className="py-2.5 px-6 font-semibold text-[#0F172A]">
+                    <tr key={act.id} className="hover:bg-[#F8F9FA] transition-colors">
+                      <td className="py-2.5 px-6 font-semibold text-[#222222]">
                         <span>{act.activity}</span>
                         {act.isCritical && (
                           <span className="ml-1.5 text-red-600 font-bold">***</span>
                         )}
                       </td>
-                      <td className="py-2.5 px-4 font-mono text-xs text-[#5C6470] whitespace-nowrap">
+                      <td className="py-2.5 px-4 font-mono text-xs text-[#606770] whitespace-nowrap">
                         {act.applicability}
                       </td>
                       <td className="py-2.5 px-4 text-center">
@@ -339,9 +339,9 @@ export function TimingPlan({
                         {aCount >= pCount && pCount > 0 ? (
                           <span className="text-emerald-700">On Schedule</span>
                         ) : aCount > 0 ? (
-                          <span className="text-[#D97700]">In Progress</span>
+                          <span className="text-[#D97706]">In Progress</span>
                         ) : (
-                          <span className="text-[#5C6470]">Planned</span>
+                          <span className="text-[#606770]">Planned</span>
                         )}
                       </td>
                       <td className="py-2.5 px-6">
@@ -370,15 +370,15 @@ export function TimingPlan({
 
         {/* Footer Review, CFT Members & Go/No-Go */}
         <section className="surface-card overflow-hidden">
-          <div className="px-6 py-3.5 bg-[#F8FAFC] border-b border-[#E2E6EE] flex flex-wrap items-center justify-between gap-4">
+          <div className="px-6 py-3.5 bg-[#F8F9FA] border-b border-[#E5E7EB] flex flex-wrap items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-4">
-              <span className="text-xs font-bold text-[#526075] uppercase tracking-wider">
+              <span className="text-xs font-bold text-[#606770] uppercase tracking-wider">
                 Reviewed By:
               </span>
               {(['Initial Plan', 'Actual Status', 'Plan for Remaining'] as const).map((m) => (
                 <label
                   key={m}
-                  className="inline-flex items-center gap-2 text-xs font-semibold text-[#111318] cursor-pointer"
+                  className="inline-flex items-center gap-2 text-xs font-semibold text-[#222222] cursor-pointer"
                 >
                   <input
                     type="checkbox"
@@ -392,23 +392,23 @@ export function TimingPlan({
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-[#111318]">Go for next Phase:</span>
-              <div className="inline-flex rounded-md border border-[#D4D8E0] overflow-hidden bg-white">
+              <span className="text-xs font-semibold text-[#222222]">Go for next Phase:</span>
+              <div className="inline-flex rounded-md border border-[#D1D5DB] overflow-hidden bg-white">
                 {(['Yes', 'No', 'Pending'] as const).map((opt, idx) => (
                   <button
                     key={opt}
                     type="button"
                     onClick={() => setForm({ ...form, goForNextPhase: opt })}
                     className={`h-8 px-3 text-xs font-semibold cursor-pointer transition-colors ${
-                      idx > 0 ? 'border-l border-[#E2E6EE]' : ''
+                      idx > 0 ? 'border-l border-[#E5E7EB]' : ''
                     } ${
                       form.goForNextPhase === opt
                         ? opt === 'Yes'
                           ? 'bg-emerald-600 text-white'
                           : opt === 'No'
                           ? 'bg-red-600 text-white'
-                          : 'bg-[#121417] text-white'
-                        : 'bg-white text-[#5C6470] hover:bg-[#F8FAFC] hover:text-[#111318]'
+                          : 'bg-[#171717] text-white'
+                        : 'bg-white text-[#606770] hover:bg-[#F8F9FA] hover:text-[#222222]'
                     }`}
                   >
                     {opt}
@@ -457,13 +457,13 @@ export function TimingPlan({
                   className={`min-h-[38px] px-3 py-2 rounded-md border text-xs flex items-center gap-2 ${
                     form.cftLeaderSign
                       ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900 font-semibold'
-                      : 'bg-[#F8FAFC] border-[#E2E6EE] text-[#5C6470]'
+                      : 'bg-[#F8F9FA] border-[#E5E7EB] text-[#606770]'
                   }`}
                 >
                   {form.cftLeaderSign ? (
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                   ) : (
-                    <Clock className="w-3.5 h-3.5 text-[#8C95A4] shrink-0" />
+                    <Clock className="w-3.5 h-3.5 text-[#606770] shrink-0" />
                   )}
                   <span className="truncate">
                     {form.cftLeaderSign || 'Pending CFT Leader Approval'}
@@ -476,13 +476,13 @@ export function TimingPlan({
                   className={`min-h-[38px] px-3 py-2 rounded-md border text-xs flex items-center gap-2 ${
                     form.plantHeadSign
                       ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900 font-semibold'
-                      : 'bg-[#F8FAFC] border-[#E2E6EE] text-[#5C6470]'
+                      : 'bg-[#F8F9FA] border-[#E5E7EB] text-[#606770]'
                   }`}
                 >
                   {form.plantHeadSign ? (
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                   ) : (
-                    <Clock className="w-3.5 h-3.5 text-[#8C95A4] shrink-0" />
+                    <Clock className="w-3.5 h-3.5 text-[#606770] shrink-0" />
                   )}
                   <span className="truncate">
                     {form.plantHeadSign || 'Pending Plant Head Approval'}

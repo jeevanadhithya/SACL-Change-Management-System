@@ -56,10 +56,10 @@ export function PtrInitiationForm({
     <div className="space-y-6">
       <div className="surface-card px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-0.5">
-          <p className="text-[11px] font-mono font-semibold text-[#526075]">
+          <p className="text-[11px] font-mono font-semibold text-[#606770]">
             QF/07/MRO-16 · {form.partNameNumber}
           </p>
-          <h3 className="text-base font-bold text-[#0F172A]">
+          <h3 className="text-base font-bold text-[#222222]">
             PTR Initiation Form (Production Trial Run)
           </h3>
         </div>
@@ -81,7 +81,7 @@ export function PtrInitiationForm({
       <fieldset disabled={readOnly} className="space-y-6 min-w-0">
         {/* Complete Details of Request (Matches Official QF/07/MRO-16 Header) */}
         <div className="surface-card p-6 space-y-4">
-          <h4 className="text-sm font-bold text-[#111318] border-b border-[#E4E7EC] pb-3">
+          <h4 className="text-sm font-bold text-[#222222] border-b border-[#E5E7EB] pb-3">
             Details of Request
           </h4>
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -128,7 +128,7 @@ export function PtrInitiationForm({
                 type="text"
                 readOnly
                 value={form.customer}
-                className="field-input bg-[#F8F9FB]"
+                className="field-input bg-[#F8F9FA]"
               />
             </div>
             <div className="md:col-span-2">
@@ -137,7 +137,7 @@ export function PtrInitiationForm({
                 type="text"
                 readOnly
                 value={form.partNameNumber}
-                className="field-input bg-[#F8F9FB]"
+                className="field-input bg-[#F8F9FA]"
               />
             </div>
             <div>
@@ -208,27 +208,27 @@ export function PtrInitiationForm({
                 key={key}
                 className={`surface-card p-6 space-y-4 ${locked ? 'opacity-75' : ''}`}
               >
-                <div className="flex items-center justify-between border-b border-[#E4E7EC] pb-4">
-                  <h4 className="text-sm font-bold text-[#111318]">{title}</h4>
+                <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-4">
+                  <h4 className="text-sm font-bold text-[#222222]">{title}</h4>
                   {locked && (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#D97700]">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#D97706]">
                       <Lock className="w-3.5 h-3.5" /> Locked
                     </span>
                   )}
                 </div>
 
                 {locked && (
-                  <p className="text-xs text-[#5C6470] bg-[#FFF5E8] p-3.5 rounded-lg">{reason}</p>
+                  <p className="text-xs text-[#606770] bg-[#FFF5E8] p-3.5 rounded-lg">{reason}</p>
                 )}
 
                 <div className="space-y-4 text-xs">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-[#5C6470]">1. If Required</span>
+                    <span className="font-semibold text-[#606770]">1. If Required</span>
                     <Select
                       disabled={readOnly || locked}
                       value={st.required}
                       onChange={(e) => updateStage(key, { required: e.target.value as 'Yes' | 'No' })}
-                      className="h-8 min-w-[96px] px-2.5 border border-[#D4D8E0] rounded-md bg-white text-xs font-semibold text-[#111318] hover:border-[#98A2B3]"
+                      className="h-8 min-w-[96px] px-2.5 border border-[#D1D5DB] rounded-md bg-white text-xs font-semibold text-[#222222] hover:border-[#98A2B3]"
                     >
                       <option value="Yes">Yes</option>
                       <option value="No">No</option>
@@ -261,7 +261,7 @@ export function PtrInitiationForm({
                   </div>
 
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-[#5C6470]">4. Meets Drawing Req.</span>
+                    <span className="font-semibold text-[#606770]">4. Meets Drawing Req.</span>
                     <Select
                       disabled={readOnly || locked}
                       value={st.meetsDrawingReq}
@@ -270,7 +270,7 @@ export function PtrInitiationForm({
                           meetsDrawingReq: e.target.value as 'Yes' | 'No' | 'Pending',
                         })
                       }
-                      className="h-8 min-w-[104px] px-2.5 border border-[#D4D8E0] rounded-md bg-white text-xs font-semibold text-[#111318] hover:border-[#98A2B3]"
+                      className="h-8 min-w-[104px] px-2.5 border border-[#D1D5DB] rounded-md bg-white text-xs font-semibold text-[#222222] hover:border-[#98A2B3]"
                     >
                       <option value="Pending">Pending</option>
                       <option value="Yes">Yes</option>
@@ -279,14 +279,14 @@ export function PtrInitiationForm({
                   </div>
 
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-[#5C6470]">5. Sample Submission Req.</span>
+                    <span className="font-semibold text-[#606770]">5. Sample Submission Req.</span>
                     <Select
                       disabled={readOnly || locked}
                       value={st.sampleSubmissionReq}
                       onChange={(e) =>
                         updateStage(key, { sampleSubmissionReq: e.target.value as 'Yes' | 'No' })
                       }
-                      className="h-8 min-w-[96px] px-2.5 border border-[#D4D8E0] rounded-md bg-white text-xs font-semibold text-[#111318] hover:border-[#98A2B3]"
+                      className="h-8 min-w-[96px] px-2.5 border border-[#D1D5DB] rounded-md bg-white text-xs font-semibold text-[#222222] hover:border-[#98A2B3]"
                     >
                       <option value="Yes">Yes</option>
                       <option value="No">No</option>
@@ -322,8 +322,8 @@ export function PtrInitiationForm({
                                 ? 'bg-emerald-600 text-white border-emerald-600'
                                 : statusOpt === 'Not OK'
                                 ? 'bg-red-600 text-white border-red-600'
-                                : 'bg-[#111318] text-white border-[#111318]'
-                              : 'bg-white text-[#5C6470] border-[#E4E7EC] hover:border-[#111318]'
+                                : 'bg-[#222222] text-white border-[#222222]'
+                              : 'bg-white text-[#606770] border-[#E5E7EB] hover:border-[#222222]'
                           }`}
                         >
                           {statusOpt}
@@ -354,29 +354,29 @@ export function PtrInitiationForm({
         {/* Approved By Core Team Matrix (Editable Status, Comments & Automatic Sign-Off Stamp) */}
         <div className="surface-card overflow-hidden">
           <div className="surface-header flex flex-wrap items-center justify-between gap-2">
-            <h4 className="text-sm font-bold text-[#111318]">
+            <h4 className="text-sm font-bold text-[#222222]">
               Approved By Core Team (Status, Comments &amp; Approval Record)
             </h4>
-            <span className="text-xs text-[#5C6470]">
+            <span className="text-xs text-[#606770]">
               Record department status &amp; comments; signatures stamp automatically on PTR approval.
             </span>
           </div>
           <div className="overflow-x-auto no-scrollbar">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-[#F8F9FB] border-b border-[#E4E7EC] text-[11px] font-bold text-[#5C6470] uppercase tracking-wider">
+                <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-bold text-[#606770] uppercase tracking-wider">
                   <th className="h-10 px-5 min-w-[160px]">Department</th>
                   <th className="h-10 px-4 min-w-[220px]">PTR 1 — Status / Comment / Sign</th>
                   <th className="h-10 px-4 min-w-[220px]">PTR 2 — Status / Comment / Sign</th>
                   <th className="h-10 px-5 min-w-[220px]">PTR 3 — Status / Comment / Sign</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E4E7EC]">
+              <tbody className="divide-y divide-[#E5E7EB]">
                 {form.coreTeamApprovals.map((row, rowIdx) => {
                   const isFirstRow = rowIdx === 0;
                   return (
-                    <tr key={row.department} className="hover:bg-[#F8F9FB] transition-colors">
-                      <td className="py-3.5 px-5 font-bold text-[#111318] align-top">
+                    <tr key={row.department} className="hover:bg-[#F8F9FA] transition-colors">
+                      <td className="py-3.5 px-5 font-bold text-[#222222] align-top">
                         {row.department}
                       </td>
                       {(
@@ -406,7 +406,7 @@ export function PtrInitiationForm({
                                       [stField]: e.target.value as 'OK' | 'Not OK' | 'Pending',
                                     })
                                   }
-                                  className="h-7 w-24 shrink-0 px-2 text-[11px] font-semibold border border-[#D4D8E0] rounded bg-white text-[#111318]"
+                                  className="h-7 w-24 shrink-0 px-2 text-[11px] font-semibold border border-[#D1D5DB] rounded bg-white text-[#222222]"
                                 >
                                   <option value="Pending">Pending</option>
                                   <option value="OK">OK</option>
@@ -422,10 +422,10 @@ export function PtrInitiationForm({
                                     })
                                   }
                                   placeholder={isFirstRow && pKey === 'ptr1' ? 'e.g. Checked OK' : ''}
-                                  className="w-full h-7 px-2 text-[11px] border border-[#CBD5E1] rounded bg-white placeholder:text-[#98A2B3] focus:outline-none focus:border-[#F28C00] disabled:bg-[#F4F5F7]"
+                                  className="w-full h-7 px-2 text-[11px] border border-[#CBD5E1] rounded bg-white placeholder:text-[#98A2B3] focus:outline-none focus:border-[#F28C00] disabled:bg-[#F5F6F7]"
                                 />
                               </div>
-                              <div className="flex items-center gap-1.5 text-[11px] text-[#5C6470]">
+                              <div className="flex items-center gap-1.5 text-[11px] text-[#606770]">
                                 {isSignedOk ? (
                                   <>
                                     <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
