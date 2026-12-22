@@ -27,6 +27,7 @@ import { RoleDisplayLabel, StatusText } from './ui/StatusBadge';
 import { Select } from './ui/Select';
 import { PageHeader } from './ui/PageHeader';
 import { EmptyState } from './ui/EmptyState';
+import { IndustrialImage } from './ui/IndustrialVisual';
 import type { PrintFormSelection } from './print/OfficialFormsPrintTemplates';
 
 interface CompanyDashboardProps {
@@ -130,20 +131,51 @@ export function CompanyDashboard({
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={`Welcome, ${user.name}.`}
-        subtitle={`${companyName} (${companyCode}) · ${facilityScope}`}
-        actions={
+      <section className="relative rounded-xl overflow-hidden bg-[#121417] border border-[#262626] shadow-sm ux-img-zoom">
+        <IndustrialImage
+          src={
+            facilityScope === 'Foundry'
+              ? '/assets/images/sakthi-facility-foundry.jpg'
+              : '/assets/images/sakthi-facility-cnc.jpg'
+          }
+          alt={`${companyName} manufacturing facility`}
+          className="absolute inset-0 w-full h-full pointer-events-none"
+          imgClassName="opacity-30"
+          fallbackLabel={companyName}
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background:
+              'linear-gradient(96deg, rgba(16, 18, 22, 0.90) 0%, rgba(16, 18, 22, 0.72) 56%, rgba(16, 18, 22, 0.50) 100%)',
+          }}
+        />
+        <div className="relative z-10 px-6 sm:px-7 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1 min-w-0">
+            <p className="text-[11px] font-semibold tracking-[0.14em] uppercase text-[#F28C00]">
+              Sakthi Auto Partner Portal · {companyCode}
+            </p>
+            <h2 className="text-[22px] sm:text-[24px] leading-tight font-bold text-white tracking-[-0.02em]">
+              Welcome, {user.name}.
+            </h2>
+            <p className="text-[13px] text-neutral-300 truncate">
+              {companyName} · {facilityScope}
+            </p>
+          </div>
           <button
             type="button"
             onClick={() => onCreatePCRF(companyId || undefined)}
-            className="btn-primary"
+            className="btn-primary shrink-0"
           >
             <Plus className="w-4 h-4" />
             <span>New Change Request</span>
           </button>
-        }
-      />
+        </div>
+      </section>
+      <div className="sr-only">
+        <PageHeader title={companyName} />
+      </div>
 
       {/* Company Details Summary Card */}
       {company && (

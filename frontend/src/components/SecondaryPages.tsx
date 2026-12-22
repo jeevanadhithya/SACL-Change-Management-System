@@ -45,6 +45,7 @@ import { PageHeader } from './ui/PageHeader';
 import { Select } from './ui/Select';
 import { RoleDisplayLabel, StatusText } from './ui/StatusBadge';
 import { AppTooltip, NotificationHoverCard } from './ui/Tooltip';
+import { IconTile, IndustrialImage } from './ui/IndustrialVisual';
 import { notifyError, notifySuccess } from '../utils/notify';
 import {
   canUserSubmitStageForApproval,
@@ -203,10 +204,36 @@ export function ConsultancyFormsHub({
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Quality Forms"
-        subtitle="Controlled ISO / IATF 16949 blank form templates for Sakthi Auto MCMS stages"
-        actions={
+      {/* Quality Lab Showcase Banner */}
+      <section className="relative rounded-xl overflow-hidden bg-[#121417] border border-[#262626] shadow-sm ux-img-zoom">
+        <IndustrialImage
+          src="/assets/images/sakthi-quality-lab.jpg"
+          alt="Sakthi Auto CMM metrology and quality engineering laboratory"
+          className="absolute inset-0 w-full h-full pointer-events-none"
+          imgClassName="opacity-30"
+          fallbackLabel="Quality Engineering"
+          fallbackIcon={ShieldCheck}
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background:
+              'linear-gradient(96deg, rgba(16, 18, 22, 0.90) 0%, rgba(16, 18, 22, 0.72) 56%, rgba(16, 18, 22, 0.50) 100%)',
+          }}
+        />
+        <div className="relative z-10 px-6 sm:px-7 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1 max-w-2xl">
+            <p className="text-[11px] font-semibold tracking-[0.14em] uppercase text-[#F28C00]">
+              IATF 16949 · Controlled Formats
+            </p>
+            <h2 className="text-[22px] sm:text-[24px] leading-tight font-bold text-white tracking-[-0.02em]">
+              Quality Forms
+            </h2>
+            <p className="text-[13px] text-neutral-300">
+              Controlled ISO / IATF 16949 blank form templates for Sakthi Auto MCMS stages
+            </p>
+          </div>
           <button
             type="button"
             onClick={() => onPreviewBlankForm('complete')}
@@ -215,8 +242,8 @@ export function ConsultancyFormsHub({
             <Printer className="w-4 h-4" />
             <span>Preview All Forms</span>
           </button>
-        }
-      />
+        </div>
+      </section>
 
       {/* Toolbar: Search & Orientation Filter */}
       <div className="surface-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -275,20 +302,23 @@ export function ConsultancyFormsHub({
           />
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 ux-stagger">
           {filteredCards.map((card) => (
             <div
               key={card.formKey}
-              className="surface-card p-6 flex flex-col justify-between gap-5 hover:border-[#F28C00] transition-colors"
+              className="group surface-card-interactive p-6 flex flex-col justify-between gap-5"
             >
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[11px] font-bold text-[#D97706] tabular-nums">
-                    {card.code}
-                  </span>
-                  <span className="font-mono text-[11px] font-semibold text-[#606770] tabular-nums">
-                    Form {card.stageNo} · {card.orientation}
-                  </span>
+              <div className="space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-0.5 min-w-0">
+                    <span className="font-mono text-[11px] font-bold text-[#D97706] tabular-nums block">
+                      {card.code}
+                    </span>
+                    <span className="font-mono text-[11px] font-semibold text-[#606770] tabular-nums block">
+                      Form {card.stageNo} · {card.orientation}
+                    </span>
+                  </div>
+                  <IconTile icon={FileText} tone="orange" size="sm" />
                 </div>
                 <h3 className="text-base font-bold text-[#222222] leading-6">{card.title}</h3>
                 <p className="text-xs text-[#606770] leading-5">{card.purpose}</p>
@@ -917,10 +947,35 @@ export function DocumentCenterPage({
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Document Center"
-        subtitle="Generate official ISO A4 change request dossiers and individual form printouts"
-      />
+      <section className="relative rounded-xl overflow-hidden bg-[#121417] border border-[#262626] shadow-sm ux-img-zoom">
+        <IndustrialImage
+          src="/assets/images/sakthi-quality-lab.jpg"
+          alt="Sakthi Auto controlled quality dossier archive"
+          className="absolute inset-0 w-full h-full pointer-events-none"
+          imgClassName="opacity-30 object-center"
+          fallbackLabel="Document Center"
+          fallbackIcon={FileText}
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background:
+              'linear-gradient(96deg, rgba(16, 18, 22, 0.90) 0%, rgba(16, 18, 22, 0.72) 56%, rgba(16, 18, 22, 0.50) 100%)',
+          }}
+        />
+        <div className="relative z-10 px-6 sm:px-7 py-5 space-y-1 max-w-2xl">
+          <p className="text-[11px] font-semibold tracking-[0.14em] uppercase text-[#F28C00]">
+            ISO A4 Controlled Printouts
+          </p>
+          <h2 className="text-[22px] sm:text-[24px] leading-tight font-bold text-white tracking-[-0.02em]">
+            Document Center
+          </h2>
+          <p className="text-[13px] text-neutral-300">
+            Generate official ISO A4 change request dossiers and individual form printouts
+          </p>
+        </div>
+      </section>
 
       <div className="surface-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="relative flex-1 max-w-md">
@@ -1155,22 +1210,34 @@ export function ReportsAnalyticsPage({ pcrfs }: { pcrfs: ChangeRequestRecord[] }
         )}
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="surface-card p-6">
-          <p className="text-xs font-medium text-[#606770]">Filtered PCRFs</p>
-          <p className="kpi-value text-[#222222] mt-2">{filtered.length}</p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 ux-stagger">
+        <div className="group surface-card-interactive p-5">
+          <div className="flex items-start justify-between gap-3">
+            <p className="text-xs font-semibold text-[#606770]">Filtered PCRFs</p>
+            <IconTile icon={FileText} tone="neutral" size="sm" />
+          </div>
+          <p className="kpi-value text-[#222222] mt-3 tabular-nums">{filtered.length}</p>
         </div>
-        <div className="surface-card p-6">
-          <p className="text-xs font-medium text-[#606770]">PTR 1+ Passed</p>
-          <p className="kpi-value text-[#D97706] mt-2">{ptrCompleted}</p>
+        <div className="group surface-card-interactive p-5">
+          <div className="flex items-start justify-between gap-3">
+            <p className="text-xs font-semibold text-[#606770]">PTR 1+ Passed</p>
+            <IconTile icon={ClipboardList} tone="orange" size="sm" />
+          </div>
+          <p className="kpi-value text-[#D97706] mt-3 tabular-nums">{ptrCompleted}</p>
         </div>
-        <div className="surface-card p-6">
-          <p className="text-xs font-medium text-[#606770]">PPAP Submitted</p>
-          <p className="kpi-value text-[#222222] mt-2">{ppapCompleted}</p>
+        <div className="group surface-card-interactive p-5">
+          <div className="flex items-start justify-between gap-3">
+            <p className="text-xs font-semibold text-[#606770]">PPAP Submitted</p>
+            <IconTile icon={ShieldCheck} tone="blue" size="sm" />
+          </div>
+          <p className="kpi-value text-[#222222] mt-3 tabular-nums">{ppapCompleted}</p>
         </div>
-        <div className="surface-card p-6">
-          <p className="text-xs font-medium text-[#606770]">Closure Rate</p>
-          <p className="kpi-value text-[#16A34A] mt-2">
+        <div className="group surface-card-interactive p-5">
+          <div className="flex items-start justify-between gap-3">
+            <p className="text-xs font-semibold text-[#606770]">Closure Rate</p>
+            <IconTile icon={CheckCircle2} tone="green" size="sm" />
+          </div>
+          <p className="kpi-value text-[#16A34A] mt-3 tabular-nums">
             {filtered.length ? Math.round((closed / filtered.length) * 100) : 0}%
           </p>
         </div>

@@ -17,12 +17,12 @@ export function EmptyState({
 }: EmptyStateProps) {
   return (
     <div
-      className={`flex flex-col items-center justify-center text-center ${
+      className={`flex flex-col items-center justify-center text-center ux-fade-in ${
         compact ? 'py-8 px-4' : 'py-12 px-6'
       }`}
     >
       {Icon && (
-        <div className="w-10 h-10 rounded-lg bg-[#F5F6F7] border border-[#E5E7EB] text-[#606770] flex items-center justify-center mb-3">
+        <div className="w-11 h-11 rounded-xl bg-[#FFF7ED] border border-[#FED7AA] text-[#D97706] flex items-center justify-center mb-3 transition-transform duration-200 hover:scale-105">
           <Icon className="w-5 h-5" />
         </div>
       )}

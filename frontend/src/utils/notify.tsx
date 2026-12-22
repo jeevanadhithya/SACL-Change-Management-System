@@ -76,6 +76,10 @@ function pushToast(type: 'success' | 'error', message: string, durationMs: numbe
   const text = (message || '').trim();
   if (!text) return;
 
+  if (activeToasts.some((t) => t.type === type && t.message === text)) {
+    return;
+  }
+
   const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const item: ToastItem = { id, type, message: text, durationMs };
   activeToasts = [item, ...activeToasts].slice(0, 4);

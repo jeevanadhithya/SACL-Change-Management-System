@@ -23,7 +23,7 @@ import {
 } from '../utils/workflow';
 import { StatusText } from './ui/StatusBadge';
 import { EmptyState } from './ui/EmptyState';
-import { PageHeader } from './ui/PageHeader';
+import { IconTile, IndustrialImage } from './ui/IndustrialVisual';
 import type { NavSectionKey } from './AppShell';
 
 interface RoleDashboardProps {
@@ -140,18 +140,43 @@ export function RoleDashboard({
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={`Welcome, ${user.name}.`}
-        subtitle={workspaceSubtitle}
-        actions={
-          <>
+      {/* Compact Sakthi Auto Hero Banner */}
+      <section className="relative rounded-xl overflow-hidden bg-[#121417] border border-[#262626] shadow-sm ux-img-zoom">
+        <IndustrialImage
+          src="/assets/images/sakthi-hero-parts.jpg"
+          alt="Precision machined ductile iron automotive components by Sakthi Auto"
+          className="absolute inset-0 w-full h-full pointer-events-none"
+          imgClassName="object-center opacity-30"
+          fallbackLabel="Sakthi Auto Component Limited"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background:
+              'linear-gradient(96deg, rgba(16, 18, 22, 0.90) 0%, rgba(16, 18, 22, 0.72) 55%, rgba(16, 18, 22, 0.50) 100%)',
+          }}
+        />
+        <div className="relative z-10 px-6 sm:px-7 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1 max-w-2xl min-w-0">
+            <p className="text-[11px] font-semibold tracking-[0.14em] uppercase text-[#F28C00]">
+              Sakthi Auto Component Limited · PCMS
+            </p>
+            <h2 className="text-[22px] sm:text-[24px] leading-tight font-bold text-white tracking-[-0.02em]">
+              Welcome, {user.name}.
+            </h2>
+            <p className="text-[13px] leading-5 text-neutral-300 truncate">{workspaceSubtitle}</p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
             {!isRequisitionerOnly && (
               <button
                 type="button"
                 onClick={() => onNavigate('approvals')}
-                className="btn-secondary"
+                className="h-10 px-4 rounded-lg bg-white/10 hover:bg-white/20 text-white border border-white/20 text-[13px] font-semibold inline-flex items-center gap-2 transition-all duration-150 cursor-pointer whitespace-nowrap backdrop-blur-[2px] active:scale-[0.98]"
               >
-                Approvals ({pendingApproval})
+                <CheckCircle2 className="w-4 h-4 text-[#F28C00]" />
+                <span>Approvals ({pendingApproval})</span>
               </button>
             )}
             {canCreatePCRF && (
@@ -160,18 +185,18 @@ export function RoleDashboard({
                 <span>New Change Request</span>
               </button>
             )}
-          </>
-        }
-      />
+          </div>
+        </div>
+      </section>
 
       {/* 4-Card KPI Summary Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 ux-stagger">
         <button
           type="button"
           onClick={() => onNavigate('pcrfs')}
-          className="surface-card-interactive p-5 text-left cursor-pointer"
+          className="group surface-card-interactive p-5 text-left cursor-pointer"
         >
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex items-start justify-between gap-3">
             <span className="text-xs font-semibold text-[#606770] leading-4">
               {user.role === 'COMPANY'
                 ? 'Company Requests'
@@ -179,22 +204,23 @@ export function RoleDashboard({
                   ? 'My Total Requests'
                   : 'Total Change Requests'}
             </span>
-            <FileText className="w-4 h-4 text-[#606770] shrink-0" />
+            <IconTile icon={FileText} tone="neutral" size="sm" />
           </div>
           <p className="kpi-value text-[#222222] mt-3 tabular-nums">
             {user.role === 'EMPLOYEE' ? myRequests.length : total}
           </p>
-          <p className="text-xs text-[#606770] mt-1.5 tabular-nums">
-            {openCount} active in workflow
+          <p className="text-xs text-[#606770] mt-1.5 tabular-nums flex items-center justify-between gap-2">
+            <span>{openCount} active in workflow</span>
+            <ArrowUpRight className="w-3.5 h-3.5 text-[#9CA3AF] group-hover:text-[#F28C00] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
           </p>
         </button>
 
         <button
           type="button"
           onClick={() => onNavigate(isRequisitionerOnly ? 'tasks' : 'approvals')}
-          className="surface-card-interactive p-5 text-left cursor-pointer"
+          className="group surface-card-interactive p-5 text-left cursor-pointer"
         >
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex items-start justify-between gap-3">
             <span className="text-xs font-semibold text-[#606770] leading-4">
               {user.role === 'EMPLOYEE'
                 ? 'Ready for My Form Entry'
@@ -202,7 +228,7 @@ export function RoleDashboard({
                   ? 'In Review / Trial'
                   : 'Pending My Approval'}
             </span>
-            <Clock className="w-4 h-4 text-[#F28C00] shrink-0" />
+            <IconTile icon={Clock} tone="orange" size="sm" />
           </div>
           <p className="kpi-value text-[#D97706] mt-3 tabular-nums">
             {user.role === 'COMPANY'
@@ -211,10 +237,13 @@ export function RoleDashboard({
                 ? myPendingForms.length
                 : pendingApproval}
           </p>
-          <p className="text-xs text-[#606770] mt-1.5 tabular-nums">
-            {user.role === 'EMPLOYEE'
-              ? `${myRequests.filter((r) => r.overallStatus !== 'Closed').length} open requests`
-              : 'Submitted & awaiting decision'}
+          <p className="text-xs text-[#606770] mt-1.5 tabular-nums flex items-center justify-between gap-2">
+            <span>
+              {user.role === 'EMPLOYEE'
+                ? `${myRequests.filter((r) => r.overallStatus !== 'Closed').length} open requests`
+                : 'Submitted & awaiting decision'}
+            </span>
+            <ArrowUpRight className="w-3.5 h-3.5 text-[#9CA3AF] group-hover:text-[#F28C00] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
           </p>
         </button>
 
@@ -225,17 +254,20 @@ export function RoleDashboard({
               ? onNavigateFilteredPcrfs({ status: 'ALL' })
               : onNavigate('pcrfs')
           }
-          className="surface-card-interactive p-5 text-left cursor-pointer"
+          className="group surface-card-interactive p-5 text-left cursor-pointer"
         >
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex items-start justify-between gap-3">
             <span className="text-xs font-semibold text-[#606770] leading-4">
               Critical Priority Open
             </span>
-            <AlertTriangle className="w-4 h-4 text-[#DC2626] shrink-0" />
+            <IconTile icon={AlertTriangle} tone="red" size="sm" />
           </div>
           <p className="kpi-value text-[#222222] mt-3 tabular-nums">{criticalCount}</p>
-          <p className="text-xs text-[#606770] mt-1.5 tabular-nums">
-            {processCount} Process · {productCount} Product · {bothCount} Both
+          <p className="text-xs text-[#606770] mt-1.5 tabular-nums flex items-center justify-between gap-2">
+            <span>
+              {processCount} Process · {productCount} Product · {bothCount} Both
+            </span>
+            <ArrowUpRight className="w-3.5 h-3.5 text-[#9CA3AF] group-hover:text-[#DC2626] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
           </p>
         </button>
 
@@ -246,16 +278,19 @@ export function RoleDashboard({
               ? onNavigateFilteredPcrfs({ status: 'Closed' })
               : onNavigate('pcrfs')
           }
-          className="surface-card-interactive p-5 text-left cursor-pointer"
+          className="group surface-card-interactive p-5 text-left cursor-pointer"
         >
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex items-start justify-between gap-3">
             <span className="text-xs font-semibold text-[#606770] leading-4">
               Completed &amp; Closed
             </span>
-            <CheckCircle2 className="w-4 h-4 text-[#16A34A] shrink-0" />
+            <IconTile icon={CheckCircle2} tone="green" size="sm" />
           </div>
           <p className="kpi-value text-[#16A34A] mt-3 tabular-nums">{closedCount}</p>
-          <p className="text-xs text-[#606770] mt-1.5">PPAP &amp; Plant Head signed off</p>
+          <p className="text-xs text-[#606770] mt-1.5 flex items-center justify-between gap-2">
+            <span>PPAP &amp; Plant Head signed off</span>
+            <ArrowUpRight className="w-3.5 h-3.5 text-[#9CA3AF] group-hover:text-[#16A34A] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
+          </p>
         </button>
       </div>
 
@@ -456,7 +491,7 @@ export function RoleDashboard({
                     <tr
                       key={p.id}
                       onClick={() => onOpenPCRF(p.id)}
-                      className="hover:bg-[#F8F9FA] transition-colors cursor-pointer"
+                      className="ux-row-hover cursor-pointer group"
                     >
                       <td className="py-3.5 px-6 font-mono text-xs font-bold text-[#222222] whitespace-nowrap tabular-nums">
                         {p.pcrfNo}

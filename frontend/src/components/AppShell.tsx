@@ -154,7 +154,7 @@ const NAV_ITEMS: NavItemConfig[] = [
     key: 'audit-logs',
     label: 'Audit Logs',
     icon: History,
-    roles: ['ADMIN', 'CFT_LEADER', 'PLANT_HEAD'],
+    roles: ['ADMIN', 'PLANT_HEAD'],
     group: 'Administration',
   },
 ];
@@ -386,16 +386,16 @@ export function AppShell({
                             onSelectNav(item.key);
                             setMobileOpen(false);
                           }}
-                          className={`w-full min-h-[40px] py-2 flex items-center gap-3 px-3 rounded-lg text-[13px] leading-5 text-left transition-colors cursor-pointer ${
+                          className={`group w-full min-h-[40px] py-2 flex items-center gap-3 px-3 rounded-lg text-[13px] leading-5 text-left transition-all duration-150 cursor-pointer active:scale-[0.98] ${
                             isActive
-                              ? 'bg-[#F28C00] text-white font-semibold'
+                              ? 'bg-[#F28C00] text-white font-semibold shadow-sm'
                               : 'text-neutral-300 font-medium hover:text-white hover:bg-white/[0.08]'
                           } ${isNarrow ? 'justify-center px-0' : ''}`}
                         >
                           <span className="relative flex items-center justify-center shrink-0">
                             <Icon
-                              className={`w-[18px] h-[18px] ${
-                                isActive ? 'text-white' : 'text-neutral-400'
+                              className={`w-[18px] h-[18px] transition-transform duration-150 group-hover:scale-110 ${
+                                isActive ? 'text-white' : 'text-neutral-400 group-hover:text-white'
                               }`}
                             />
                           </span>
@@ -506,10 +506,10 @@ export function AppShell({
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex no-print">
           <div
-            className="fixed inset-0 bg-black/50"
+            className="fixed inset-0 bg-black/50 backdrop-blur-[1px] ux-fade-in"
             onClick={() => setMobileOpen(false)}
           />
-          <div className="relative w-72 max-w-[85vw] h-full z-10">
+          <div className="relative w-72 max-w-[85vw] h-full z-10 ux-drawer-in">
             {renderSidebarContent(true)}
           </div>
         </div>
@@ -600,7 +600,7 @@ export function AppShell({
               </AppTooltip>
 
               {notifOpen && (
-                <div className="fixed sm:absolute right-4 sm:right-0 top-[68px] sm:top-full sm:mt-2 w-[calc(100vw-2rem)] sm:w-[376px] max-w-[390px] bg-white border border-[#E5E7EB] rounded-lg shadow-xl z-50 overflow-hidden">
+                <div className="fixed sm:absolute right-4 sm:right-0 top-[68px] sm:top-full sm:mt-2 w-[calc(100vw-2rem)] sm:w-[376px] max-w-[390px] bg-white border border-[#E5E7EB] rounded-lg shadow-xl z-50 overflow-hidden ux-panel-pop">
                   <div className="px-4 py-3 border-b border-[#E5E7EB] flex items-center justify-between gap-2 bg-[#F8F9FA]">
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-bold text-[#222222] uppercase tracking-wider">
@@ -729,7 +729,10 @@ export function AppShell({
         </header>
 
         {/* Main Workspace Canvas */}
-        <main className="flex-1 min-w-0 overflow-x-hidden p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
+        <main
+          key={activeNav}
+          className="flex-1 min-w-0 overflow-x-hidden p-6 lg:p-8 max-w-[1440px] w-full mx-auto ux-page-enter"
+        >
           {children}
         </main>
       </div>
@@ -743,10 +746,10 @@ export function AppShell({
           aria-labelledby="logout-confirm-title"
         >
           <div
-            className="fixed inset-0 bg-black/50"
+            className="fixed inset-0 bg-black/50 backdrop-blur-[1px] ux-fade-in"
             onClick={() => setLogoutConfirmOpen(false)}
           />
-          <div className="relative z-10 w-full max-w-sm bg-white border border-[#E5E7EB] rounded-lg shadow-xl p-6 space-y-5">
+          <div className="relative z-10 w-full max-w-sm bg-white border border-[#E5E7EB] rounded-lg shadow-xl p-6 space-y-5 ux-panel-pop">
             <div className="flex items-start gap-3">
               <div className="w-10 h-10 rounded-lg bg-[#FFF7ED] text-[#D97706] flex items-center justify-center shrink-0">
                 <LogOut className="w-5 h-5" />

@@ -389,13 +389,15 @@ export function PCRFListPage({
                     <tr
                       key={p.id}
                       onClick={() => onOpenPCRF(p.id)}
-                      className="hover:bg-[#F8F9FA] transition-colors cursor-pointer"
+                      className="group ux-row-hover cursor-pointer"
                     >
                       <td className="py-3.5 px-6 font-mono text-xs font-bold text-[#222222] whitespace-nowrap tabular-nums">
                         {p.pcrfNo}
                       </td>
                       <td className="py-3.5 px-4">
-                        <p className="font-semibold text-[#222222]">{p.form1.partName}</p>
+                        <p className="font-semibold text-[#222222] group-hover:text-[#D97706] transition-colors">
+                          {p.form1.partName}
+                        </p>
                         <p className="text-xs text-[#606770] mt-0.5">
                           <span className="font-mono">{p.form1.partNo}</span> · {p.form1.customer}
                           {p.companyName ? ` · ${p.companyName}` : ''}
@@ -444,7 +446,7 @@ export function PCRFListPage({
                           className="btn-compact border border-[#D1D5DB] bg-white hover:border-[#F28C00] hover:text-[#D97706] text-[#222222]"
                         >
                           <span>Open</span>
-                          <ArrowUpRight className="w-3.5 h-3.5" />
+                          <ArrowUpRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
                         </button>
                       </td>
                     </tr>

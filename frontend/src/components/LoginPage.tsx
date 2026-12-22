@@ -99,15 +99,24 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
       {/* Left Brand Panel */}
       <section
         aria-label="Sakthi Auto Brand Panel"
-        className="lg:w-1/2 w-full min-h-[224px] lg:min-h-screen flex flex-col items-center justify-center px-8 py-8 relative overflow-hidden bg-[#121417]"
-        style={{
-          backgroundColor: '#121417',
-          backgroundImage:
-            'radial-gradient(circle at 14% 20%, rgba(242, 140, 0, 0.26) 0%, rgba(28, 26, 23, 0.94) 44%, #121417 100%)',
-        }}
+        className="lg:w-1/2 w-full min-h-[240px] lg:min-h-screen flex flex-col items-center justify-center px-8 py-8 relative overflow-hidden bg-[#121417]"
       >
-        <div className="flex flex-col items-center text-center max-w-sm z-10">
-          <div className="bg-white rounded-xl px-7 py-4 shadow-2xl mb-6 flex items-center justify-center">
+        <img
+          src="/assets/images/sakthi-login-foundry.jpg"
+          alt="Sakthi Auto automated iron casting foundry"
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 w-full h-full object-cover object-center opacity-45 scale-[1.01] transition-transform duration-700"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(circle at 22% 24%, rgba(242, 140, 0, 0.24) 0%, rgba(18, 20, 23, 0.80) 48%, rgba(14, 16, 19, 0.94) 100%)',
+          }}
+        />
+        <div className="flex flex-col items-center text-center max-w-sm z-10 ux-page-enter">
+          <div className="bg-white rounded-xl px-7 py-4 shadow-2xl mb-6 flex items-center justify-center transition-transform duration-300 hover:scale-[1.02]">
             {!logoLoadError ? (
               <img
                 src="/assets/aistudio/logo_981ee04d.png"

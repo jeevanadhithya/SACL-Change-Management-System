@@ -18,6 +18,20 @@ const TOKEN_STORAGE_KEY = 'sacl_pcms_token';
 const USER_STORAGE_KEY = 'sacl_pcms_user';
 
 let unauthorizedHandler: (() => void) | null = null;
+let unauthorizedNotified = false;
+
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+export function isUnauthorizedError(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 401;
+}
 
 const FORM_ROUTE_MAP: Record<FormIdentifier, string> = {
   form1: 'process-change-requisition-form',
@@ -39,6 +53,7 @@ export function getAuthToken(): string | null {
 
 export function setAuthToken(token: string | null) {
   if (token) {
+    unauthorizedNotified = false;
     localStorage.setItem(TOKEN_STORAGE_KEY, token);
   } else {
     localStorage.removeItem(TOKEN_STORAGE_KEY);
@@ -97,12 +112,16 @@ async function apiJson<T>(path: string, options?: RequestInit): Promise<T> {
   const payload = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 401 && path !== '/api/auth/login') {
+      const hadActiveToken = Boolean(getAuthToken());
       clearAuthSession();
-      if (unauthorizedHandler) {
-        unauthorizedHandler();
+      if (hadActiveToken && !unauthorizedNotified) {
+        unauthorizedNotified = true;
+        if (unauthorizedHandler) {
+          unauthorizedHandler();
+        }
       }
     }
-    throw new Error(payload.error || `Request failed (${res.status})`);
+    throw new ApiError(payload.error || `Request failed (${res.status})`, res.status);
   }
   return payload as T;
 }

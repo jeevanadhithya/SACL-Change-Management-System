@@ -190,12 +190,20 @@
     border: 1px solid var(--color-sakthi-border);
     border-radius: 10px;
     box-shadow: 0 1px 2px rgba(17, 24, 39, 0.03);
-    transition: border-color 150ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1);
+    transition:
+      border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+      box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
+      transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .surface-card-interactive:hover {
     border-color: #F28C00;
-    box-shadow: 0 4px 12px rgba(17, 24, 39, 0.06);
+    box-shadow: 0 8px 20px -6px rgba(17, 24, 39, 0.1), 0 2px 6px rgba(242, 140, 0, 0.08);
+    transform: translateY(-2px);
+  }
+
+  .surface-card-interactive:active {
+    transform: translateY(0px) scale(0.995);
   }
 
   .surface-header {
@@ -319,11 +327,21 @@
     white-space: nowrap;
     flex-shrink: 0;
     cursor: pointer;
-    transition: background-color 140ms ease, transform 100ms ease;
+    box-shadow: 0 1px 2px rgba(242, 140, 0, 0.25);
+    transition:
+      background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+      box-shadow 160ms cubic-bezier(0.16, 1, 0.3, 1),
+      transform 140ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .btn-primary:hover:not(:disabled) {
     background-color: var(--color-sakthi-orange-hover);
+    box-shadow: 0 4px 12px rgba(242, 140, 0, 0.28);
+    transform: translateY(-1px);
+  }
+
+  .btn-primary:active:not(:disabled) {
+    transform: translateY(0px) scale(0.98);
   }
 
   .btn-primary:disabled {
@@ -376,12 +394,20 @@
     white-space: nowrap;
     flex-shrink: 0;
     cursor: pointer;
-    transition: border-color 140ms ease, background-color 140ms ease;
+    transition:
+      border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+      background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+      transform 140ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .btn-secondary:hover:not(:disabled) {
     border-color: var(--color-sakthi-black);
     background-color: #F8F9FA;
+    transform: translateY(-1px);
+  }
+
+  .btn-secondary:active:not(:disabled) {
+    transform: translateY(0px) scale(0.98);
   }
 
   .btn-secondary:disabled {
@@ -748,3 +774,85 @@
   animation-fill-mode: forwards;
 }
 
+/* Minimalistic UX motion utilities (compositor-only, respects prefers-reduced-motion) */
+@keyframes ux-page-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ux-panel-pop {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ux-drawer-in {
+  from {
+    opacity: 0.7;
+    transform: translate3d(-100%, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ux-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.ux-page-enter {
+  animation: ux-page-enter 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ux-stagger > * {
+  animation: ux-page-enter 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.ux-stagger > *:nth-child(1) { animation-delay: 0ms; }
+.ux-stagger > *:nth-child(2) { animation-delay: 45ms; }
+.ux-stagger > *:nth-child(3) { animation-delay: 90ms; }
+.ux-stagger > *:nth-child(4) { animation-delay: 135ms; }
+
+.ux-panel-pop {
+  animation: ux-panel-pop 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ux-drawer-in {
+  animation: ux-drawer-in 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ux-fade-in {
+  animation: ux-fade-in 180ms ease-out both;
+}
+
+.ux-img-zoom img {
+  transition: transform 600ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ux-img-zoom:hover img {
+  transform: scale(1.035);
+}
+
+.ux-row-hover {
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+
+.ux-row-hover:hover {
+  background-color: #FFFBF5;
+}

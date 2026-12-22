@@ -3,6 +3,7 @@ import {
   api,
   clearAuthSession,
   getAuthToken,
+  isUnauthorizedError,
   setUnauthorizedHandler,
   type CreateCompanyAccountPayload,
   type CreateCompanyPayload,
@@ -173,10 +174,7 @@ export default function App() {
     setLoadingData(true);
     try {
       const canLoadUsers = activeUserRole === 'ADMIN' || activeUserRole === 'COMPANY';
-      const canLoadAudits =
-        activeUserRole === 'ADMIN' ||
-        activeUserRole === 'PLANT_HEAD' ||
-        activeUserRole === 'CFT_LEADER';
+      const canLoadAudits = activeUserRole === 'ADMIN' || activeUserRole === 'PLANT_HEAD';
 
       const [pcrfRes, notifRes, masterRes, usersRes, auditRes] = await Promise.all([
         api.getPCRFs(),
@@ -195,6 +193,7 @@ export default function App() {
       setUsers(usersRes.users);
       setAuditLogs(auditRes.auditLogs);
     } catch (err) {
+      if (isUnauthorizedError(err)) return;
       notifyError(err instanceof Error ? err.message : 'Failed to load data.');
     } finally {
       setLoadingData(false);
@@ -262,7 +261,9 @@ export default function App() {
       const { pcrf } = await api.saveForm(pcrfId, formKey, data, user.name, user.role);
       setPcrfs((prev) => prev.map((item) => (item.id === pcrf.id ? pcrf : item)));
     } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Save failed.');
+      if (!isUnauthorizedError(err)) {
+        notifyError(err instanceof Error ? err.message : 'Save failed.');
+      }
       throw err;
     }
   }
@@ -275,7 +276,9 @@ export default function App() {
       await loadWorkspaceData();
       notifySuccess('Submitted for approval.');
     } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Submission failed.');
+      if (!isUnauthorizedError(err)) {
+        notifyError(err instanceof Error ? err.message : 'Submission failed.');
+      }
       throw err;
     }
   }
@@ -704,9 +707,9 @@ export default function App() {
               )}
 
               {activeNav === 'audit-logs' &&
-                (user.role === 'ADMIN' ||
-                  user.role === 'PLANT_HEAD' ||
-                  user.role === 'CFT_LEADER') && <AuditLogsPage auditLogs={auditLogs} />}
+                (user.role === 'ADMIN' || user.role === 'PLANT_HEAD') && (
+                  <AuditLogsPage auditLogs={auditLogs} />
+                )}
 
               {activeNav === 'profile' && (
                 <ProfilePage
