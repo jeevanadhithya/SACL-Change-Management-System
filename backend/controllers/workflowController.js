@@ -4,7 +4,9 @@ const {
   STAGE_LABELS,
   STAGE_ORDER,
   canUserApproveFacilityTrack,
+  canUserReviewCftTrack,
   canUserSubmitStageForApproval,
+  doesStageRequireCftMemberReview,
   doesStageRequireInitiatorInput,
   getEffectiveStagePhase,
   getStageApproverLabel,
@@ -98,9 +100,52 @@ function getTrackStatus(form1, track) {
   return 'Pending';
 }
 
+const REQUIRED_CFT_MEMBER_APPROVALS = 2;
+
+function getTrackCftApprovals(form1, track) {
+  if (!form1) return [];
+  const raw = track === 'Foundry' ? form1.foundryCftMemberApprovals : form1.machineShopCftMemberApprovals;
+  if (Array.isArray(raw)) return raw;
+  const legacyStatus = track === 'Foundry' ? form1.foundryCftMemberStatus : form1.machineShopCftMemberStatus;
+  const legacySign = track === 'Foundry' ? form1.foundryCftMemberSign : form1.machineShopCftMemberSign;
+  if (legacyStatus === 'Recommended' && legacySign) {
+    return [
+      {
+        reviewerName: legacySign,
+        reviewedAt: (track === 'Foundry' ? form1.foundryCftMemberDate : form1.machineShopCftMemberDate) || '',
+        comments: (track === 'Foundry' ? form1.foundryCftMemberComments : form1.machineShopCftMemberComments) || '',
+      },
+    ];
+  }
+  return [];
+}
+
+function hasUserApprovedCftEntries(user, entries) {
+  if (!Array.isArray(entries) || entries.length === 0) return false;
+  const uEmpId = String(user?.employeeId || '').trim().toLowerCase();
+  const uId = String(user?.id || '').trim().toLowerCase();
+  const uName = String(user?.name || '').trim().toLowerCase();
+  return entries.some((entry) => {
+    const revId = String(entry?.reviewerId || '').trim().toLowerCase();
+    const revName = String(entry?.reviewerName || '').trim().toLowerCase();
+    if (revId && (revId === uEmpId || revId === uId)) return true;
+    return Boolean(uName && revName && revName === uName);
+  });
+}
+
 function stampCftMember(signatures, actorName, date) {
-  if (!Array.isArray(signatures)) return [];
-  const next = signatures.map((s) => ({ ...s }));
+  const defaultDepts = ['Foundry', 'Machine Shop', 'Quality Assurance', 'Engineering', 'Maintenance', 'Planning'];
+  const base =
+    Array.isArray(signatures) && signatures.length > 0
+      ? signatures
+      : defaultDepts.map((department, idx) => ({
+          slot: idx + 1,
+          name: '',
+          department,
+          signed: false,
+          date: '',
+        }));
+  const next = base.map((s) => ({ ...s }));
   const existingIdx = next.findIndex(
     (s) => (s.name || '').trim().toLowerCase() === actorName.trim().toLowerCase(),
   );
@@ -164,6 +209,12 @@ exports.submitStage = async (req, res) => {
     const stageLabel = STAGE_LABELS[existing.currentStage] || existing.currentStage;
     const approverLabel = getStageApproverLabel(existing.currentStage, existing.form1?.facilityScope);
 
+    const needsCft = doesStageRequireCftMemberReview(existing.currentStage);
+    const nextPhase = needsCft ? 'CFT_MEMBER_REVIEW' : 'AWAITING_APPROVAL';
+    const nextTargetLabel = needsCft
+      ? `${existing.form1?.facilityScope || 'Division'} CFT Members`
+      : approverLabel;
+
     const updatedWorkflow = (existing.workflow || []).map((st) =>
       st.key === existing.currentStage
         ? {
@@ -171,7 +222,7 @@ exports.submitStage = async (req, res) => {
             status: 'IN_PROGRESS',
             updatedAt: now,
             updatedBy: actorName,
-            comments: trimmedComments || `Submitted to ${approverLabel} for approval`,
+            comments: trimmedComments || `Submitted to ${nextTargetLabel} for review`,
           }
         : st,
     );
@@ -190,37 +241,77 @@ exports.submitStage = async (req, res) => {
         timestamp: new Date().toISOString(),
         actorName,
         actorRole,
-        action: `Submitted ${stageLabel} for ${approverLabel} approval`,
+        action: `Submitted ${stageLabel} to ${nextTargetLabel} for review`,
         stage: stageLabel,
         comments: trimmedComments || `${stageLabel} completed and submitted for review.`,
       },
       ...(existing.activityHistory || []),
     ];
 
-    await query(
-      `UPDATE dbo.ChangeRequests
-       SET stagePhase = N'AWAITING_APPROVAL',
-           overallStatus = @nextOverallStatus,
-           workflowJson = @workflowJson,
-           activityHistoryJson = @activityHistoryJson,
-           updatedAt = SYSUTCDATETIME()
-       WHERE id = @id`,
-      {
-        id: existing.id,
-        nextOverallStatus,
-        workflowJson: JSON.stringify(updatedWorkflow),
-        activityHistoryJson: JSON.stringify(updatedHistory),
-      },
-    );
+    const resetCftReview = needsCft
+      ? { status: 'Pending', comments: '', approvals: [], requiredCount: REQUIRED_CFT_MEMBER_APPROVALS }
+      : existing.cftMemberReview || { status: 'Pending', comments: '', approvals: [], requiredCount: REQUIRED_CFT_MEMBER_APPROVALS };
+
+    let resetForm1 = null;
+    if (existing.currentStage === 'PCRF' && existing.form1) {
+      resetForm1 = {
+        ...existing.form1,
+        foundryCftMemberStatus:
+          getTrackStatus(existing.form1, 'Foundry') === 'Approved' ? 'Recommended' : 'Pending',
+        foundryCftMemberApprovals:
+          getTrackStatus(existing.form1, 'Foundry') === 'Approved'
+            ? existing.form1.foundryCftMemberApprovals || []
+            : [],
+        machineShopCftMemberStatus:
+          getTrackStatus(existing.form1, 'Machine Shop') === 'Approved' ? 'Recommended' : 'Pending',
+        machineShopCftMemberApprovals:
+          getTrackStatus(existing.form1, 'Machine Shop') === 'Approved'
+            ? existing.form1.machineShopCftMemberApprovals || []
+            : [],
+      };
+    }
+
+    const dbOps = [
+      query(
+        `UPDATE dbo.ChangeRequests
+         SET stagePhase = @nextPhase,
+             overallStatus = @nextOverallStatus,
+             cftMemberReviewJson = @cftMemberReviewJson,
+             workflowJson = @workflowJson,
+             activityHistoryJson = @activityHistoryJson,
+             updatedAt = SYSUTCDATETIME()
+         WHERE id = @id`,
+        {
+          id: existing.id,
+          nextPhase,
+          nextOverallStatus,
+          cftMemberReviewJson: JSON.stringify(resetCftReview),
+          workflowJson: JSON.stringify(updatedWorkflow),
+          activityHistoryJson: JSON.stringify(updatedHistory),
+        },
+      ),
+    ];
+
+    if (resetForm1) {
+      dbOps.push(
+        query(
+          `UPDATE dbo.Form1_PCRF SET formDataJson = @formDataJson, updatedAt = SYSUTCDATETIME() WHERE pcrfId = @id`,
+          { id: existing.id, formDataJson: JSON.stringify(resetForm1) },
+        ),
+      );
+    }
 
     await Promise.all([
+      ...dbOps,
       createWorkflowNotification({
         type: 'Approval Required',
-        title: `${stageLabel} Ready for Approval`,
-        message: `${actorName} submitted ${stageLabel} for ${approverLabel} review.`,
+        title: needsCft
+          ? `${stageLabel} — CFT Review Required (0/${REQUIRED_CFT_MEMBER_APPROVALS})`
+          : `${stageLabel} Ready for Approval`,
+        message: `${actorName} submitted ${stageLabel} to ${nextTargetLabel}.`,
         pcrfId: existing.id,
         pcrfNo: existing.pcrfNo,
-        targetRoles: ['HOD', 'HOF', 'COF', 'CFT', 'CFT_LEADER', 'PLANT_HEAD', 'ADMIN'],
+        targetRoles: needsCft ? ['CFT', 'ADMIN'] : ['HOD', 'HOF', 'COF', 'CFT_LEADER', 'PLANT_HEAD', 'ADMIN'],
       }),
       recordAuditLog({
         actorId: actorEmpId,
@@ -228,8 +319,8 @@ exports.submitStage = async (req, res) => {
         actorRole,
         entityType: 'Workflow',
         entityId: existing.pcrfNo,
-        action: 'STAGE_SUBMITTED_FOR_APPROVAL',
-        details: `Submitted ${stageLabel} for ${approverLabel} approval.${trimmedComments ? ` ${trimmedComments}` : ''}`,
+        action: needsCft ? 'STAGE_SUBMITTED_TO_CFT' : 'STAGE_SUBMITTED_FOR_APPROVAL',
+        details: `Submitted ${stageLabel} to ${nextTargetLabel}.${trimmedComments ? ` ${trimmedComments}` : ''}`,
       }),
     ]);
 
@@ -238,6 +329,384 @@ exports.submitStage = async (req, res) => {
   } catch (err) {
     console.error('workflowController.submitStage error:', err);
     return res.status(500).json({ error: 'Unable to submit stage for approval.' });
+  }
+};
+
+exports.submitCftReview = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { decision, comments, facilityTrack } = req.body || {};
+    if (!['RECOMMEND', 'RETURN'].includes(decision)) {
+      return res.status(400).json({ error: 'Decision must be RECOMMEND or RETURN.' });
+    }
+    const actorRole = req.user?.role || 'EMPLOYEE';
+    if (actorRole !== 'CFT' && actorRole !== 'ADMIN') {
+      return res.status(403).json({ error: 'Only division CFT members or administrators can submit a CFT review.' });
+    }
+    const trimmedComments = String(comments || '').trim();
+    if (!trimmedComments) {
+      return res.status(400).json({ error: 'Review comments are required.' });
+    }
+
+    const existing = await fetchFullPCRF(id);
+    if (!existing) return res.status(404).json({ error: 'Change request not found.' });
+    if (getEffectiveStagePhase(existing) !== 'CFT_MEMBER_REVIEW') {
+      return res.status(400).json({ error: 'This request is not currently awaiting CFT member review.' });
+    }
+
+    const actorName = req.user?.name || 'CFT Member';
+    const actorEmpId = req.user?.employeeId || req.user?.id || 'SYSTEM';
+    const now = new Date().toISOString().slice(0, 10);
+    const stageLabel = STAGE_LABELS[existing.currentStage] || existing.currentStage;
+    const approverLabel = getStageApproverLabel(existing.currentStage, existing.form1?.facilityScope);
+    const requiredCount = existing.cftMemberReview?.requiredCount || REQUIRED_CFT_MEMBER_APPROVALS;
+
+    const form1Updated = existing.form1 ? { ...existing.form1 } : null;
+    let form2Updated = null;
+    let form3Updated = null;
+    let form4Updated = null;
+    let nextPhase = 'AWAITING_APPROVAL';
+    let nextStatus = existing.overallStatus;
+    let actionLabel = '';
+    let nextReviewSummary = {
+      status: decision === 'RECOMMEND' ? 'Recommended' : 'Returned',
+      reviewedBy: actorName,
+      reviewedAt: now,
+      comments: trimmedComments,
+      approvals: Array.isArray(existing.cftMemberReview?.approvals) ? existing.cftMemberReview.approvals : [],
+      requiredCount,
+    };
+
+    if (existing.currentStage === 'PCRF' && form1Updated) {
+      const requiredTracks = getRequiredTracks(form1Updated.facilityScope);
+      const pendingTracks = requiredTracks.filter((t) => {
+        const s = t === 'Foundry' ? form1Updated.foundryCftMemberStatus : form1Updated.machineShopCftMemberStatus;
+        return s !== 'Recommended' || getTrackCftApprovals(form1Updated, t).length < REQUIRED_CFT_MEMBER_APPROVALS;
+      });
+      const targetTrack =
+        facilityTrack && requiredTracks.includes(facilityTrack)
+          ? facilityTrack
+          : pendingTracks[0] || requiredTracks[0];
+
+      if (!canUserReviewCftTrack({ role: actorRole, facility: req.user?.facility }, targetTrack)) {
+        return res.status(403).json({ error: `You are not authorized to review the ${targetTrack} division.` });
+      }
+
+      if (decision === 'RECOMMEND') {
+        const existingEntries = getTrackCftApprovals(form1Updated, targetTrack);
+        if (
+          actorRole !== 'ADMIN' &&
+          hasUserApprovedCftEntries({ id: req.user?.id, employeeId: actorEmpId, name: actorName }, existingEntries)
+        ) {
+          return res.status(409).json({
+            error: `You have already submitted CFT Review (1/${REQUIRED_CFT_MEMBER_APPROVALS}). A second distinct CFT reviewer must complete review (2/${REQUIRED_CFT_MEMBER_APPROVALS}).`,
+          });
+        }
+        const nextApprovals = [
+          ...existingEntries,
+          {
+            reviewerId: actorEmpId,
+            reviewerName: actorName,
+            reviewedAt: now,
+            comments: trimmedComments,
+          },
+        ];
+        const trackComplete = nextApprovals.length >= REQUIRED_CFT_MEMBER_APPROVALS;
+        const combinedSign = nextApprovals.map((a) => `${a.reviewerName} (${a.reviewedAt})`).join(' & ');
+        const combinedComments = nextApprovals
+          .map((a, idx) => `${idx + 1}. ${a.reviewerName}: ${a.comments || 'Authorised'}`)
+          .join(' | ');
+
+        if (targetTrack === 'Foundry') {
+          form1Updated.foundryCftMemberApprovals = nextApprovals;
+          form1Updated.foundryCftMemberStatus = trackComplete ? 'Recommended' : 'Pending';
+          form1Updated.foundryCftMemberSign = combinedSign;
+          form1Updated.foundryCftMemberDate = now;
+          form1Updated.foundryCftMemberComments = combinedComments;
+        } else {
+          form1Updated.machineShopCftMemberApprovals = nextApprovals;
+          form1Updated.machineShopCftMemberStatus = trackComplete ? 'Recommended' : 'Pending';
+          form1Updated.machineShopCftMemberSign = combinedSign;
+          form1Updated.machineShopCftMemberDate = now;
+          form1Updated.machineShopCftMemberComments = combinedComments;
+        }
+        const remaining = requiredTracks.filter((t) => {
+          const s = t === 'Foundry' ? form1Updated.foundryCftMemberStatus : form1Updated.machineShopCftMemberStatus;
+          return s !== 'Recommended' || getTrackCftApprovals(form1Updated, t).length < REQUIRED_CFT_MEMBER_APPROVALS;
+        });
+        if (!trackComplete) {
+          nextPhase = 'CFT_MEMBER_REVIEW';
+          nextReviewSummary = {
+            status: 'Pending',
+            reviewedBy: actorName,
+            reviewedAt: now,
+            comments: `${targetTrack} CFT Review (${nextApprovals.length}/${REQUIRED_CFT_MEMBER_APPROVALS}) recorded. Awaiting second CFT reviewer.`,
+            approvals: nextApprovals,
+            requiredCount: REQUIRED_CFT_MEMBER_APPROVALS,
+          };
+          actionLabel = `${targetTrack} CFT Reviewer (${nextApprovals.length}/${REQUIRED_CFT_MEMBER_APPROVALS}) authorised ${stageLabel} — awaiting second CFT reviewer`;
+        } else if (remaining.length > 0) {
+          nextPhase = 'CFT_MEMBER_REVIEW';
+          nextReviewSummary = {
+            status: 'Pending',
+            reviewedBy: actorName,
+            reviewedAt: now,
+            comments: `${targetTrack} CFT Review (2/2) completed. Awaiting ${remaining.join(' & ')} CFT reviewers.`,
+            approvals: nextApprovals,
+            requiredCount: REQUIRED_CFT_MEMBER_APPROVALS,
+          };
+          actionLabel = `${targetTrack} CFT Review (2/2) completed — awaiting ${remaining.join(' & ')} CFT reviewers`;
+        } else {
+          nextPhase = 'AWAITING_APPROVAL';
+          nextReviewSummary = {
+            status: 'Recommended',
+            reviewedBy: nextApprovals.map((a) => a.reviewerName).join(', '),
+            reviewedAt: now,
+            comments: combinedComments,
+            approvals: nextApprovals,
+            requiredCount: REQUIRED_CFT_MEMBER_APPROVALS,
+          };
+          actionLabel = `CFT Members (${REQUIRED_CFT_MEMBER_APPROVALS}/${REQUIRED_CFT_MEMBER_APPROVALS}) authorised ${stageLabel} — forwarded to ${approverLabel} for approval`;
+        }
+      } else {
+        nextPhase = 'FILLING';
+        nextStatus = 'Returned';
+        if (targetTrack === 'Foundry') {
+          form1Updated.foundryCftMemberApprovals = [];
+          form1Updated.foundryCftMemberStatus = 'Returned';
+          form1Updated.foundryCftMemberSign = `${actorName} (${now})`;
+          form1Updated.foundryCftMemberDate = now;
+          form1Updated.foundryCftMemberComments = trimmedComments;
+        } else {
+          form1Updated.machineShopCftMemberApprovals = [];
+          form1Updated.machineShopCftMemberStatus = 'Returned';
+          form1Updated.machineShopCftMemberSign = `${actorName} (${now})`;
+          form1Updated.machineShopCftMemberDate = now;
+          form1Updated.machineShopCftMemberComments = trimmedComments;
+        }
+        nextReviewSummary = {
+          status: 'Returned',
+          reviewedBy: actorName,
+          reviewedAt: now,
+          comments: trimmedComments,
+          approvals: [],
+          requiredCount: REQUIRED_CFT_MEMBER_APPROVALS,
+        };
+        actionLabel = `${targetTrack} CFT Reviewer returned ${stageLabel} to initiator for revision`;
+      }
+    } else {
+      if (actorRole === 'CFT') {
+        const scope = existing.form1?.facilityScope || 'Machine Shop';
+        const fac = req.user?.facility || '';
+        const matchesScope =
+          scope === 'Foundry & Machine Shop' || fac === scope || fac === 'Corporate' || fac === 'Quality';
+        if (!matchesScope) {
+          return res.status(403).json({ error: `Your account is restricted to ${fac} division reviews.` });
+        }
+      }
+      if (decision === 'RECOMMEND') {
+        const existingEntries = Array.isArray(existing.cftMemberReview?.approvals)
+          ? existing.cftMemberReview.approvals
+          : [];
+        if (
+          actorRole !== 'ADMIN' &&
+          hasUserApprovedCftEntries({ id: req.user?.id, employeeId: actorEmpId, name: actorName }, existingEntries)
+        ) {
+          return res.status(409).json({
+            error: `You have already submitted CFT Review (1/${requiredCount}). A second distinct CFT reviewer must complete review (2/${requiredCount}).`,
+          });
+        }
+        const nextApprovals = [
+          ...existingEntries,
+          {
+            reviewerId: actorEmpId,
+            reviewerName: actorName,
+            reviewedAt: now,
+            comments: trimmedComments,
+          },
+        ];
+        const stageComplete = nextApprovals.length >= requiredCount;
+        if (!stageComplete) {
+          nextPhase = 'CFT_MEMBER_REVIEW';
+          nextReviewSummary = {
+            status: 'Pending',
+            reviewedBy: actorName,
+            reviewedAt: now,
+            comments: `CFT Review (${nextApprovals.length}/${requiredCount}) recorded by ${actorName}. Awaiting second CFT reviewer.`,
+            approvals: nextApprovals,
+            requiredCount,
+          };
+          actionLabel = `CFT Reviewer (${nextApprovals.length}/${requiredCount}) authorised ${stageLabel} — awaiting second CFT reviewer`;
+        } else {
+          nextPhase = 'AWAITING_APPROVAL';
+          nextReviewSummary = {
+            status: 'Recommended',
+            reviewedBy: nextApprovals.map((a) => a.reviewerName).join(', '),
+            reviewedAt: now,
+            comments: nextApprovals.map((a, idx) => `${idx + 1}. ${a.reviewerName}: ${a.comments || 'Authorised'}`).join(' | '),
+            approvals: nextApprovals,
+            requiredCount,
+          };
+          actionLabel = `CFT Members (${nextApprovals.length}/${requiredCount}) authorised ${stageLabel} — forwarded to ${approverLabel} for approval`;
+        }
+
+        if (existing.currentStage === 'FEASIBILITY' && existing.form2) {
+          form2Updated = {
+            ...existing.form2,
+            cftSignatures: stampCftMember(existing.form2.cftSignatures, actorName, now),
+          };
+        } else if (existing.currentStage === 'RISK_ANALYSIS' && existing.form3) {
+          form3Updated = {
+            ...existing.form3,
+            cftSignatures: stampCftMember(existing.form3.cftSignatures, actorName, now),
+          };
+        } else if (existing.currentStage === 'TIMING_PLAN' && existing.form4) {
+          const members = Array.isArray(existing.form4.cftMembers)
+            ? [...existing.form4.cftMembers]
+            : ['', '', '', '', '', ''];
+          const stampText = `${actorName} (${now})`;
+          if (!members.some((m) => String(m || '').toLowerCase().includes(actorName.toLowerCase()))) {
+            const emptySlot = members.findIndex((m) => !String(m || '').trim());
+            if (emptySlot !== -1) members[emptySlot] = stampText;
+          }
+          form4Updated = { ...existing.form4, cftMembers: members };
+        }
+      } else {
+        nextPhase = 'FILLING';
+        nextStatus = 'Returned';
+        nextReviewSummary = {
+          status: 'Returned',
+          reviewedBy: actorName,
+          reviewedAt: now,
+          comments: trimmedComments,
+          approvals: [],
+          requiredCount,
+        };
+        actionLabel = `CFT Reviewer returned ${stageLabel} to initiator for revision`;
+      }
+    }
+
+    const updatedWorkflow = (existing.workflow || []).map((st) =>
+      st.key === existing.currentStage
+        ? {
+            ...st,
+            status: decision === 'RETURN' ? 'RETURNED' : 'IN_PROGRESS',
+            updatedAt: now,
+            updatedBy: actorName,
+            comments: trimmedComments,
+          }
+        : st,
+    );
+
+    const updatedHistory = [
+      {
+        id: `act-${Date.now()}`,
+        timestamp: new Date().toISOString(),
+        actorName,
+        actorRole,
+        action: actionLabel,
+        stage: stageLabel,
+        comments: trimmedComments,
+      },
+      ...(existing.activityHistory || []),
+    ];
+
+    const writes = [
+      query(
+        `UPDATE dbo.ChangeRequests
+         SET stagePhase = @nextPhase,
+             overallStatus = @nextStatus,
+             cftMemberReviewJson = @cftMemberReviewJson,
+             workflowJson = @workflowJson,
+             activityHistoryJson = @activityHistoryJson,
+             updatedAt = SYSUTCDATETIME()
+         WHERE id = @id`,
+        {
+          id: existing.id,
+          nextPhase,
+          nextStatus,
+          cftMemberReviewJson: JSON.stringify(nextReviewSummary),
+          workflowJson: JSON.stringify(updatedWorkflow),
+          activityHistoryJson: JSON.stringify(updatedHistory),
+        },
+      ),
+    ];
+
+    if (form1Updated && existing.currentStage === 'PCRF') {
+      writes.push(
+        query(
+          `UPDATE dbo.Form1_PCRF SET formDataJson = @formDataJson, updatedAt = SYSUTCDATETIME() WHERE pcrfId = @id`,
+          { id: existing.id, formDataJson: JSON.stringify(form1Updated) },
+        ),
+      );
+    }
+    if (form2Updated) {
+      writes.push(
+        query(
+          `UPDATE dbo.Form2_Feasibility SET formDataJson = @formDataJson, updatedAt = SYSUTCDATETIME() WHERE pcrfId = @id`,
+          { id: existing.id, formDataJson: JSON.stringify(form2Updated) },
+        ),
+      );
+    }
+    if (form3Updated) {
+      writes.push(
+        query(
+          `UPDATE dbo.Form3_RiskAnalysis SET formDataJson = @formDataJson, updatedAt = SYSUTCDATETIME() WHERE pcrfId = @id`,
+          { id: existing.id, formDataJson: JSON.stringify(form3Updated) },
+        ),
+      );
+    }
+    if (form4Updated) {
+      writes.push(
+        query(
+          `UPDATE dbo.Form4_TimingPlan SET formDataJson = @formDataJson, updatedAt = SYSUTCDATETIME() WHERE pcrfId = @id`,
+          { id: existing.id, formDataJson: JSON.stringify(form4Updated) },
+        ),
+      );
+    }
+
+    const forwardedToLeader = nextPhase === 'AWAITING_APPROVAL';
+    writes.push(
+      createWorkflowNotification({
+        type: decision === 'RECOMMEND' ? 'Approval Required' : 'Returned for Correction',
+        title:
+          decision === 'RECOMMEND'
+            ? forwardedToLeader
+              ? `${stageLabel} — ${REQUIRED_CFT_MEMBER_APPROVALS}/${REQUIRED_CFT_MEMBER_APPROVALS} CFT Authorised (Ready for CFT Leader)`
+              : `${stageLabel} — CFT Review ${nextReviewSummary.approvals.length}/${requiredCount} Recorded`
+            : `${stageLabel} — Returned for Revision by CFT Reviewer`,
+        message: `${actorName}: ${trimmedComments}`,
+        pcrfId: existing.id,
+        pcrfNo: existing.pcrfNo,
+        targetRoles:
+          decision === 'RECOMMEND'
+            ? forwardedToLeader
+              ? ['CFT_LEADER', 'HOD', 'HOF', 'COF', 'PLANT_HEAD', 'ADMIN']
+              : ['CFT', 'ADMIN']
+            : ['EMPLOYEE', 'COMPANY', 'ADMIN'],
+      }),
+      recordAuditLog({
+        actorId: actorEmpId,
+        actorName,
+        actorRole,
+        entityType: 'Workflow',
+        entityId: existing.pcrfNo,
+        action:
+          decision === 'RECOMMEND'
+            ? forwardedToLeader
+              ? 'CFT_QUORUM_COMPLETED'
+              : 'CFT_MEMBER_REVIEW_1_OF_2'
+            : 'CFT_MEMBER_RETURNED',
+        details: `${actionLabel}. ${trimmedComments}`,
+      }),
+    );
+
+    await Promise.all(writes);
+    const updated = await fetchFullPCRF(existing.id);
+    return res.json({ pcrf: updated });
+  } catch (err) {
+    console.error('workflowController.submitCftReview error:', err);
+    return res.status(500).json({ error: 'Unable to submit CFT member review.' });
   }
 };
 
@@ -433,11 +902,15 @@ exports.submitDecision = async (req, res) => {
           form1Updated.cftCommentsFoundry = trimmedComments || 'Returned by Foundry CFT for correction.';
           form1Updated.cftFoundryFeasibility = 'Pending';
           form1Updated.foundryApprovalStatus = 'Pending';
+          form1Updated.foundryCftMemberStatus = 'Pending';
+          form1Updated.foundryCftMemberApprovals = [];
         } else {
           form1Updated.cftCommentsMachineShop =
             trimmedComments || 'Returned by Machine Shop CFT for correction.';
           form1Updated.cftMachineShopFeasibility = 'Pending';
           form1Updated.machineShopApprovalStatus = 'Pending';
+          form1Updated.machineShopCftMemberStatus = 'Pending';
+          form1Updated.machineShopCftMemberApprovals = [];
         }
       }
     }
@@ -517,8 +990,7 @@ exports.submitDecision = async (req, res) => {
       form4Updated = {
         ...existing.form4,
         goForNextPhase: 'Yes',
-        cftLeaderSign: actorRole === 'PLANT_HEAD' ? existing.form4.cftLeaderSign || stamp : stamp,
-        plantHeadSign: actorRole === 'PLANT_HEAD' ? stamp : existing.form4.plantHeadSign,
+        cftLeaderSign: stamp,
       };
     } else if (existing.currentStage === 'PTR' && decision === 'APPROVE' && existing.form6) {
       form6Updated = {
@@ -558,7 +1030,7 @@ exports.submitDecision = async (req, res) => {
         form1Updated = {
           ...form1Updated,
           internalApprovalStatus: 'Approved',
-          approvingAuthority: actorRole,
+          approvingAuthority: actorRole === 'PLANT_HEAD' ? 'Plant Head' : actorRole,
           approvingAuthoritySign: stamp,
           plantHeadApproval: 'Approved',
           plantHeadSign: stamp,
@@ -567,7 +1039,7 @@ exports.submitDecision = async (req, res) => {
       if (existing.form4) {
         form4Updated = {
           ...existing.form4,
-          plantHeadSign: existing.form4.plantHeadSign || stamp,
+          plantHeadSign: stamp,
         };
       }
     }
@@ -648,12 +1120,18 @@ exports.submitDecision = async (req, res) => {
       ...(existing.activityHistory || []),
     ];
 
+    const nextCftMemberReview =
+      decision === 'RETURN' || (decision === 'APPROVE' && nextStatus !== 'Closed')
+        ? { status: 'Pending', comments: '', approvals: [], requiredCount: REQUIRED_CFT_MEMBER_APPROVALS }
+        : existing.cftMemberReview || { status: 'Pending', comments: '', approvals: [], requiredCount: REQUIRED_CFT_MEMBER_APPROVALS };
+
     dbWrites.push(
       query(
         `UPDATE dbo.ChangeRequests
          SET currentStage = @nextStage,
              stagePhase = @nextStagePhase,
              overallStatus = @nextStatus,
+             cftMemberReviewJson = @cftMemberReviewJson,
              workflowJson = @workflowJson,
              activityHistoryJson = @activityHistoryJson,
              updatedAt = SYSUTCDATETIME()
@@ -663,6 +1141,7 @@ exports.submitDecision = async (req, res) => {
           nextStage,
           nextStagePhase,
           nextStatus,
+          cftMemberReviewJson: JSON.stringify(nextCftMemberReview),
           workflowJson: JSON.stringify(workflow),
           activityHistoryJson: JSON.stringify(history),
         },

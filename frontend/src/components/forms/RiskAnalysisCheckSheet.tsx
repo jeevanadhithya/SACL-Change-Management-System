@@ -69,12 +69,13 @@ const CATEGORY_PLACEHOLDERS: Record<
 };
 
 function normalizeFormData(data: Form3RiskAnalysis): Form3RiskAnalysis {
-  const activeRows = getActiveRiskRows(data.riskRows);
+  const activeRows = getActiveRiskRows(data?.riskRows);
   const stats = computeOverallRisk(activeRows);
   return {
     ...data,
     riskRows: activeRows,
-    overallRiskLevel: stats.evaluatedCount > 0 ? stats.overallRiskLevel : data.overallRiskLevel || 'L',
+    cftSignatures: Array.isArray(data?.cftSignatures) ? data.cftSignatures : [],
+    overallRiskLevel: stats.evaluatedCount > 0 ? stats.overallRiskLevel : data?.overallRiskLevel || 'L',
   };
 }
 

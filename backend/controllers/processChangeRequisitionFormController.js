@@ -150,65 +150,95 @@ exports.createPCRF = async (req, res) => {
     const actorRole = req.user?.role || 'EMPLOYEE';
     const resolvedFacilityScope = body.facilityScope || 'Machine Shop';
 
+    const defaultTargetFacility =
+      resolvedFacilityScope === 'Foundry'
+        ? 'F'
+        : resolvedFacilityScope === 'Machine Shop'
+        ? 'M'
+        : 'F&M';
+
+    const incomingRows = Array.isArray(body.particularsRows) && body.particularsRows.length > 0
+      ? body.particularsRows
+      : [
+          {
+            id: `part-${Date.now()}`,
+            particulars: (body.particulars || '').trim() || 'Process Parameter Modification',
+            customParticular: body.customParticular || '',
+            currentStatus: body.currentStatus || '',
+            changeRequired: body.changeRequired || body.reasonForChange,
+            targetFacility: defaultTargetFacility,
+          },
+        ];
+
+    const cleanedRows = incomingRows.map((row, idx) => ({
+      id: row?.id || `part-${Date.now()}-${idx + 1}`,
+      particulars: String(row?.particulars || '').trim() || 'Process Parameter Modification',
+      customParticular: String(row?.customParticular || ''),
+      currentStatus: String(row?.currentStatus || ''),
+      changeRequired: String(row?.changeRequired || ''),
+      targetFacility:
+        row?.targetFacility === 'F' || row?.targetFacility === 'M' || row?.targetFacility === 'F&M'
+          ? row.targetFacility
+          : defaultTargetFacility,
+    }));
+
+    const firstParticularLabel =
+      cleanedRows[0]?.particulars === 'Any Other' && cleanedRows[0]?.customParticular
+        ? cleanedRows[0].customParticular
+        : cleanedRows[0]?.particulars || 'Process Change';
+
     const form1 = {
       pcrfNo,
-      requisitionBy: actorName,
-      requisitionerSign: `${actorName} (${today})`,
+      requisitionBy: body.requisitionBy || actorName,
+      requisitionerSign: `${actorName} (${body.date || today})`,
       department: body.department || req.user?.department || '',
       requisitionerHodSign: '',
-      date: today,
+      date: body.date || today,
       customer: resolvedCustomer,
       partName: body.partName,
       partNo: body.partNo,
-      classifications: body.classifications?.length ? body.classifications : ['Method'],
+      classifications: Array.isArray(body.classifications) && body.classifications.length > 0
+        ? body.classifications
+        : ['Method'],
       changeType: resolvedChangeType,
       facilityScope: resolvedFacilityScope,
-      particularsRows: [
-        {
-          id: `part-${Date.now()}`,
-          particulars: (body.particulars || '').trim() || 'Process Parameter Modification',
-          currentStatus: body.currentStatus || 'Baseline process state',
-          changeRequired: body.changeRequired || body.reasonForChange,
-          targetFacility:
-            resolvedFacilityScope === 'Foundry'
-              ? 'F'
-              : resolvedFacilityScope === 'Machine Shop'
-              ? 'M'
-              : 'F&M',
-        },
-      ],
+      particularsRows: cleanedRows,
       reasonForChange: body.reasonForChange,
       reasonFacilityApplicable:
-        resolvedFacilityScope === 'Foundry'
+        body.reasonFacilityApplicable ||
+        (resolvedFacilityScope === 'Foundry'
           ? 'Foundry'
           : resolvedFacilityScope === 'Machine Shop'
           ? 'Machine Shop'
-          : 'Both',
+          : 'Both'),
       cftCommentsFoundry: '',
       cftFoundryFeasibility: 'Pending',
       cftLeaderFoundrySign: '',
       cftLeaderFoundryDate: '',
       foundryApprovalStatus: 'Pending',
+      foundryCftMemberStatus: 'Pending',
       cftCommentsMachineShop: '',
       cftMachineShopFeasibility: 'Pending',
       cftLeaderMachineShopSign: '',
       cftLeaderMachineShopDate: '',
       machineShopApprovalStatus: 'Pending',
+      machineShopCftMemberStatus: 'Pending',
       internalApprovalStatus: 'Pending',
       internalApprovalOtherText: '',
       approvingAuthority: '',
       approvingAuthoritySign: '',
       plantHeadApproval: 'Pending',
       plantHeadSign: '',
-      customerCommunicationDetail: '',
-      changeReflectionInSOP: false,
-      sopDocumentRef: '',
+      customerCommunicationDetail: String(body.customerCommunicationDetail || ''),
+      changeReflectionInSOP: Boolean(body.changeReflectionInSOP),
+      sopDocumentRef: String(body.sopDocumentRef || ''),
       forwardedTo:
-        resolvedFacilityScope === 'Foundry'
-          ? 'Foundry CFT / HOF'
+        body.forwardedTo ||
+        (resolvedFacilityScope === 'Foundry'
+          ? 'Foundry CFT Members → Foundry CFT Leader'
           : resolvedFacilityScope === 'Machine Shop'
-          ? 'Machine Shop CFT / HOD'
-          : 'Foundry & Machine Shop CFT',
+          ? 'Machine Shop CFT Members → Machine Shop CFT Leader'
+          : 'Foundry & Machine Shop CFT Members → CFT Leaders'),
     };
 
     const resolvedRev = (body.currentRevision || 'Rev 01').trim();
@@ -217,37 +247,191 @@ exports.createPCRF = async (req, res) => {
       ? `${body.partNo} / ${body.drawingNumber.trim()}`
       : body.partNo;
 
+    const emptyWeeks = () => Array.from({ length: 24 }, () => false);
+    const defaultCftSigs = [
+      'Foundry',
+      'Machine Shop',
+      'Quality Assurance',
+      'Engineering',
+      'Maintenance',
+      'Planning',
+    ].map((department, idx) => ({
+      slot: idx + 1,
+      name: '',
+      department,
+      signed: false,
+      date: '',
+    }));
+
     const synced = syncDownstreamFromPCRF(form1, {
-      form2: { slNo: pcrfNo, date: today, to: 'CFT', requirements: [], conclusion: 'PENDING', cftSignatures: [] },
-      form3: { date: today, riskRows: [], conclusion: 'Pending', overallRiskLevel: 'L', cftSignatures: [] },
+      form2: {
+        slNo: pcrfNo,
+        date: today,
+        from: form1.department,
+        to: 'CFT',
+        requirements: [],
+        additionalResourceRequirement: '',
+        conclusion: 'PENDING',
+        cftSignatures: defaultCftSigs,
+        comments: '',
+        forwardedTo: 'CFT Leader',
+        acknowledgementStatus: 'Pending',
+        acknowledgementDate: '',
+      },
+      form3: {
+        date: today,
+        riskRows: [],
+        conclusion: 'Pending',
+        overallRiskLevel: 'L',
+        cftSignatures: defaultCftSigs,
+      },
       form4: {
         projectName: `${resolvedCustomer} — ${body.partName}`,
         drawingPartNo: drawingAndPart,
-        revision: shortRev,
+        productName: body.partName,
+        customer: resolvedCustomer,
         preparedDate: today,
+        lastRevDate: today,
+        revision: shortRev,
+        productTypeFlags: resolvedChangeType === 'Product' ? ['A'] : ['B'],
+        monthLabels: ['M1', 'M2', 'M3', 'M4', 'M5', 'M6'],
+        customerTimelineWeeks: emptyWeeks(),
+        customerTimelineRemarks: '',
+        internalTimelineWeeks: emptyWeeks(),
+        internalTimelineRemarks: '',
+        tier2TimelineWeeks: emptyWeeks(),
+        tier2TimelineRemarks: '',
+        activities: [
+          ['Customer Enquiry', 'AA, A', false],
+          ['Receipt of 2D Drawing & 3D Model', 'AA, A, B, C', true],
+          ['Preliminary Assessment', 'AA, A', false],
+          ['Product Feasibility', 'AA, A, B, C', true],
+          ['Clarification required from customer (if any)', 'AA, A, B, C', false],
+          ['Cost Estimation', 'AA, A, B, C', false],
+          ['Quote submission', 'AA, A, B, C', false],
+          ['LOI / Purchase order', 'AA, A, B, C', true],
+          ['Team Feasibility Commitment', 'AA, A', false],
+          ['Contract review & Order acceptance', 'AA, A, B, C', false],
+        ].map(([activity, applicability, isCritical], idx) => ({
+          id: `tp-act-${idx + 1}`,
+          apqpPhase: 'I Phase',
+          activity,
+          applicability,
+          isCritical,
+          plannedWeeks: emptyWeeks(),
+          actualWeeks: emptyWeeks(),
+          remarks: '',
+        })),
+        reviewMode: ['Initial Plan'],
+        cftMembers: ['', '', '', '', '', ''],
+        remarks: '',
         goForNextPhase: 'Pending',
-        activities: [],
+        cftLeaderSign: '',
+        plantHeadSign: '',
       },
-      form5: { items: [], informedTo: {} },
-      form6: { revNumber: resolvedRev, ptr1: { sampleStatus: 'Pending' }, ptr2: { sampleStatus: 'Pending' }, ptr3: { sampleStatus: 'Pending' } },
-      form7: { revNumber: resolvedRev, submissionStatus: 'Pending' },
+      form5: {
+        productCode: body.partNo,
+        productDescription: body.partName,
+        customerName: resolvedCustomer,
+        customerPartNo: body.partNo,
+        changeCategoryType: 'Proc. Change',
+        items: [],
+        actualImplementationDate: '',
+        actionsOnStockProduced: '',
+        actionsOnToolings: '',
+        otherRemarks: '',
+        informedTo: {
+          customer: false,
+          marketing: false,
+          planning: false,
+          production: false,
+          qa: false,
+          qc: false,
+        },
+        cftCoreTeamNote: '',
+        preparedOnDate: today,
+        signOffs: [
+          { sign: '', name: '', title: '' },
+          { sign: '', name: '', title: '' },
+          { sign: '', name: '', title: '' },
+        ],
+      },
+      form6: {
+        date: today,
+        from: actorName,
+        department: form1.department,
+        to: 'CFT',
+        revNumber: resolvedRev,
+        requestDate: today,
+        requestSignature: '',
+        ptr1: { required: 'Yes', productionRunDate: '', quantityProduced: '', meetsDrawingReq: 'Pending', sampleSubmissionReq: 'No', sampleSubmittedDate: '', sampleStatus: 'Pending', actionPlanComments: '' },
+        ptr2: { required: 'No', productionRunDate: '', quantityProduced: '', meetsDrawingReq: 'Pending', sampleSubmissionReq: 'No', sampleSubmittedDate: '', sampleStatus: 'Pending', actionPlanComments: '' },
+        ptr3: { required: 'No', productionRunDate: '', quantityProduced: '', meetsDrawingReq: 'Pending', sampleSubmissionReq: 'No', sampleSubmittedDate: '', sampleStatus: 'Pending', actionPlanComments: '' },
+        coreTeamApprovals: ['Production', 'Quality', 'Tooling & Fixtures', 'Marketing', 'Maintenance'].map((department) => ({
+          department,
+          ptr1Status: 'Pending', ptr1Comment: '', ptr1Sign: '',
+          ptr2Status: 'Pending', ptr2Comment: '', ptr2Sign: '',
+          ptr3Status: 'Pending', ptr3Comment: '', ptr3Sign: '',
+        })),
+        cftComments: '',
+        breakPointDate: '',
+        invoiceDetails: '',
+        identificationOnPartBoxTrolley: '',
+      },
+      form7: {
+        date: today,
+        from: actorName,
+        department: form1.department,
+        to: 'CFT',
+        revNumber: resolvedRev,
+        requestDate: today,
+        requestSignature: '',
+        firstProductionRunDate: '',
+        quantityProduced: '',
+        cycleTimeProductionRate: '',
+        pfdNumber: '',
+        pfdRevNo: '',
+        pfdDate: '',
+        controlPlanNumber: '',
+        controlPlanRevNo: '',
+        controlPlanDate: '',
+        deviationsToProcessFlow: 'No',
+        processFlowDeviationNature: '',
+        deviationsToControlPlan: 'No',
+        controlPlanDeviationNature: '',
+        pswInternalApprovalDate: '',
+        submissionRequired: 'No',
+        submissionStatus: 'Pending',
+        productDispatchAuthBy: '',
+        coreTeamSignOffs: [
+          { sign: '', name: '', date: '' },
+          { sign: '', name: '', date: '' },
+          { sign: '', name: '', date: '' },
+        ],
+      },
     });
 
     await query(
       `INSERT INTO dbo.ChangeRequests
-        (id, pcrfNo, companyId, companyName, title, priority, createdBy, createdByEmployeeId, dueDate, currentStage, stagePhase, overallStatus, workflowJson, documentsJson, activityHistoryJson)
+        (id, pcrfNo, companyId, companyName, title, priority, createdBy, createdByEmployeeId, dueDate, currentStage, stagePhase, cftMemberReviewJson, overallStatus, workflowJson, documentsJson, activityHistoryJson)
        VALUES
-        (@id, @pcrfNo, @companyId, @companyName, @title, @priority, @createdBy, @createdByEmployeeId, @dueDate, N'PCRF', N'AWAITING_APPROVAL', N'In Review', @workflowJson, @documentsJson, @activityHistoryJson)`,
+        (@id, @pcrfNo, @companyId, @companyName, @title, @priority, @createdBy, @createdByEmployeeId, @dueDate, N'PCRF', N'CFT_MEMBER_REVIEW', @cftMemberReviewJson, N'In Review', @workflowJson, @documentsJson, @activityHistoryJson)`,
       {
         id,
         pcrfNo,
         companyId: resolvedCompanyId,
         companyName: resolvedCompanyName,
-        title: body.title || `${body.partName} — ${body.particulars || 'Process Change'}`,
+        title: body.title || `${body.partName} — ${firstParticularLabel}`,
         priority: body.priority || 'Normal',
         createdBy: actorName,
         createdByEmployeeId: actorEmpId,
         dueDate: body.dueDate || today,
+        cftMemberReviewJson: JSON.stringify({
+          status: 'Pending',
+          comments: '',
+          approvals: [],
+          requiredCount: 2,
+        }),
         workflowJson: JSON.stringify([
           { key: 'PCRF', label: 'Change Initiation', formCode: 'QF/07/MRO-15', status: 'IN_PROGRESS' },
           { key: 'FEASIBILITY', label: 'Feasibility Report', formCode: 'QF/07/MRO-02', status: 'PENDING' },
@@ -257,7 +441,7 @@ exports.createPCRF = async (req, res) => {
           { key: 'PTR', label: 'PTR Initiation', formCode: 'QF/07/MRO-16', status: 'PENDING' },
           { key: 'PPAP', label: 'PPAP Initiation', formCode: 'QF/07/MRO-05', status: 'PENDING' },
           { key: 'CLOSEOUT_SOPS', label: 'Update SOPs & Controls', formCode: 'QF/07/MRO-03', status: 'PENDING' },
-          { key: 'CLOSURE', label: 'Close & Record Impact', formCode: 'QF/07/MRO-15', status: 'PENDING' },
+          { key: 'CLOSURE', label: 'Plant Head Approval', formCode: 'QF/07/MRO-15', status: 'PENDING' },
         ]),
         documentsJson: JSON.stringify([]),
         activityHistoryJson: JSON.stringify([
@@ -266,7 +450,7 @@ exports.createPCRF = async (req, res) => {
             timestamp: new Date().toISOString(),
             actorName,
             actorRole,
-            action: `Raised Change Request ${pcrfNo}`,
+            action: `Raised Change Request ${pcrfNo} — routed to ${form1.forwardedTo}`,
             stage: 'Change Initiation',
             comments: body.reasonForChange,
           },
@@ -274,7 +458,7 @@ exports.createPCRF = async (req, res) => {
       },
     );
 
-    const requestTitle = body.title || `${body.partName} — ${body.particulars || 'Process Change'}`;
+    const requestTitle = body.title || `${body.partName} — ${firstParticularLabel}`;
 
     await Promise.all([
       query(`INSERT INTO dbo.Form1_PCRF (pcrfId, pcrfNo, formDataJson) VALUES (@id, @pcrfNo, @json)`, {
@@ -308,13 +492,13 @@ exports.createPCRF = async (req, res) => {
       }),
       query(
         `INSERT INTO dbo.Notifications (id, type, title, message, pcrfId, pcrfNo, targetRolesJson, isRead)
-         VALUES (@notifId, N'New Change Request', N'New Change Request Raised', @message, @pcrfId, @pcrfNo, @targetRolesJson, 0)`,
+         VALUES (@notifId, N'Approval Required', N'CFT Member Review Required', @message, @pcrfId, @pcrfNo, @targetRolesJson, 0)`,
         {
           notifId: `notif-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-          message: `${actorName} raised ${requestTitle} (${resolvedChangeType} · ${resolvedFacilityScope}) for ${resolvedCustomer}.`,
+          message: `${actorName} raised ${requestTitle} (${resolvedChangeType} · ${resolvedFacilityScope}) for ${resolvedCustomer}. Awaiting CFT Members review.`,
           pcrfId: id,
           pcrfNo,
-          targetRolesJson: JSON.stringify(['HOD', 'HOF', 'COF', 'CFT', 'CFT_LEADER', 'ADMIN', 'COMPANY']),
+          targetRolesJson: JSON.stringify(['CFT', 'ADMIN']),
         },
       ),
       recordAuditLog({

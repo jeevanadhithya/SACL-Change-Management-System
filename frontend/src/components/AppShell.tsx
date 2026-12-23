@@ -32,6 +32,10 @@ import type {
 import { RoleDisplayLabel } from './ui/StatusBadge';
 import { AppTooltip, NotificationHoverCard } from './ui/Tooltip';
 import { GlobalSearchBar } from './ui/GlobalSearchBar';
+import {
+  isRecordPendingApprovalForUser,
+  isRecordPendingCftReviewForUser,
+} from '../utils/workflow';
 
 export type NavSectionKey =
   | 'dashboard'
@@ -77,7 +81,7 @@ const NAV_ITEMS: NavItemConfig[] = [
     key: 'create-pcrf',
     label: 'New Change Request',
     icon: PlusCircle,
-    roles: ['ADMIN', 'EMPLOYEE', 'COMPANY', 'HOD', 'HOF', 'COF', 'CFT_LEADER'],
+    roles: ['ADMIN', 'EMPLOYEE', 'COMPANY'],
     group: 'Core',
   },
   {
@@ -98,7 +102,7 @@ const NAV_ITEMS: NavItemConfig[] = [
     key: 'forms-hub',
     label: 'Quality Forms',
     icon: ClipboardCheck,
-    roles: ['ADMIN', 'CFT_LEADER'],
+    roles: ['ADMIN'],
     group: 'Engineering & Forms',
   },
   {
@@ -264,45 +268,63 @@ export function AppShell({
     (n) => user.role === 'ADMIN' || user.role === 'COMPANY' || n.targetRoles.includes(user.role),
   );
   const unreadCount = roleNotifs.filter((n) => !n.read).length;
+  const pendingApprovalCount = pcrfs.filter(
+    (p) => isRecordPendingCftReviewForUser(user, p) || isRecordPendingApprovalForUser(user, p),
+  ).length;
 
   function renderSidebarContent(isMobile = false) {
     const isNarrow = collapsed && !isMobile;
     return (
       <div className="flex flex-col h-full bg-[#171717] text-white select-none border-r border-white/[0.08]">
-        {/* Brand Header */}
-        <div className="h-16 px-4 flex items-center justify-between gap-2 border-b border-white/[0.08] shrink-0">
-          <AppTooltip content="Dashboard" side="right" disabled={!isNarrow}>
-            <button
-              type="button"
-              onClick={() => {
-                onSelectNav('dashboard');
-                setMobileOpen(false);
-              }}
-              className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer rounded-md"
-            >
-              <div className="w-9 h-9 rounded-lg bg-white flex items-center justify-center shrink-0 p-1.5">
-                {!logoLoadError ? (
-                  <img
-                    src="/assets/aistudio/SakthiLogo_37b22494.png"
-                    alt="Sakthi Auto Trident"
-                    className="w-full h-full object-contain"
-                    referrerPolicy="no-referrer"
-                    onError={() => setLogoLoadError(true)}
-                  />
-                ) : (
-                  <svg viewBox="0 0 36 36" className="w-6 h-6" aria-label="Sakthi Auto Trident">
-                    <path
-                      d="M18 4v26M10 9c0 6 3 9 8 9s8-3 8-9M10 9l-2 2M26 9l2 2M18 4l-2 3h4l-2-3zM14 30h8"
-                      fill="none"
-                      stroke="#F28C00"
-                      strokeWidth="2.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
+        {/* Brand / Rail Header */}
+        <div
+          className={`h-16 flex items-center border-b border-white/[0.08] shrink-0 ${
+            isNarrow ? 'justify-center px-2' : 'justify-between gap-2 px-4'
+          }`}
+        >
+          {isNarrow ? (
+            <AppTooltip content="Expand sidebar" side="right" sideOffset={10}>
+              <button
+                type="button"
+                aria-label="Expand sidebar"
+                onClick={() => setCollapsed(false)}
+                className="w-10 h-10 rounded-xl flex items-center justify-center text-neutral-300 hover:text-white hover:bg-white/[0.1] transition-colors cursor-pointer"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
+            </AppTooltip>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectNav('dashboard');
+                  setMobileOpen(false);
+                }}
+                className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer rounded-md"
+              >
+                <div className="w-9 h-9 rounded-lg bg-white flex items-center justify-center shrink-0 p-1.5">
+                  {!logoLoadError ? (
+                    <img
+                      src="/assets/aistudio/SakthiLogo_37b22494.png"
+                      alt="Sakthi Auto Trident"
+                      className="w-full h-full object-contain"
+                      referrerPolicy="no-referrer"
+                      onError={() => setLogoLoadError(true)}
                     />
-                  </svg>
-                )}
-              </div>
-              {!isNarrow && (
+                  ) : (
+                    <svg viewBox="0 0 36 36" className="w-6 h-6" aria-label="Sakthi Auto Trident">
+                      <path
+                        d="M18 4v26M10 9c0 6 3 9 8 9s8-3 8-9M10 9l-2 2M26 9l2 2M18 4l-2 3h4l-2-3zM14 30h8"
+                        fill="none"
+                        stroke="#F28C00"
+                        strokeWidth="2.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  )}
+                </div>
                 <div className="min-w-0 leading-none">
                   <p className="text-[12.5px] leading-[14px] font-extrabold tracking-[0.06em] text-white whitespace-nowrap">
                     SAKTHI AUTO
@@ -314,83 +336,104 @@ export function AppShell({
                     Change Management
                   </p>
                 </div>
+              </button>
+              {!isMobile && (
+                <AppTooltip content="Collapse sidebar" side="right">
+                  <button
+                    type="button"
+                    aria-label="Collapse sidebar"
+                    onClick={() => setCollapsed(true)}
+                    className="w-8 h-8 rounded-full flex items-center justify-center text-neutral-400 hover:text-white hover:bg-white/[0.1] transition-colors cursor-pointer shrink-0"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                </AppTooltip>
               )}
-            </button>
-          </AppTooltip>
-          {!isMobile && (
-            <AppTooltip
-              content={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              side="right"
-            >
-              <button
-                type="button"
-                aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-                onClick={() => setCollapsed((c) => !c)}
-                className="w-8 h-8 rounded-full flex items-center justify-center text-neutral-400 hover:text-white hover:bg-white/[0.1] transition-colors cursor-pointer shrink-0"
-              >
-                {collapsed ? (
-                  <ChevronRight className="w-4 h-4" />
-                ) : (
-                  <ChevronLeft className="w-4 h-4" />
-                )}
-              </button>
-            </AppTooltip>
-          )}
-          {isMobile && (
-            <AppTooltip content="Close menu" side="left">
-              <button
-                type="button"
-                aria-label="Close navigation menu"
-                onClick={() => setMobileOpen(false)}
-                className="w-8 h-8 rounded-full flex items-center justify-center text-neutral-400 hover:text-white hover:bg-white/[0.1] cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </AppTooltip>
+              {isMobile && (
+                <AppTooltip content="Close menu" side="left">
+                  <button
+                    type="button"
+                    aria-label="Close navigation menu"
+                    onClick={() => setMobileOpen(false)}
+                    className="w-8 h-8 rounded-full flex items-center justify-center text-neutral-400 hover:text-white hover:bg-white/[0.1] cursor-pointer"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </AppTooltip>
+              )}
+            </>
           )}
         </div>
 
         {/* Navigation List */}
         <nav
           aria-label="Primary Sidebar"
-          className="flex-1 overflow-y-auto no-scrollbar px-3 py-5 space-y-5"
+          className={`flex-1 overflow-y-auto no-scrollbar ${
+            isNarrow ? 'px-2 py-4 space-y-3' : 'px-3 py-5 space-y-5'
+          }`}
         >
           {groups.map((group, groupIndex) => {
             const groupItems = visibleItems.filter((item) => item.group === group);
             if (groupItems.length === 0) return null;
             return (
-              <div key={group} className={groupIndex > 0 ? 'pt-4 border-t border-white/[0.07]' : ''}>
+              <div
+                key={group}
+                className={
+                  groupIndex > 0
+                    ? isNarrow
+                      ? 'pt-3 border-t border-white/[0.08]'
+                      : 'pt-4 border-t border-white/[0.07]'
+                    : ''
+                }
+              >
                 {!isNarrow && (
                   <p className="px-3 mb-2 text-[11px] leading-4 font-bold tracking-[0.08em] text-neutral-400 uppercase">
                     {group}
                   </p>
                 )}
-                <div className="space-y-1">
+                <div className={isNarrow ? 'space-y-1.5 flex flex-col items-center' : 'space-y-1'}>
                   {groupItems.map((item) => {
                     const Icon = item.icon;
                     const isActive =
                       activeNav === item.key ||
                       (item.key === 'companies' && activeNav === 'add-company');
+                    const itemCount =
+                      item.key === 'approvals'
+                        ? pendingApprovalCount
+                        : item.key === 'notifications'
+                          ? unreadCount
+                          : 0;
+                    const tooltipText =
+                      itemCount > 0 ? `${item.label} (${itemCount})` : item.label;
                     return (
                       <AppTooltip
                         key={item.key}
-                        content={item.label}
+                        content={tooltipText}
                         side="right"
                         sideOffset={10}
                         disabled={!isNarrow}
                       >
                         <button
                           type="button"
+                          aria-label={isNarrow ? item.label : undefined}
                           aria-current={isActive ? 'page' : undefined}
                           onClick={() => {
                             onSelectNav(item.key);
                             setMobileOpen(false);
                           }}
-                          className={`group w-full min-h-[40px] py-2 flex items-center gap-3 px-3 rounded-lg text-[13px] leading-5 text-left transition-all duration-150 cursor-pointer active:scale-[0.98] ${
-                            isActive
-                              ? 'bg-[#F28C00] text-white font-semibold shadow-sm'
-                              : 'text-neutral-300 font-medium hover:text-white hover:bg-white/[0.08]'
-                          } ${isNarrow ? 'justify-center px-0' : ''}`}
+                          className={`group flex items-center text-[13px] leading-5 transition-all duration-150 cursor-pointer active:scale-[0.98] ${
+                            isNarrow
+                              ? `w-10 h-10 justify-center rounded-xl ${
+                                  isActive
+                                    ? 'bg-[#F28C00] text-white shadow-sm'
+                                    : 'text-neutral-400 hover:text-white hover:bg-white/[0.08]'
+                                }`
+                              : `w-full min-h-[40px] py-2 gap-3 px-3 rounded-lg text-left ${
+                                  isActive
+                                    ? 'bg-[#F28C00] text-white font-semibold shadow-sm'
+                                    : 'text-neutral-300 font-medium hover:text-white hover:bg-white/[0.08]'
+                                }`
+                          }`}
                         >
                           <span className="relative flex items-center justify-center shrink-0">
                             <Icon
@@ -398,11 +441,22 @@ export function AppShell({
                                 isActive ? 'text-white' : 'text-neutral-400 group-hover:text-white'
                               }`}
                             />
+                            {isNarrow && itemCount > 0 && (
+                              <span
+                                className={`absolute -top-2 -right-2 min-w-[16px] h-4 px-1 inline-flex items-center justify-center rounded-[4px] text-[9.5px] leading-none font-mono font-bold tabular-nums ring-2 ring-[#171717] ${
+                                  isActive
+                                    ? 'bg-[#171717] text-white'
+                                    : 'bg-[#F28C00] text-white'
+                                }`}
+                              >
+                                {itemCount > 99 ? '99+' : itemCount}
+                              </span>
+                            )}
                           </span>
                           {!isNarrow && (
                             <span className="truncate whitespace-nowrap flex-1">{item.label}</span>
                           )}
-                          {item.key === 'notifications' && unreadCount > 0 && !isNarrow && (
+                          {!isNarrow && itemCount > 0 && (
                             <span
                               className={`ml-auto min-w-[20px] h-5 px-1.5 inline-flex items-center justify-center rounded-[4px] text-[11px] leading-none font-mono font-semibold tabular-nums shrink-0 ${
                                 isActive
@@ -410,7 +464,7 @@ export function AppShell({
                                   : 'bg-[#F28C00] text-white'
                               }`}
                             >
-                              {unreadCount > 99 ? '99+' : unreadCount}
+                              {itemCount > 99 ? '99+' : itemCount}
                             </span>
                           )}
                         </button>
@@ -424,9 +478,49 @@ export function AppShell({
         </nav>
 
         {/* Account Footer */}
-        <div className="p-3.5 border-t border-white/[0.08] bg-[#111111] shrink-0">
-          <div className={`flex items-center gap-2 ${isNarrow ? 'justify-center' : ''}`}>
-            <AppTooltip content="My Profile" side="right" disabled={!isNarrow}>
+        <div
+          className={`border-t border-white/[0.08] bg-[#111111] shrink-0 ${
+            isNarrow ? 'p-2.5 flex flex-col items-center gap-2' : 'p-3.5'
+          }`}
+        >
+          {isNarrow ? (
+            <>
+              <AppTooltip content={`My Profile · ${user.name}`} side="right" sideOffset={10}>
+                <button
+                  type="button"
+                  aria-label="Open My Profile"
+                  onClick={() => {
+                    onSelectNav('profile');
+                    setMobileOpen(false);
+                  }}
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+                    activeNav === 'profile' ? 'bg-white/12' : 'hover:bg-white/[0.08]'
+                  }`}
+                >
+                  <div className="w-8 h-8 rounded-full bg-[#222222] border border-[#F28C00]/60 flex items-center justify-center text-[11px] font-bold text-[#F28C00] font-mono">
+                    {user.avatarInitials ||
+                      user.name
+                        .split(' ')
+                        .map((p) => p[0])
+                        .join('')
+                        .slice(0, 2)
+                        .toUpperCase()}
+                  </div>
+                </button>
+              </AppTooltip>
+              <AppTooltip content="Sign out" side="right" sideOffset={10}>
+                <button
+                  type="button"
+                  aria-label="Sign out"
+                  onClick={() => setLogoutConfirmOpen(true)}
+                  className="w-10 h-10 flex items-center justify-center rounded-xl text-neutral-400 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
+                >
+                  <LogOut className="w-4 h-4" />
+                </button>
+              </AppTooltip>
+            </>
+          ) : (
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 aria-label="Open My Profile"
@@ -436,7 +530,7 @@ export function AppShell({
                 }}
                 className={`flex items-center gap-3 min-w-0 flex-1 text-left rounded-lg p-1.5 -m-1 transition-colors cursor-pointer ${
                   activeNav === 'profile' ? 'bg-white/12' : 'hover:bg-white/[0.08]'
-                } ${isNarrow ? 'justify-center flex-none' : ''}`}
+                }`}
               >
                 <div className="w-9 h-9 rounded-full bg-[#222222] border border-[#F28C00]/50 flex items-center justify-center text-xs font-bold text-[#F28C00] shrink-0 font-mono">
                   {user.avatarInitials ||
@@ -447,21 +541,17 @@ export function AppShell({
                       .slice(0, 2)
                       .toUpperCase()}
                 </div>
-                {!isNarrow && (
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[13px] leading-5 font-semibold text-white truncate">
-                      {user.name}
-                    </p>
-                    <p className="text-[11px] leading-4 text-neutral-400 truncate">
-                      {user.companyCode
-                        ? `${user.companyCode} · Company`
-                        : `${user.username || user.employeeId} · ${RoleDisplayLabel(user.role)}`}
-                    </p>
-                  </div>
-                )}
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13px] leading-5 font-semibold text-white truncate">
+                    {user.name}
+                  </p>
+                  <p className="text-[11px] leading-4 text-neutral-400 truncate">
+                    {user.companyCode
+                      ? `${user.companyCode} · Company`
+                      : `${user.username || user.employeeId} · ${RoleDisplayLabel(user.role)}`}
+                  </p>
+                </div>
               </button>
-            </AppTooltip>
-            {!isNarrow && (
               <AppTooltip content="Sign out" side="top">
                 <button
                   type="button"
@@ -472,19 +562,7 @@ export function AppShell({
                   <LogOut className="w-4 h-4" />
                 </button>
               </AppTooltip>
-            )}
-          </div>
-          {isNarrow && (
-            <AppTooltip content="Sign out" side="right">
-              <button
-                type="button"
-                aria-label="Sign out"
-                onClick={() => setLogoutConfirmOpen(true)}
-                className="mt-2 w-full h-9 flex items-center justify-center rounded-full text-neutral-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-              >
-                <LogOut className="w-4 h-4" />
-              </button>
-            </AppTooltip>
+            </div>
           )}
         </div>
       </div>
@@ -493,10 +571,10 @@ export function AppShell({
 
   return (
     <div className="min-h-screen flex bg-[#F5F6F7] text-[#222222]">
-      {/* Desktop Sidebar (260px / 72px) */}
+      {/* Desktop Sidebar (260px / 68px) */}
       <aside
         className={`hidden lg:block shrink-0 transition-all duration-200 no-print ${
-          collapsed ? 'w-[72px]' : 'w-[260px]'
+          collapsed ? 'w-[68px]' : 'w-[260px]'
         }`}
       >
         <div className="sticky top-0 h-screen">{renderSidebarContent(false)}</div>

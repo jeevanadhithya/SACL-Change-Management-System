@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Clock, Save } from 'lucide-react';
-import type { Form4TimingPlan, UserAccount } from '../../types/pcms';
+import type { Form4TimingPlan, UserAccount, WorkflowStageKey } from '../../types/pcms';
 
 interface TimingPlanProps {
   data: Form4TimingPlan;
   currentUser?: UserAccount;
+  currentStage?: WorkflowStageKey;
+  overallStatus?: string;
   saving: boolean;
   readOnly?: boolean;
   onSave: (updated: Form4TimingPlan) => Promise<void>;
@@ -16,16 +18,72 @@ function buildWeeksArray(count: number): boolean[] {
   return Array.from({ length: 24 }, (_, idx) => idx < clamped);
 }
 
+function normalizeWeeksArray(value: unknown): boolean[] {
+  if (Array.isArray(value)) {
+    return Array.from({ length: 24 }, (_, idx) => Boolean(value[idx]));
+  }
+  return buildWeeksArray(0);
+}
+
+function normalizeTimingPlan(raw: Partial<Form4TimingPlan> | undefined | null): Form4TimingPlan {
+  const src = raw || {};
+  const activities = Array.isArray(src.activities)
+    ? src.activities.map((act, idx) => ({
+        id: act?.id || `tp-act-${idx + 1}`,
+        apqpPhase: act?.apqpPhase || 'I Phase',
+        activity: act?.activity || `Activity ${idx + 1}`,
+        applicability: act?.applicability || '',
+        isCritical: Boolean(act?.isCritical),
+        plannedWeeks: normalizeWeeksArray(act?.plannedWeeks),
+        actualWeeks: normalizeWeeksArray(act?.actualWeeks),
+        remarks: act?.remarks || '',
+      }))
+    : [];
+  const monthLabels = Array.isArray(src.monthLabels) && src.monthLabels.length === 6
+    ? src.monthLabels.map((m) => String(m ?? ''))
+    : ['', '', '', '', '', ''];
+  const cftMembers = Array.from({ length: 6 }, (_, idx) =>
+    Array.isArray(src.cftMembers) ? String(src.cftMembers[idx] ?? '') : '',
+  );
+  return {
+    projectName: src.projectName || '',
+    drawingPartNo: src.drawingPartNo || '',
+    productName: src.productName || '',
+    customer: src.customer || '',
+    preparedDate: src.preparedDate || '',
+    lastRevDate: src.lastRevDate || '',
+    revision: src.revision || '',
+    productTypeFlags: Array.isArray(src.productTypeFlags) ? src.productTypeFlags : [],
+    monthLabels,
+    customerTimelineWeeks: normalizeWeeksArray(src.customerTimelineWeeks),
+    customerTimelineRemarks: src.customerTimelineRemarks || '',
+    internalTimelineWeeks: normalizeWeeksArray(src.internalTimelineWeeks),
+    internalTimelineRemarks: src.internalTimelineRemarks || '',
+    tier2TimelineWeeks: normalizeWeeksArray(src.tier2TimelineWeeks),
+    tier2TimelineRemarks: src.tier2TimelineRemarks || '',
+    activities,
+    reviewMode: Array.isArray(src.reviewMode) ? src.reviewMode : [],
+    cftMembers,
+    remarks: src.remarks || '',
+    goForNextPhase:
+      src.goForNextPhase === 'Yes' || src.goForNextPhase === 'No' ? src.goForNextPhase : 'Pending',
+    cftLeaderSign: src.cftLeaderSign || '',
+    plantHeadSign: src.plantHeadSign || '',
+  };
+}
+
 export function TimingPlan({
   data,
+  currentStage,
+  overallStatus,
   saving,
   readOnly = false,
   onSave,
 }: TimingPlanProps) {
-  const [form, setForm] = useState<Form4TimingPlan>(data);
+  const [form, setForm] = useState<Form4TimingPlan>(() => normalizeTimingPlan(data));
 
   useEffect(() => {
-    setForm(data);
+    setForm(normalizeTimingPlan(data));
   }, [data]);
 
   function updateActivityWeekCount(
@@ -42,34 +100,40 @@ export function TimingPlan({
   }
 
   function toggleFlag(flag: 'AA' | 'A' | 'B' | 'C') {
-    setForm((prev) => ({
-      ...prev,
-      productTypeFlags: prev.productTypeFlags.includes(flag)
-        ? prev.productTypeFlags.filter((f) => f !== flag)
-        : [...prev.productTypeFlags, flag],
-    }));
+    setForm((prev) => {
+      const flags = Array.isArray(prev.productTypeFlags) ? prev.productTypeFlags : [];
+      return {
+        ...prev,
+        productTypeFlags: flags.includes(flag)
+          ? flags.filter((f) => f !== flag)
+          : [...flags, flag],
+      };
+    });
   }
 
   function toggleReviewMode(mode: 'Initial Plan' | 'Actual Status' | 'Plan for Remaining') {
-    setForm((prev) => ({
-      ...prev,
-      reviewMode: prev.reviewMode.includes(mode)
-        ? prev.reviewMode.filter((m) => m !== mode)
-        : [...prev.reviewMode, mode],
-    }));
+    setForm((prev) => {
+      const modes = Array.isArray(prev.reviewMode) ? prev.reviewMode : [];
+      return {
+        ...prev,
+        reviewMode: modes.includes(mode)
+          ? modes.filter((m) => m !== mode)
+          : [...modes, mode],
+      };
+    });
   }
 
-  const totalPlanned = form.activities.reduce(
-    (sum, a) => sum + a.plannedWeeks.filter(Boolean).length,
+  const totalPlanned = (form.activities || []).reduce(
+    (sum, a) => sum + (Array.isArray(a.plannedWeeks) ? a.plannedWeeks.filter(Boolean).length : 0),
     0,
   );
-  const totalActual = form.activities.reduce(
-    (sum, a) => sum + a.actualWeeks.filter(Boolean).length,
+  const totalActual = (form.activities || []).reduce(
+    (sum, a) => sum + (Array.isArray(a.actualWeeks) ? a.actualWeeks.filter(Boolean).length : 0),
     0,
   );
-  const completedCount = form.activities.filter((a) => {
-    const p = a.plannedWeeks.filter(Boolean).length;
-    const ac = a.actualWeeks.filter(Boolean).length;
+  const completedCount = (form.activities || []).filter((a) => {
+    const p = Array.isArray(a.plannedWeeks) ? a.plannedWeeks.filter(Boolean).length : 0;
+    const ac = Array.isArray(a.actualWeeks) ? a.actualWeeks.filter(Boolean).length : 0;
     return p > 0 && ac >= p;
   }).length;
 
@@ -195,7 +259,7 @@ export function TimingPlan({
               <span className="field-label">Classification (AA/A New · B/C Change)</span>
               <div className="inline-flex w-full rounded-md border border-[#D1D5DB] overflow-hidden bg-white">
                 {(['AA', 'A', 'B', 'C'] as const).map((flag, idx) => {
-                  const active = form.productTypeFlags.includes(flag);
+                  const active = (form.productTypeFlags || []).includes(flag);
                   return (
                     <button
                       key={flag}
@@ -295,9 +359,9 @@ export function TimingPlan({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E5E7EB]">
-                {form.activities.map((act) => {
-                  const pCount = act.plannedWeeks.filter(Boolean).length;
-                  const aCount = act.actualWeeks.filter(Boolean).length;
+                {(form.activities || []).map((act) => {
+                  const pCount = (act.plannedWeeks || []).filter(Boolean).length;
+                  const aCount = (act.actualWeeks || []).filter(Boolean).length;
                   return (
                     <tr key={act.id} className="hover:bg-[#F8F9FA] transition-colors">
                       <td className="py-2.5 px-6 font-semibold text-[#222222]">
@@ -382,7 +446,7 @@ export function TimingPlan({
                 >
                   <input
                     type="checkbox"
-                    checked={form.reviewMode.includes(m)}
+                    checked={(form.reviewMode || []).includes(m)}
                     onChange={() => toggleReviewMode(m)}
                     className="accent-[#F28C00]"
                   />
@@ -472,22 +536,43 @@ export function TimingPlan({
               </div>
               <div>
                 <span className="field-label">Plant Head Approval (Name &amp; Date)</span>
-                <div
-                  className={`min-h-[38px] px-3 py-2 rounded-md border text-xs flex items-center gap-2 ${
-                    form.plantHeadSign
-                      ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900 font-semibold'
-                      : 'bg-[#F8F9FA] border-[#E5E7EB] text-[#606770]'
-                  }`}
-                >
-                  {form.plantHeadSign ? (
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  ) : (
-                    <Clock className="w-3.5 h-3.5 text-[#606770] shrink-0" />
-                  )}
-                  <span className="truncate">
-                    {form.plantHeadSign || 'Pending Plant Head Approval'}
-                  </span>
-                </div>
+                {(() => {
+                  const isClosedWithSign =
+                    Boolean(form.plantHeadSign?.trim()) &&
+                    (!overallStatus || overallStatus === 'Closed' || currentStage === 'CLOSURE');
+                  const awaitingPlantHead =
+                    currentStage === 'CLOSURE' &&
+                    overallStatus !== 'Closed' &&
+                    overallStatus !== 'Rejected';
+                  return (
+                    <div
+                      className={`min-h-[38px] px-3 py-2 rounded-md border text-xs flex items-center gap-2 ${
+                        isClosedWithSign
+                          ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900 font-semibold'
+                          : awaitingPlantHead
+                            ? 'bg-[#FFF7ED] border-[#FED7AA] text-[#B45309] font-semibold'
+                            : 'bg-[#F8F9FA] border-[#E5E7EB] text-[#606770]'
+                      }`}
+                    >
+                      {isClosedWithSign ? (
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      ) : (
+                        <Clock
+                          className={`w-3.5 h-3.5 shrink-0 ${
+                            awaitingPlantHead ? 'text-[#D97706]' : 'text-[#606770]'
+                          }`}
+                        />
+                      )}
+                      <span className="truncate">
+                        {isClosedWithSign
+                          ? form.plantHeadSign
+                          : awaitingPlantHead
+                            ? 'Awaiting Plant Head Final Approval'
+                            : 'Awaiting Forms 1–7 Completion'}
+                      </span>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           </div>

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  applyCftMemberReview,
   applyWorkflowDecision,
   canAdvancePTRStage,
   canUserApproveFacilityTrack,
@@ -8,6 +9,7 @@ import {
   canUserEditStageForm,
   canUserRaiseChangeType,
   canUserRaiseFacilityScope,
+  canUserReviewCftTrack,
   canUserSubmitStageForApproval,
   computeChecklistProgress,
   computeOverallRisk,
@@ -22,8 +24,14 @@ import {
   getAllowedChangeTypes,
   getAllowedFacilityScopes,
   getEffectiveStagePhase,
+  getPendingCftReviewTracks,
   getPendingFacilityTracks,
+  getStageCftReviewProgress,
+  hasUserApprovedCftEntries,
+  isInitiatorOwner,
   isRecordPendingApprovalForUser,
+  isRecordPendingCftReviewForUser,
+  normalizeChangeRequestRecord,
   submitStageForApproval,
   syncInterconnectedFields,
 } from './workflow';
@@ -315,6 +323,9 @@ test('RBAC and MCMS 7-stage + 3 CFT decision gate workflow progression work as e
   assert.equal(canUserApproveStage('EMPLOYEE', 'PCRF'), false);
   assert.equal(canUserApproveStage('HOD', 'PCRF'), true);
   assert.equal(canUserApproveStage('PLANT_HEAD', 'CLOSURE'), true);
+  assert.equal(canUserApproveStage('PLANT_HEAD', 'PCRF'), false);
+  assert.equal(canUserApproveStage('PLANT_HEAD', 'TIMING_PLAN'), false);
+  assert.equal(canUserApproveStage('PLANT_HEAD', 'PPAP'), false);
   assert.equal(canUserApproveStage('HOF', 'FEASIBILITY'), false);
   assert.equal(canUserApproveStage('COF', 'FEASIBILITY'), true);
   assert.equal(canUserApproveStage('CFT_LEADER', 'CLOSEOUT_SOPS'), true);
@@ -472,7 +483,7 @@ test('Foundry-only and Machine Shop-only Stage 1 requisitions route and advance 
   assert.equal(foundryDone.form1.cftLeaderMachineShopSign, '');
 });
 
-test('Turn-based workflow returns control to Employee after each approval and prevents continuous CFT approval loop', () => {
+test('Turn-based workflow routes Initiator -> 2 CFT Reviewers -> CFT Leader -> next stage Initiator (FILLING)', () => {
   const employee: UserAccount = {
     id: 'u-emp',
     employeeId: 'EMP101',
@@ -484,6 +495,39 @@ test('Turn-based workflow returns control to Employee after each approval and pr
     department: 'Machine Shop',
     facility: 'Machine Shop',
     title: 'Process Engineer',
+    active: true,
+  };
+  const otherEmployee: UserAccount = {
+    ...employee,
+    id: 'u-emp-2',
+    employeeId: 'EMP999',
+    username: 'emp999',
+    name: 'Another Engineer',
+  };
+  const cftReviewer1: UserAccount = {
+    id: 'u-cft-mach-1',
+    employeeId: 'MACH_REV_1',
+    username: 'samidurai@sakthiauto.com',
+    name: 'Mr.R.Samidurai',
+    email: 'samidurai@sakthiauto.com',
+    role: 'CFT',
+    changeAccess: 'Both',
+    department: 'Machining Process',
+    facility: 'Machine Shop',
+    title: 'CFT Reviewer — Machining',
+    active: true,
+  };
+  const cftReviewer2: UserAccount = {
+    id: 'u-cft-mach-2',
+    employeeId: 'MACH_REV_2',
+    username: 'periasamys@sakthiauto.com',
+    name: 'Mr.S.Periyasamy',
+    email: 'periasamys@sakthiauto.com',
+    role: 'CFT',
+    changeAccess: 'Both',
+    department: 'Machining Process',
+    facility: 'Machine Shop',
+    title: 'CFT Reviewer — Machining',
     active: true,
   };
   const cftLeader: UserAccount = {
@@ -513,16 +557,53 @@ test('Turn-based workflow returns control to Employee after each approval and pr
     active: true,
   };
 
-  // Stage 01 newly initiated: awaiting CFT approval (Employee locked from editing)
+  // Stage 01 newly initiated: awaiting 2 division CFT Reviewers first
   const rec = makeDummyRecord();
-  rec.stagePhase = 'AWAITING_APPROVAL';
-  assert.equal(getEffectiveStagePhase(rec), 'AWAITING_APPROVAL');
-  assert.equal(isRecordPendingApprovalForUser(cftLeader, rec), true);
+  rec.stagePhase = 'CFT_MEMBER_REVIEW';
+  assert.equal(getEffectiveStagePhase(rec), 'CFT_MEMBER_REVIEW');
+  assert.equal(isRecordPendingCftReviewForUser(cftReviewer1, rec), true);
+  assert.equal(isRecordPendingCftReviewForUser(cftReviewer2, rec), true);
+  assert.equal(isRecordPendingApprovalForUser(cftLeader, rec), false);
   assert.equal(canUserEditStageForm(employee, rec, 'form1'), false);
+  assert.equal(canUserApproveStage('CFT', 'PCRF'), false);
 
-  // CFT approves Stage 01 -> advances to Stage 02 (FEASIBILITY) in FILLING phase
-  const stage2Filling = applyWorkflowDecision(
+  // First CFT Reviewer authorises (1/2) -> stays in CFT_MEMBER_REVIEW; reviewer 1 cannot sign 2/2
+  const stage1AfterRev1 = applyCftMemberReview(
     rec,
+    'RECOMMEND',
+    cftReviewer1.name,
+    cftReviewer1.role,
+    'Checked machining fixtures (1/2)',
+    'Machine Shop',
+    cftReviewer1.employeeId,
+  );
+  assert.equal(stage1AfterRev1.stagePhase, 'CFT_MEMBER_REVIEW');
+  assert.equal(getStageCftReviewProgress(stage1AfterRev1, 'Machine Shop').count, 1);
+  assert.equal(isRecordPendingCftReviewForUser(cftReviewer1, stage1AfterRev1), false);
+  assert.equal(isRecordPendingCftReviewForUser(cftReviewer2, stage1AfterRev1), true);
+  assert.equal(isRecordPendingApprovalForUser(cftLeader, stage1AfterRev1), false);
+  assert.equal(
+    hasUserApprovedCftEntries(cftReviewer1, stage1AfterRev1.form1.machineShopCftMemberApprovals || []),
+    true,
+  );
+
+  // Second distinct CFT Reviewer authorises (2/2) -> moves to AWAITING_APPROVAL for CFT Leader
+  const stage1ForLeader = applyCftMemberReview(
+    stage1AfterRev1,
+    'RECOMMEND',
+    cftReviewer2.name,
+    cftReviewer2.role,
+    'Checked cycle time (2/2)',
+    'Machine Shop',
+    cftReviewer2.employeeId,
+  );
+  assert.equal(stage1ForLeader.stagePhase, 'AWAITING_APPROVAL');
+  assert.equal(getStageCftReviewProgress(stage1ForLeader, 'Machine Shop').count, 2);
+  assert.equal(isRecordPendingApprovalForUser(cftLeader, stage1ForLeader), true);
+
+  // CFT Leader approves Stage 01 -> automatically advances to Stage 02 (FEASIBILITY) in FILLING phase
+  const stage2Filling = applyWorkflowDecision(
+    stage1ForLeader,
     'APPROVE',
     cftLeader.name,
     cftLeader.role,
@@ -531,22 +612,60 @@ test('Turn-based workflow returns control to Employee after each approval and pr
   );
   assert.equal(stage2Filling.currentStage, 'FEASIBILITY');
   assert.equal(stage2Filling.stagePhase, 'FILLING');
-  // Continuous approval loop is fixed: CFT does NOT see it in pending approvals yet
   assert.equal(isRecordPendingApprovalForUser(cftLeader, stage2Filling), false);
-  // Control returned to Employee: can edit Form 2 and submit Stage 02
+  // Only the initiating owner (and admin) can edit & submit
+  assert.equal(isInitiatorOwner(employee, stage2Filling), true);
+  assert.equal(isInitiatorOwner(otherEmployee, stage2Filling), false);
   assert.equal(canUserEditStageForm(employee, stage2Filling, 'form2'), true);
+  assert.equal(canUserEditStageForm(otherEmployee, stage2Filling, 'form2'), false);
+  assert.equal(canUserEditStageForm(cftLeader, stage2Filling, 'form2'), false);
   assert.equal(canUserSubmitStageForApproval(employee, stage2Filling), true);
+  assert.equal(canUserSubmitStageForApproval(otherEmployee, stage2Filling), false);
 
-  // Employee submits Stage 02 -> flips to AWAITING_APPROVAL
-  const stage2Submitted = submitStageForApproval(
+  // Employee submits Stage 02 -> flips to CFT_MEMBER_REVIEW (0/2)
+  const stage2CftReview = submitStageForApproval(
     stage2Filling,
     employee.name,
     employee.role,
     'Feasibility requirements verified',
   );
+  assert.equal(stage2CftReview.stagePhase, 'CFT_MEMBER_REVIEW');
+  assert.equal(isRecordPendingCftReviewForUser(cftReviewer1, stage2CftReview), true);
+  assert.equal(isRecordPendingApprovalForUser(cftLeader, stage2CftReview), false);
+  assert.equal(canUserEditStageForm(employee, stage2CftReview, 'form2'), false);
+
+  const recommendBoth = (r: ChangeRequestRecord) => {
+    const step1 = applyCftMemberReview(
+      r,
+      'RECOMMEND',
+      cftReviewer1.name,
+      cftReviewer1.role,
+      'CFT Review 1 OK',
+      undefined,
+      cftReviewer1.employeeId,
+    );
+    assert.equal(step1.stagePhase, 'CFT_MEMBER_REVIEW');
+    assert.equal(isRecordPendingCftReviewForUser(cftReviewer1, step1), false);
+    assert.equal(isRecordPendingCftReviewForUser(cftReviewer2, step1), true);
+    return applyCftMemberReview(
+      step1,
+      'RECOMMEND',
+      cftReviewer2.name,
+      cftReviewer2.role,
+      'CFT Review 2 OK',
+      undefined,
+      cftReviewer2.employeeId,
+    );
+  };
+
+  // Both CFT Reviewers recommend Stage 02 -> flips to AWAITING_APPROVAL and stamps Form 2 signatures
+  const stage2Submitted = recommendBoth(stage2CftReview);
   assert.equal(stage2Submitted.stagePhase, 'AWAITING_APPROVAL');
   assert.equal(isRecordPendingApprovalForUser(cftLeader, stage2Submitted), true);
-  assert.equal(canUserEditStageForm(employee, stage2Submitted, 'form2'), false);
+  assert.equal(
+    stage2Submitted.form2.cftSignatures.filter((s) => s.signed).length >= 2,
+    true,
+  );
 
   // CFT Gate 1 approves Stage 02 -> advances to Stage 03 (RISK_ANALYSIS) in FILLING phase
   const stage3Filling = applyWorkflowDecision(
@@ -562,37 +681,62 @@ test('Turn-based workflow returns control to Employee after each approval and pr
   assert.equal(canUserEditStageForm(employee, stage3Filling, 'form3'), true);
 
   // Stage 03 Risk Analysis -> Stage 04 Change Tracking -> Stage 05 Timing Plan
-  const stage3Submitted = submitStageForApproval(stage3Filling, employee.name, employee.role);
+  const stage3Submitted = recommendBoth(submitStageForApproval(stage3Filling, employee.name, employee.role));
   const stage4Filling = applyWorkflowDecision(stage3Submitted, 'APPROVE', cftLeader.name, cftLeader.role, 'Risk OK');
   assert.equal(stage4Filling.currentStage, 'CHANGE_CHECKLIST');
   assert.equal(stage4Filling.stagePhase, 'FILLING');
   assert.equal(canUserEditStageForm(employee, stage4Filling, 'form5'), true);
 
-  const stage4Submitted = submitStageForApproval(stage4Filling, employee.name, employee.role);
+  const stage4Submitted = recommendBoth(submitStageForApproval(stage4Filling, employee.name, employee.role));
   const stage5Filling = applyWorkflowDecision(stage4Submitted, 'APPROVE', cftLeader.name, cftLeader.role, 'Change tracking verified');
   assert.equal(stage5Filling.currentStage, 'TIMING_PLAN');
   assert.equal(stage5Filling.stagePhase, 'FILLING');
   assert.equal(isRecordPendingApprovalForUser(cftLeader, stage5Filling), false);
   assert.equal(canUserEditStageForm(employee, stage5Filling, 'form4'), true);
 
-  // RETURN decision at any gate returns control to Employee (FILLING)
-  const stage5Submitted = submitStageForApproval(stage5Filling, employee.name, employee.role);
+  // CFT Reviewer RETURN decision returns control directly to initiator (FILLING) with remarks
+  const stage5CftReturned = applyCftMemberReview(
+    submitStageForApproval(stage5Filling, employee.name, employee.role),
+    'RETURN',
+    cftReviewer1.name,
+    cftReviewer1.role,
+    'Add tooling lead time',
+    undefined,
+    cftReviewer1.employeeId,
+  );
+  assert.equal(stage5CftReturned.stagePhase, 'FILLING');
+  assert.equal(stage5CftReturned.overallStatus, 'Returned');
+  assert.equal(canUserEditStageForm(employee, stage5CftReturned, 'form4'), true);
+
+  // RETURN decision at leader gate returns control to Employee (FILLING)
+  const stage5Submitted = recommendBoth(submitStageForApproval(stage5CftReturned, employee.name, employee.role));
   const returned = applyWorkflowDecision(stage5Submitted, 'RETURN', cftLeader.name, cftLeader.role, 'Update week schedule');
   assert.equal(returned.stagePhase, 'FILLING');
   assert.equal(canUserEditStageForm(employee, returned, 'form4'), true);
 
   // Progress through PTR -> PPAP -> Close-Out 1 -> Close-Out 2 (Plant Head Approval)
-  const stage5Approved = applyWorkflowDecision(submitStageForApproval(returned, employee.name, employee.role), 'APPROVE', cftLeader.name, cftLeader.role, 'Timing approved');
-  const ptrApproved = applyWorkflowDecision(submitStageForApproval(stage5Approved, employee.name, employee.role), 'APPROVE', cftLeader.name, cftLeader.role, 'PTR OK');
-  const ppapApproved = applyWorkflowDecision(submitStageForApproval(ptrApproved, employee.name, employee.role), 'APPROVE', cftLeader.name, cftLeader.role, 'PPAP OK');
+  const stage5Approved = applyWorkflowDecision(recommendBoth(submitStageForApproval(returned, employee.name, employee.role)), 'APPROVE', cftLeader.name, cftLeader.role, 'Timing approved');
+  // Plant Head signature must NOT appear prematurely after Timing Plan or PPAP
+  assert.equal(stage5Approved.form4.plantHeadSign, '');
+  assert.equal(stage5Approved.form1.plantHeadSign, '');
+  const ptrApproved = applyWorkflowDecision(recommendBoth(submitStageForApproval(stage5Approved, employee.name, employee.role)), 'APPROVE', cftLeader.name, cftLeader.role, 'PTR OK');
+  const ppapApproved = applyWorkflowDecision(recommendBoth(submitStageForApproval(ptrApproved, employee.name, employee.role)), 'APPROVE', cftLeader.name, cftLeader.role, 'PPAP OK');
   assert.equal(ppapApproved.currentStage, 'CLOSEOUT_SOPS');
-  const closurePending = applyWorkflowDecision(submitStageForApproval(ppapApproved, employee.name, employee.role), 'APPROVE', cftLeader.name, cftLeader.role, 'SOPs updated');
+  assert.equal(ppapApproved.form1.plantHeadApproval, 'Pending');
+  assert.equal(ppapApproved.form1.plantHeadSign, '');
+  assert.equal(ppapApproved.form4.plantHeadSign, '');
+  const closurePending = applyWorkflowDecision(recommendBoth(submitStageForApproval(ppapApproved, employee.name, employee.role)), 'APPROVE', cftLeader.name, cftLeader.role, 'SOPs updated');
   assert.equal(closurePending.currentStage, 'CLOSURE');
   assert.equal(closurePending.stagePhase, 'AWAITING_APPROVAL');
   assert.equal(isRecordPendingApprovalForUser(plantHead, closurePending), true);
+  assert.equal(closurePending.form1.plantHeadSign, '');
+  assert.equal(closurePending.form4.plantHeadSign, '');
   const finalClosed = applyWorkflowDecision(closurePending, 'APPROVE', plantHead.name, plantHead.role, 'Plant Head closed');
   assert.equal(finalClosed.overallStatus, 'Closed');
   assert.equal(finalClosed.form1.plantHeadApproval, 'Approved');
+  assert.equal(finalClosed.form1.approvingAuthority, 'Plant Head');
+  assert.equal(finalClosed.form1.plantHeadSign.includes(plantHead.name), true);
+  assert.equal(finalClosed.form4.plantHeadSign.includes(plantHead.name), true);
 });
 
 test('generateChangeRequestNumber formats as PRODUCT_CODE/SEQUENCE/ITERATION and increments per product code', () => {
@@ -653,9 +797,10 @@ test('CFT_LEADER holds full form/change-type rights and facility-scoped Stage 1 
   const rec = makeDummyRecord();
   rec.currentStage = 'FEASIBILITY';
   rec.stagePhase = 'FILLING';
-  assert.equal(canUserEditStageForm(castingLeader, rec, 'form2'), true);
+  // Only initiator owner and ADMIN edit form contents; CFT Leaders approve/return
+  assert.equal(canUserEditStageForm(castingLeader, rec, 'form2'), false);
   rec.stagePhase = 'AWAITING_APPROVAL';
-  assert.equal(canUserEditStageForm(castingLeader, rec, 'form2'), true);
+  assert.equal(canUserEditStageForm(castingLeader, rec, 'form2'), false);
 });
 
 test('Initiators are scoped to their allowed change process (Casting vs Machining vs General)', () => {
@@ -677,6 +822,89 @@ test('Initiators are scoped to their allowed change process (Casting vs Machinin
   assert.equal(canUserRaiseFacilityScope({ role: 'EMPLOYEE', facility: 'Machine Shop' }, 'Machine Shop'), true);
   assert.equal(canUserRaiseFacilityScope({ role: 'EMPLOYEE', facility: 'Machine Shop' }, 'Foundry'), false);
   assert.equal(canUserRaiseFacilityScope({ role: 'ADMIN', facility: 'Corporate' }, 'Foundry & Machine Shop'), true);
+});
+
+test('Dual-facility PCRF requires 2 distinct CFT Reviewers per division before leader approval', () => {
+  const rec = makeDummyRecord();
+  rec.stagePhase = 'CFT_MEMBER_REVIEW';
+  rec.form1.facilityScope = 'Foundry & Machine Shop';
+  rec.form1.foundryCftMemberStatus = 'Pending';
+  rec.form1.machineShopCftMemberStatus = 'Pending';
+
+  assert.deepEqual(getPendingCftReviewTracks(rec.form1), ['Foundry', 'Machine Shop']);
+  assert.equal(canUserReviewCftTrack({ role: 'CFT', facility: 'Foundry' }, 'Foundry'), true);
+  assert.equal(canUserReviewCftTrack({ role: 'CFT', facility: 'Foundry' }, 'Machine Shop'), false);
+
+  const afterFoundryRev1 = applyCftMemberReview(
+    rec,
+    'RECOMMEND',
+    'Mr.V.M.Krishnan',
+    'CFT',
+    'Foundry pattern checked',
+    'Foundry',
+    'CAST_REV_1',
+  );
+  assert.equal(afterFoundryRev1.stagePhase, 'CFT_MEMBER_REVIEW');
+  assert.deepEqual(getPendingCftReviewTracks(afterFoundryRev1.form1), ['Foundry', 'Machine Shop']);
+
+  const afterFoundryRev2 = applyCftMemberReview(
+    afterFoundryRev1,
+    'RECOMMEND',
+    'Mr.K.Dharmaraja',
+    'CFT',
+    'Foundry metallurgy checked',
+    'Foundry',
+    'CAST_REV_2',
+  );
+  assert.equal(afterFoundryRev2.stagePhase, 'CFT_MEMBER_REVIEW');
+  assert.deepEqual(getPendingCftReviewTracks(afterFoundryRev2.form1), ['Machine Shop']);
+
+  const afterMachRev1 = applyCftMemberReview(
+    afterFoundryRev2,
+    'RECOMMEND',
+    'Mr.R.Samidurai',
+    'CFT',
+    'Machining fixture checked',
+    'Machine Shop',
+    'MACH_REV_1',
+  );
+  assert.equal(afterMachRev1.stagePhase, 'CFT_MEMBER_REVIEW');
+  assert.deepEqual(getPendingCftReviewTracks(afterMachRev1.form1), ['Machine Shop']);
+
+  const afterBothMembers = applyCftMemberReview(
+    afterMachRev1,
+    'RECOMMEND',
+    'Mr.S.Periyasamy',
+    'CFT',
+    'Machining tolerances checked',
+    'Machine Shop',
+    'MACH_REV_2',
+  );
+  assert.equal(afterBothMembers.stagePhase, 'AWAITING_APPROVAL');
+  assert.deepEqual(getPendingCftReviewTracks(afterBothMembers.form1), []);
+});
+
+test('normalizeChangeRequestRecord fills missing Timing Plan arrays from sparse MSSQL records', () => {
+  const sparse = {
+    ...makeDummyRecord(),
+    form4: {
+      projectName: 'Sparse Timing',
+      drawingPartNo: 'SA-001',
+      revision: '00',
+      preparedDate: '2026-11-01',
+      goForNextPhase: 'Pending',
+      activities: [],
+    },
+  } as unknown as ChangeRequestRecord;
+
+  const normalized = normalizeChangeRequestRecord(sparse);
+  assert.equal(Array.isArray(normalized.form4.productTypeFlags), true);
+  assert.equal(normalized.form4.productTypeFlags.includes('AA'), false);
+  assert.equal(Array.isArray(normalized.form4.reviewMode), true);
+  assert.equal(normalized.form4.monthLabels.length, 6);
+  assert.equal(normalized.form4.cftMembers.length, 6);
+  assert.equal(normalized.form4.activities.length > 0, true);
+  assert.equal(normalized.form4.activities[0].plannedWeeks.length, 24);
 });
 
 

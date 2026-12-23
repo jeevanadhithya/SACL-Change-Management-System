@@ -6,12 +6,15 @@ import type {
   Form1PCRF,
   PCRFParticularRow,
   UserAccount,
+  WorkflowStageKey,
 } from '../../types/pcms';
 import { Select } from '../ui/Select';
 
 interface ProcessChangeRequisitionFormProps {
   data: Form1PCRF;
   currentUser?: UserAccount;
+  currentStage?: WorkflowStageKey;
+  overallStatus?: string;
   saving: boolean;
   readOnly?: boolean;
   onSave: (updated: Form1PCRF) => Promise<void>;
@@ -59,14 +62,32 @@ function ApprovalStampField({
 
 export function ProcessChangeRequisitionForm({
   data,
+  currentStage,
+  overallStatus,
   saving,
   readOnly = false,
   onSave,
 }: ProcessChangeRequisitionFormProps) {
-  const [form, setForm] = useState<Form1PCRF>(data);
+  const normalizeForm1 = (raw: Form1PCRF): Form1PCRF => ({
+    ...raw,
+    classifications: Array.isArray(raw?.classifications) ? raw.classifications : [],
+    particularsRows: Array.isArray(raw?.particularsRows) && raw.particularsRows.length > 0
+      ? raw.particularsRows
+      : [
+          {
+            id: 'part-default-1',
+            particulars: '',
+            customParticular: '',
+            currentStatus: '',
+            changeRequired: '',
+            targetFacility: raw?.facilityScope === 'Foundry' ? 'F' : raw?.facilityScope === 'Machine Shop' ? 'M' : 'F&M',
+          },
+        ],
+  });
+  const [form, setForm] = useState<Form1PCRF>(() => normalizeForm1(data));
 
   useEffect(() => {
-    setForm(data);
+    setForm(normalizeForm1(data));
   }, [data]);
 
   function updateField<K extends keyof Form1PCRF>(key: K, val: Form1PCRF[K]) {
@@ -423,12 +444,30 @@ export function ProcessChangeRequisitionForm({
                 placeholder="Foundry CFT review comments (populated automatically on Foundry CFT approval)..."
                 className="field-textarea"
               />
-              <ApprovalStampField
-                label="Foundry CFT Approval (Name & Date)"
-                value={form.cftLeaderFoundrySign}
-                date={form.cftLeaderFoundryDate}
-                pendingLabel="Pending Foundry CFT Approval"
-              />
+              <div className="grid grid-cols-1 gap-3">
+                <ApprovalStampField
+                  label="Foundry CFT Members Review (Name & Date)"
+                  value={form.foundryCftMemberSign}
+                  date={form.foundryCftMemberDate}
+                  pendingLabel={
+                    form.foundryCftMemberStatus === 'Returned'
+                      ? 'Returned to Initiator by CFT Members'
+                      : 'Pending Foundry CFT Members Review'
+                  }
+                />
+                {form.foundryCftMemberComments && (
+                  <p className="text-[11px] text-[#606770] bg-[#F8F9FA] border border-[#E5E7EB] rounded-md px-3 py-2">
+                    <span className="font-semibold text-[#222222]">CFT Member Notes:</span>{' '}
+                    {form.foundryCftMemberComments}
+                  </p>
+                )}
+                <ApprovalStampField
+                  label="Foundry CFT Leader Approval (Name & Date)"
+                  value={form.cftLeaderFoundrySign}
+                  date={form.cftLeaderFoundryDate}
+                  pendingLabel="Pending Foundry CFT Leader Approval"
+                />
+              </div>
             </div>
           )}
 
@@ -468,12 +507,30 @@ export function ProcessChangeRequisitionForm({
                 placeholder="Machine Shop CFT review comments (populated automatically on Machine Shop CFT approval)..."
                 className="field-textarea"
               />
-              <ApprovalStampField
-                label="Machine Shop CFT Approval (Name & Date)"
-                value={form.cftLeaderMachineShopSign}
-                date={form.cftLeaderMachineShopDate}
-                pendingLabel="Pending Machine Shop CFT Approval"
-              />
+              <div className="grid grid-cols-1 gap-3">
+                <ApprovalStampField
+                  label="Machine Shop CFT Members Review (Name & Date)"
+                  value={form.machineShopCftMemberSign}
+                  date={form.machineShopCftMemberDate}
+                  pendingLabel={
+                    form.machineShopCftMemberStatus === 'Returned'
+                      ? 'Returned to Initiator by CFT Members'
+                      : 'Pending Machine Shop CFT Members Review'
+                  }
+                />
+                {form.machineShopCftMemberComments && (
+                  <p className="text-[11px] text-[#606770] bg-[#F8F9FA] border border-[#E5E7EB] rounded-md px-3 py-2">
+                    <span className="font-semibold text-[#222222]">CFT Member Notes:</span>{' '}
+                    {form.machineShopCftMemberComments}
+                  </p>
+                )}
+                <ApprovalStampField
+                  label="Machine Shop CFT Leader Approval (Name & Date)"
+                  value={form.cftLeaderMachineShopSign}
+                  date={form.cftLeaderMachineShopDate}
+                  pendingLabel="Pending Machine Shop CFT Leader Approval"
+                />
+              </div>
             </div>
           )}
         </div>
@@ -501,11 +558,47 @@ export function ProcessChangeRequisitionForm({
               value={form.approvingAuthoritySign}
               pendingLabel="Pending Internal Approval"
             />
-            <ApprovalStampField
-              label="Plant Head Approval (Name & Date)"
-              value={form.plantHeadSign}
-              pendingLabel="Pending Plant Head Approval"
-            />
+            {(() => {
+              const allFormsCompleted = currentStage === 'CLOSURE' || overallStatus === 'Closed';
+              const isPlantHeadSigned =
+                form.plantHeadApproval === 'Approved' &&
+                Boolean(form.plantHeadSign?.trim()) &&
+                (!overallStatus || overallStatus === 'Closed' || currentStage === 'CLOSURE');
+              if (isPlantHeadSigned) {
+                return (
+                  <ApprovalStampField
+                    label="Plant Head Approval (Name & Date)"
+                    value={form.plantHeadSign}
+                    pendingLabel="Pending Plant Head Approval"
+                  />
+                );
+              }
+              return (
+                <div>
+                  <span className="field-label">Plant Head Approval (Name &amp; Date)</span>
+                  <div
+                    className={`min-h-10 px-3 py-2 rounded-lg border text-xs flex items-center gap-2 ${
+                      allFormsCompleted && overallStatus !== 'Rejected'
+                        ? 'bg-[#FFF7ED] border-[#FED7AA] text-[#B45309] font-semibold'
+                        : 'bg-[#F8F9FA] border-[#E5E7EB] text-[#606770]'
+                    }`}
+                  >
+                    <Clock
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        allFormsCompleted && overallStatus !== 'Rejected'
+                          ? 'text-[#D97706]'
+                          : 'text-[#606770]'
+                      }`}
+                    />
+                    <span className="truncate">
+                      {allFormsCompleted && overallStatus !== 'Rejected'
+                        ? 'Awaiting Plant Head Final Approval'
+                        : 'Awaiting Forms 1–7 Completion'}
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

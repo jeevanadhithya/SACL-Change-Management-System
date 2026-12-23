@@ -40,10 +40,11 @@ export const RBAC_ROLES = {
     'PLANT_HEAD',
   ] as UserRole[],
   ADMIN_ONLY: ['ADMIN'] as UserRole[],
-  PCRF_CREATORS: ['ADMIN', 'EMPLOYEE', 'COMPANY', 'HOD', 'HOF', 'COF', 'CFT_LEADER'] as UserRole[],
+  PCRF_CREATORS: ['ADMIN', 'EMPLOYEE', 'COMPANY'] as UserRole[],
   AUDIT_VIEWERS: ['ADMIN', 'PLANT_HEAD', 'CFT_LEADER'] as UserRole[],
   MASTER_MANAGERS: ['ADMIN', 'COF', 'CFT_LEADER'] as UserRole[],
-  APPROVERS: ['ADMIN', 'HOD', 'HOF', 'COF', 'CFT', 'CFT_LEADER', 'PLANT_HEAD'] as UserRole[],
+  APPROVERS: ['ADMIN', 'HOD', 'HOF', 'COF', 'CFT_LEADER', 'PLANT_HEAD'] as UserRole[],
+  CFT_REVIEWERS: ['ADMIN', 'CFT'] as UserRole[],
 };
 
 export function normalizeUserRole(role?: string | null): UserRole {

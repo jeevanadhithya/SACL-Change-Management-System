@@ -550,6 +550,11 @@
     padding: 8mm !important;
   }
 
+  .official-paper-sheet.official-sheet-dynamic {
+    min-height: 0 !important;
+    height: auto !important;
+  }
+
   .official-paper-table tr {
     break-inside: avoid;
     page-break-inside: avoid;
@@ -576,6 +581,11 @@
     box-sizing: border-box;
     box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42), 0 2px 8px rgba(0, 0, 0, 0.24);
     flex-shrink: 0;
+  }
+
+  .official-inline-preview .official-paper-sheet {
+    box-shadow: 0 4px 18px rgba(15, 23, 42, 0.12), 0 1px 4px rgba(15, 23, 42, 0.08);
+    border: 1px solid #cbd5e1;
   }
 
   .official-paper-sheet *,
@@ -607,12 +617,20 @@
     padding: 8mm;
   }
 
+  .official-paper-sheet.official-sheet-dynamic {
+    min-height: auto;
+  }
+
   .official-form-frame {
     flex: 1 1 auto;
     display: flex;
     flex-direction: column;
     border: 1.5px solid #000000;
     background: #ffffff;
+  }
+
+  .official-form-frame.official-form-frame-dynamic {
+    flex: 0 0 auto;
   }
 
   .official-form-frame > .official-paper-table {

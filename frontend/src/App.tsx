@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   api,
   clearAuthSession,
@@ -46,21 +46,14 @@ import type {
   UserRole,
 } from './types/pcms';
 import { notifyError, notifySuccess, Toaster } from './utils/notify';
-import { createEmptyOfficialFormTemplate } from './utils/workflow';
+import { createEmptyOfficialFormTemplate, normalizeChangeRequestRecord } from './utils/workflow';
 import { AppTooltipProvider } from './components/ui/Tooltip';
 import { DashboardSkeleton } from './components/ui/Skeleton';
+import { ErrorBoundary } from './components/ui/ErrorBoundary';
 
 const STORAGE_KEY = 'sacl_pcms_user';
 
-const PCRF_CREATOR_ROLES: UserRole[] = [
-  'ADMIN',
-  'EMPLOYEE',
-  'COMPANY',
-  'HOD',
-  'HOF',
-  'COF',
-  'CFT_LEADER',
-];
+const PCRF_CREATOR_ROLES: UserRole[] = ['ADMIN', 'EMPLOYEE', 'COMPANY'];
 
 export default function App() {
   const [user, setUser] = useState<UserAccount | null>(() => {
@@ -68,7 +61,11 @@ export default function App() {
       const token = getAuthToken();
       const saved = localStorage.getItem(STORAGE_KEY);
       if (!token || !saved) return null;
-      return JSON.parse(saved) as UserAccount;
+      const parsed = JSON.parse(saved) as Partial<UserAccount> | null;
+      if (!parsed || typeof parsed.id !== 'string' || typeof parsed.role !== 'string') {
+        return null;
+      }
+      return parsed as UserAccount;
     } catch {
       return null;
     }
@@ -100,6 +97,7 @@ export default function App() {
   const [reviewers, setReviewers] = useState<ReviewerRecord[]>([]);
   const [users, setUsers] = useState<UserAccount[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
+  const [viewedPcrfIds, setViewedPcrfIds] = useState<string[]>([]);
   const [loadingData, setLoadingData] = useState(false);
 
   const autostartAttemptedRef = useRef(false);
@@ -169,6 +167,12 @@ export default function App() {
   const activeUserId = user?.id ?? null;
   const activeUserRole = user?.role ?? null;
 
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }, [activeUserId, activeNav, selectedPcrfId, selectedCompanyId]);
+
   const loadWorkspaceData = useCallback(async () => {
     if (!activeUserId || !activeUserRole || !getAuthToken()) return;
     setLoadingData(true);
@@ -183,7 +187,7 @@ export default function App() {
         canLoadUsers ? api.getUsers() : Promise.resolve({ users: [] as UserAccount[] }),
         canLoadAudits ? api.getAuditLogs() : Promise.resolve({ auditLogs: [] as AuditLogItem[] }),
       ]);
-      setPcrfs(pcrfRes.pcrfs);
+      setPcrfs((pcrfRes.pcrfs || []).map(normalizeChangeRequestRecord));
       setNotifications(notifRes.notifications);
       setCompanies(masterRes.companies || []);
       setDepartments(masterRes.departments);
@@ -204,8 +208,40 @@ export default function App() {
     void loadWorkspaceData();
   }, [loadWorkspaceData]);
 
+  useEffect(() => {
+    if (!activeUserId) {
+      setViewedPcrfIds([]);
+      return;
+    }
+    try {
+      const raw = localStorage.getItem(`sacl_viewed_pcrfs_${activeUserId}`);
+      const parsed = raw ? JSON.parse(raw) : [];
+      setViewedPcrfIds(Array.isArray(parsed) ? parsed : []);
+    } catch {
+      setViewedPcrfIds([]);
+    }
+  }, [activeUserId]);
+
+  const markPcrfViewed = useCallback(
+    (pcrfId: string) => {
+      if (!activeUserId || !pcrfId) return;
+      setViewedPcrfIds((prev) => {
+        if (prev.includes(pcrfId)) return prev;
+        const next = [...prev, pcrfId];
+        try {
+          localStorage.setItem(`sacl_viewed_pcrfs_${activeUserId}`, JSON.stringify(next));
+        } catch {
+          // ignore storage quota errors
+        }
+        return next;
+      });
+    },
+    [activeUserId],
+  );
+
   function handleLoginSuccess(loggedUser: UserAccount) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(loggedUser));
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
     setUser(loggedUser);
     setActiveNav('dashboard');
     setSelectedPcrfId(null);
@@ -237,18 +273,20 @@ export default function App() {
   }
 
   function handleOpenPCRF(pcrfId: string, tab: DetailsTabKey = 'overview') {
+    markPcrfViewed(pcrfId);
     setSelectedPcrfId(pcrfId);
     setDetailsInitialTab(tab);
   }
 
   async function handleCreatePCRF(payload: Record<string, unknown>): Promise<ChangeRequestRecord> {
     const { pcrf } = await api.createPCRF(payload);
-    setPcrfs((prev) => [pcrf, ...prev]);
+    const normalized = normalizeChangeRequestRecord(pcrf);
+    setPcrfs((prev) => [normalized, ...prev]);
     await loadWorkspaceData();
-    notifySuccess(`${pcrf.pcrfNo} created.`);
+    notifySuccess(`${normalized.pcrfNo} created and sent to CFT Members for review.`);
     setActiveNav('pcrfs');
-    handleOpenPCRF(pcrf.id, 'overview');
-    return pcrf;
+    handleOpenPCRF(normalized.id, 'overview');
+    return normalized;
   }
 
   async function handleSaveForm<K extends FormIdentifier>(
@@ -259,7 +297,8 @@ export default function App() {
     if (!user) return;
     try {
       const { pcrf } = await api.saveForm(pcrfId, formKey, data, user.name, user.role);
-      setPcrfs((prev) => prev.map((item) => (item.id === pcrf.id ? pcrf : item)));
+      const normalized = normalizeChangeRequestRecord(pcrf);
+      setPcrfs((prev) => prev.map((item) => (item.id === normalized.id ? normalized : item)));
     } catch (err) {
       if (!isUnauthorizedError(err)) {
         notifyError(err instanceof Error ? err.message : 'Save failed.');
@@ -272,15 +311,29 @@ export default function App() {
     if (!user) return;
     try {
       const { pcrf } = await api.submitStageForApproval(pcrfId, comments);
-      setPcrfs((prev) => prev.map((item) => (item.id === pcrf.id ? pcrf : item)));
+      const normalized = normalizeChangeRequestRecord(pcrf);
+      setPcrfs((prev) => prev.map((item) => (item.id === normalized.id ? normalized : item)));
       await loadWorkspaceData();
-      notifySuccess('Submitted for approval.');
+      notifySuccess('Submitted to CFT Members for review.');
     } catch (err) {
       if (!isUnauthorizedError(err)) {
         notifyError(err instanceof Error ? err.message : 'Submission failed.');
       }
       throw err;
     }
+  }
+
+  async function handleCftReview(
+    pcrfId: string,
+    decision: 'RECOMMEND' | 'RETURN',
+    comments: string,
+    facilityTrack?: 'Foundry' | 'Machine Shop',
+  ) {
+    if (!user) return;
+    const { pcrf } = await api.submitCftReview(pcrfId, decision, comments, facilityTrack);
+    const normalized = normalizeChangeRequestRecord(pcrf);
+    setPcrfs((prev) => prev.map((item) => (item.id === normalized.id ? normalized : item)));
+    await loadWorkspaceData();
   }
 
   async function handleDecision(
@@ -298,7 +351,8 @@ export default function App() {
       comments,
       facilityTrack,
     );
-    setPcrfs((prev) => prev.map((item) => (item.id === pcrf.id ? pcrf : item)));
+    const normalized = normalizeChangeRequestRecord(pcrf);
+    setPcrfs((prev) => prev.map((item) => (item.id === normalized.id ? normalized : item)));
     await loadWorkspaceData();
   }
 
@@ -408,10 +462,12 @@ export default function App() {
 
   if (!user) {
     return (
-      <AppTooltipProvider>
-        <Toaster />
-        <LoginPage onLoginSuccess={handleLoginSuccess} />
-      </AppTooltipProvider>
+      <ErrorBoundary fallbackTitle="Sign-in view could not be rendered">
+        <AppTooltipProvider>
+          <Toaster />
+          <LoginPage onLoginSuccess={handleLoginSuccess} />
+        </AppTooltipProvider>
+      </ErrorBoundary>
     );
   }
 
@@ -452,19 +508,23 @@ export default function App() {
 
   const currentMeta = selectedPcrf
     ? {
-        title: `${selectedPcrf.pcrfNo} — ${selectedPcrf.form1.partName}`,
-        crumbs: ['Change Requests', selectedPcrf.pcrfNo],
+        title: `${selectedPcrf.pcrfNo || ''} — ${selectedPcrf.form1?.partName || ''}`,
+        crumbs: ['Change Requests', selectedPcrf.pcrfNo || 'Details'],
       }
     : activeNav === 'companies' && selectedCompany
     ? {
         title: `${selectedCompany.code} — ${selectedCompany.name}`,
         crumbs: ['Administration', 'Companies', selectedCompany.code],
       }
-    : navMeta[activeNav];
+    : navMeta[activeNav] || navMeta.dashboard;
 
   return (
     <AppTooltipProvider>
       <Toaster />
+      <ErrorBoundary
+        fallbackTitle="Workspace layout could not be rendered"
+        onGoHome={() => handleSelectNav('dashboard')}
+      >
       <div className={(printRecord && printPreview) || blankTemplatePreview ? 'no-print' : undefined}>
         <AppShell
           user={user}
@@ -492,6 +552,10 @@ export default function App() {
           onMarkAllRead={handleMarkAllRead}
           onLogout={handleLogout}
         >
+          <ErrorBoundary
+            key={`${activeNav}-${selectedPcrfId || ''}-${selectedCompanyId || ''}`}
+            onGoHome={() => handleSelectNav('dashboard')}
+          >
           {loadingData && pcrfs.length === 0 ? (
             <DashboardSkeleton />
           ) : selectedPcrf ? (
@@ -503,6 +567,7 @@ export default function App() {
               onBack={() => setSelectedPcrfId(null)}
               onSaveForm={handleSaveForm}
               onSubmitStage={handleSubmitStage}
+              onCftReview={handleCftReview}
               onDecision={handleDecision}
               onOpenPrintModal={(formKey) =>
                 setPrintPreview({ pcrfId: selectedPcrf.id, formKey })
@@ -534,6 +599,7 @@ export default function App() {
                     pcrfs={pcrfs}
                     companies={companies}
                     reviewers={user.role === 'ADMIN' ? reviewers : []}
+                    users={user.role === 'ADMIN' ? users : []}
                     canCreatePCRF={canCreatePCRF}
                     onCreateCompany={
                       user.role === 'ADMIN'
@@ -560,6 +626,7 @@ export default function App() {
                   pcrfs={pcrfs}
                   companies={companies}
                   departments={departments}
+                  viewedPcrfIds={viewedPcrfIds}
                   searchQuery={searchQuery}
                   presetFilter={pcrfPresetFilter}
                   canCreatePCRF={canCreatePCRF}
@@ -598,23 +665,38 @@ export default function App() {
                 <ApprovalCenter
                   user={user}
                   pcrfs={pcrfs}
-                  onOpenPCRF={(id) => handleOpenPCRF(id, 'approval')}
+                  onOpenPCRF={(id) => {
+                    const rec = pcrfs.find((item) => item.id === id);
+                    const stageTabMap: Record<string, DetailsTabKey> = {
+                      PCRF: 'form1',
+                      FEASIBILITY: 'form2',
+                      RISK_ANALYSIS: 'form3',
+                      CHANGE_CHECKLIST: 'form5',
+                      TIMING_PLAN: 'form4',
+                      PTR: 'form6',
+                      PPAP: 'form7',
+                      CLOSEOUT_SOPS: 'form5',
+                      CLOSURE: 'approval',
+                    };
+                    handleOpenPCRF(id, rec ? stageTabMap[rec.currentStage] || 'approval' : 'approval');
+                  }}
+                  onCftReview={handleCftReview}
                   onDecision={handleDecision}
                 />
               )}
 
-              {activeNav === 'forms-hub' &&
-                (user.role === 'ADMIN' || user.role === 'CFT_LEADER') && (
-                  <ConsultancyFormsHub
-                    currentUser={user}
-                    onPreviewBlankForm={(formKey) => setBlankTemplatePreview(formKey)}
-                  />
-                )}
+              {activeNav === 'forms-hub' && user.role === 'ADMIN' && (
+                <ConsultancyFormsHub
+                  currentUser={user}
+                  onPreviewBlankForm={(formKey) => setBlankTemplatePreview(formKey)}
+                />
+              )}
 
               {activeNav === 'tasks' && (
                 <MyTasksPage
                   pcrfs={pcrfs}
                   user={user}
+                  viewedPcrfIds={viewedPcrfIds}
                   onOpenPCRF={(id) => handleOpenPCRF(id, 'overview')}
                 />
               )}
@@ -631,7 +713,11 @@ export default function App() {
               {activeNav === 'documents' && (
                 <DocumentCenterPage
                   pcrfs={pcrfs}
-                  onPrintForm={(pcrfId, formKey) => setPrintPreview({ pcrfId, formKey })}
+                  viewedPcrfIds={viewedPcrfIds}
+                  onPrintForm={(pcrfId, formKey) => {
+                    markPcrfViewed(pcrfId);
+                    setPrintPreview({ pcrfId, formKey });
+                  }}
                 />
               )}
 
@@ -720,24 +806,39 @@ export default function App() {
               )}
             </>
           )}
+          </ErrorBoundary>
         </AppShell>
       </div>
 
+      </ErrorBoundary>
+
       {printRecord && printPreview && (
-        <OfficialFormPrintModal
-          record={printRecord}
-          initialForm={printPreview.formKey}
-          onClose={() => setPrintPreview(null)}
-        />
+        <ErrorBoundary
+          fallbackTitle="Print view could not be rendered"
+          onReset={() => setPrintPreview(null)}
+          onGoHome={() => setPrintPreview(null)}
+        >
+          <OfficialFormPrintModal
+            record={printRecord}
+            initialForm={printPreview.formKey}
+            onClose={() => setPrintPreview(null)}
+          />
+        </ErrorBoundary>
       )}
 
       {blankTemplatePreview && (
-        <OfficialFormPrintModal
-          record={createEmptyOfficialFormTemplate()}
-          initialForm={blankTemplatePreview}
-          isBlankTemplate
-          onClose={() => setBlankTemplatePreview(null)}
-        />
+        <ErrorBoundary
+          fallbackTitle="Blank template preview could not be rendered"
+          onReset={() => setBlankTemplatePreview(null)}
+          onGoHome={() => setBlankTemplatePreview(null)}
+        >
+          <OfficialFormPrintModal
+            record={createEmptyOfficialFormTemplate()}
+            initialForm={blankTemplatePreview}
+            isBlankTemplate
+            onClose={() => setBlankTemplatePreview(null)}
+          />
+        </ErrorBoundary>
       )}
     </AppTooltipProvider>
   );

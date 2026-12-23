@@ -31,6 +31,49 @@ const SHORT_ROLE_LABELS: Record<UserRole, string> = {
   COMPANY: 'Company',
 };
 
+function curatePortalAccounts(accounts: PortalAccountOption[]): PortalAccountOption[] {
+  const admins = accounts.filter((a) => a.role === 'ADMIN');
+  const castingInitiators = accounts
+    .filter((a) => a.role === 'EMPLOYEE' && a.facility === 'Foundry')
+    .slice(0, 2);
+  const machiningInitiators = accounts
+    .filter((a) => a.role === 'EMPLOYEE' && a.facility === 'Machine Shop')
+    .slice(0, 2);
+
+  const sortNamedReviewersFirst = (a: PortalAccountOption, b: PortalAccountOption) => {
+    const aNamed = a.employeeId.includes('_REV_') ? 0 : 1;
+    const bNamed = b.employeeId.includes('_REV_') ? 0 : 1;
+    if (aNamed !== bNamed) return aNamed - bNamed;
+    return a.employeeId.localeCompare(b.employeeId);
+  };
+
+  const castingReviewers = accounts
+    .filter((a) => a.role === 'CFT' && a.facility === 'Foundry')
+    .sort(sortNamedReviewersFirst)
+    .slice(0, 2);
+  const machiningReviewers = accounts
+    .filter((a) => a.role === 'CFT' && a.facility === 'Machine Shop')
+    .sort(sortNamedReviewersFirst)
+    .slice(0, 2);
+
+  const leaders = accounts.filter((a) =>
+    ['CFT_LEADER', 'HOD', 'HOF', 'COF'].includes(a.role),
+  );
+  const plantHead = accounts.filter((a) => a.role === 'PLANT_HEAD');
+  const companies = accounts.filter((a) => a.role === 'COMPANY');
+
+  return [
+    ...admins,
+    ...castingInitiators,
+    ...machiningInitiators,
+    ...castingReviewers,
+    ...machiningReviewers,
+    ...leaders,
+    ...plantHead,
+    ...companies,
+  ];
+}
+
 export function LoginPage({ onLoginSuccess }: LoginPageProps) {
   const [employeeId, setEmployeeId] = useState('');
   const [password, setPassword] = useState('');
@@ -49,7 +92,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
     setAccountsError(null);
     try {
       const { accounts } = await api.getPortalAccounts();
-      setPortalAccounts((accounts || []).filter((acc) => acc.role !== 'CFT'));
+      setPortalAccounts(curatePortalAccounts(accounts || []));
     } catch (err) {
       setAccountsError(
         err instanceof Error ? err.message : 'Unable to load database accounts.',
@@ -311,11 +354,17 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                       const isSelected =
                         employeeId.trim().toLowerCase() === loginCode.toLowerCase();
                       const roleLabel = SHORT_ROLE_LABELS[acc.role] || acc.role;
+                      const initiatorArea =
+                        acc.role === 'EMPLOYEE' && acc.title
+                          ? acc.title.replace(/^Initiator\s*[—-]\s*/i, '').trim()
+                          : '';
                       const contextLabel = acc.companyCode
                         ? acc.companyCode
                         : acc.role === 'EMPLOYEE'
-                        ? getAllowedProcessLabel(acc)
-                        : acc.department || acc.facility || '';
+                          ? `${initiatorArea ? `${initiatorArea} · ` : ''}${getAllowedProcessLabel(acc)}`
+                          : acc.role === 'CFT'
+                            ? `${acc.facility === 'Foundry' ? 'Casting (Foundry)' : acc.facility === 'Machine Shop' ? 'Machining' : acc.facility} · CFT Reviewer`
+                            : acc.department || acc.facility || '';
 
                       return (
                         <button
@@ -330,14 +379,16 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-xs leading-4 font-bold text-[#111318] truncate">
-                              {acc.role === 'EMPLOYEE' ? `${roleLabel} · ${acc.name}` : roleLabel}
+                              {acc.role === 'EMPLOYEE' || acc.role === 'CFT'
+                                ? `${roleLabel} · ${acc.name}`
+                                : roleLabel}
                             </span>
-                            <span className="text-[11px] leading-4 font-mono font-semibold text-[#F28C00] truncate max-w-[55%]">
+                            <span className="text-[11px] leading-4 font-mono font-semibold text-[#F28C00] truncate max-w-[48%]">
                               {loginCode}
                             </span>
                           </div>
                           <p className="text-[11px] leading-4 text-[#5C6470] truncate mt-0.5">
-                            {acc.role === 'EMPLOYEE'
+                            {acc.role === 'EMPLOYEE' || acc.role === 'CFT'
                               ? contextLabel
                               : `${acc.name}${contextLabel ? ` · ${contextLabel}` : ''}`}
                           </p>

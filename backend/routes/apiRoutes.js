@@ -58,7 +58,7 @@ router.get('/pcrfs/:id', verifyToken, processChangeRequisitionFormController.get
 router.post(
   '/pcrfs',
   verifyToken,
-  requireRole('ADMIN', 'EMPLOYEE', 'COMPANY', 'HOD', 'HOF', 'COF', 'CFT_LEADER'),
+  requireRole('ADMIN', 'EMPLOYEE', 'COMPANY'),
   processChangeRequisitionFormController.createPCRF,
 );
 
@@ -114,8 +114,9 @@ router.put('/pcrfs/:id/forms/:formKey', verifyToken, (req, res, next) => {
   return handler(req, res, next);
 });
 
-// Workflow Stage Submission, Decisions, Analytics, Notifications & Audit Logs
+// Workflow Stage Submission, CFT Member Review, Decisions, Analytics, Notifications & Audit Logs
 router.post('/pcrfs/:id/submit-stage', verifyToken, workflowController.submitStage);
+router.post('/pcrfs/:id/cft-review', verifyToken, workflowController.submitCftReview);
 router.post('/pcrfs/:id/decision', verifyToken, workflowController.submitDecision);
 router.get('/analytics', verifyToken, workflowController.getAnalyticsSummary);
 router.get('/notifications', verifyToken, notificationController.getNotifications);

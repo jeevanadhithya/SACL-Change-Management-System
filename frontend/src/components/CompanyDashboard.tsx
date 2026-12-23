@@ -3,7 +3,6 @@ import {
   ArrowUpRight,
   CheckCircle2,
   Cog,
-  Eye,
   FileText,
   FolderOpen,
   Mail,
@@ -678,26 +677,16 @@ export function CompanyDashboard({
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      {onPrintForm &&
-                        (p.overallStatus === 'Closed' ? (
-                          <button
-                            type="button"
-                            onClick={() => onPrintForm(p.id, 'complete')}
-                            className="btn-compact bg-[#F28C00] hover:bg-[#D97706] text-white"
-                          >
-                            <Printer className="w-3.5 h-3.5" />
-                            <span>Print Full Report</span>
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => onPrintForm(p.id, 'complete')}
-                            className="btn-compact border border-[#D1D5DB] bg-white hover:border-[#F28C00] hover:text-[#D97706] text-[#222222]"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                            <span>Print Preview</span>
-                          </button>
-                        ))}
+                      {onPrintForm && p.overallStatus === 'Closed' && (
+                        <button
+                          type="button"
+                          onClick={() => onPrintForm(p.id, 'complete')}
+                          className="btn-compact bg-[#F28C00] hover:bg-[#D97706] text-white"
+                        >
+                          <Printer className="w-3.5 h-3.5" />
+                          <span>Print Full Report</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => onOpenPCRF(p.id)}

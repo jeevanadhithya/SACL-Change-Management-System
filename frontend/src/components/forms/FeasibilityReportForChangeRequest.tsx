@@ -3,6 +3,7 @@ import { CheckCheck, CheckCircle2, Clock, Plus, Save, Trash2 } from 'lucide-reac
 import type {
   FeasibilityRequirementItem,
   Form2Feasibility,
+  StagePhase,
   UserAccount,
 } from '../../types/pcms';
 import { Select } from '../ui/Select';
@@ -10,6 +11,8 @@ import { Select } from '../ui/Select';
 interface FeasibilityReportForChangeRequestProps {
   data: Form2Feasibility;
   currentUser?: UserAccount;
+  stagePhase?: StagePhase;
+  initiatorName?: string;
   saving: boolean;
   readOnly?: boolean;
   onSave: (updated: Form2Feasibility) => Promise<void>;
@@ -33,20 +36,27 @@ const CATEGORY_DROPDOWN = [
 
 export function FeasibilityReportForChangeRequest({
   data,
+  stagePhase,
+  initiatorName,
   saving,
   readOnly = false,
   onSave,
 }: FeasibilityReportForChangeRequestProps) {
-  const [form, setForm] = useState<Form2Feasibility>(data);
+  const normalize = (raw: Form2Feasibility): Form2Feasibility => ({
+    ...raw,
+    requirements: Array.isArray(raw?.requirements) ? raw.requirements : [],
+    cftSignatures: Array.isArray(raw?.cftSignatures) ? raw.cftSignatures : [],
+  });
+  const [form, setForm] = useState<Form2Feasibility>(() => normalize(data));
 
   useEffect(() => {
-    setForm(data);
+    setForm(normalize(data));
   }, [data]);
 
   const today = new Date().toISOString().slice(0, 10);
-  const feasibleCount = form.requirements.filter((r) => r.decision === 'Feasible').length;
-  const notFeasibleCount = form.requirements.filter((r) => r.decision === 'Not Feasible').length;
-  const pendingCount = form.requirements.filter((r) => r.decision === 'Pending').length;
+  const feasibleCount = (form.requirements || []).filter((r) => r.decision === 'Feasible').length;
+  const notFeasibleCount = (form.requirements || []).filter((r) => r.decision === 'Not Feasible').length;
+  const pendingCount = (form.requirements || []).filter((r) => r.decision === 'Pending').length;
 
   function addRequirement(section: FeasibilityRequirementItem['section']) {
     setForm((prev) => ({
@@ -113,6 +123,55 @@ export function FeasibilityReportForChangeRequest({
           </div>
         )}
       </div>
+
+      {form.requirements.length === 0 && (
+        <div
+          className={`surface-card px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+            readOnly && stagePhase === 'FILLING'
+              ? 'bg-[#EFF6FF]/60 border-[#BFDBFE]'
+              : 'bg-[#F8F9FA] border-[#E5E7EB]'
+          }`}
+        >
+          <div className="flex items-start gap-3">
+            <Clock
+              className={`w-4 h-4 shrink-0 mt-0.5 ${
+                readOnly && stagePhase === 'FILLING' ? 'text-[#1D4ED8]' : 'text-[#D97706]'
+              }`}
+            />
+            <div className="space-y-0.5">
+              <p className="text-xs font-bold text-[#222222]">
+                {readOnly && stagePhase === 'FILLING'
+                  ? 'Under Processing — Awaiting Feasibility Data from Initiator'
+                  : readOnly
+                    ? 'No Feasibility Data Entered'
+                    : 'Feasibility Report Initialized — Ready for Entry'}
+              </p>
+              <p className="text-xs text-[#606770]">
+                {readOnly && stagePhase === 'FILLING'
+                  ? `Stage 02 (QF/07/MRO-02) is currently open for ${initiatorName || 'the initiator'} to record manufacturing, system, inspection, and resource assessments for ${form.slNo}.`
+                  : readOnly
+                    ? `No requirement assessment entries have been recorded for ${form.slNo} yet.`
+                    : `No pre-filled assessment lines exist. Use "+ Add Line" in any section below to record actual feasibility checks for ${form.slNo}.`}
+              </p>
+            </div>
+          </div>
+          <span
+            className={`text-[11px] font-semibold whitespace-nowrap shrink-0 ${
+              readOnly && stagePhase === 'FILLING'
+                ? 'text-[#1D4ED8]'
+                : readOnly
+                  ? 'text-[#606770]'
+                  : 'text-[#D97706]'
+            }`}
+          >
+            {readOnly && stagePhase === 'FILLING'
+              ? 'Under Processing'
+              : readOnly
+                ? 'No Data Entered'
+                : 'Awaiting Entry'}
+          </span>
+        </div>
+      )}
 
       <fieldset disabled={readOnly} className="space-y-6 min-w-0">
       {/* Auto-linked Metadata */}
@@ -235,45 +294,53 @@ export function FeasibilityReportForChangeRequest({
                 </button>
               </div>
               <div className="divide-y divide-[#E5E7EB]">
-                {rows.map((row) => (
-                  <div key={row.id} className="p-4 flex flex-col sm:flex-row sm:items-center gap-4">
-                    <input
-                      type="text"
-                      value={row.description}
-                      onChange={(e) => updateReq(row.id, { description: e.target.value })}
-                      placeholder="Enter requirement description..."
-                      className="flex-1 h-8 px-3 text-sm border border-[#E5E7EB] rounded-lg focus:outline-none focus:border-[#F28C00]"
-                    />
-                    <div className="flex items-center gap-2 shrink-0">
-                      {(['Feasible', 'Not Feasible', 'Pending'] as const).map((dec) => (
-                        <button
-                          key={dec}
-                          type="button"
-                          onClick={() => updateReq(row.id, { decision: dec })}
-                          className={`h-8 px-3 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
-                            row.decision === dec
-                              ? dec === 'Feasible'
-                                ? 'bg-emerald-600 text-white border-emerald-600'
-                                : dec === 'Not Feasible'
-                                ? 'bg-red-600 text-white border-red-600'
-                                : 'bg-[#222222] text-white border-[#222222]'
-                              : 'bg-white text-[#606770] border-[#E5E7EB] hover:border-[#222222]'
-                          }`}
-                        >
-                          {dec}
-                        </button>
-                      ))}
-                      <button
-                        type="button"
-                        aria-label="Remove requirement"
-                        onClick={() => removeReq(row.id)}
-                        className="w-8 h-8 inline-flex items-center justify-center rounded-md text-[#606770] hover:text-red-600 cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
+                {rows.length === 0 ? (
+                  <div className="px-4 py-3 text-xs text-[#606770] bg-white">
+                    {readOnly
+                      ? 'No feasibility lines entered in this section yet.'
+                      : 'No lines added yet — click "+ Add Line" above to enter an assessment item.'}
                   </div>
-                ))}
+                ) : (
+                  rows.map((row) => (
+                    <div key={row.id} className="p-4 flex flex-col sm:flex-row sm:items-center gap-4">
+                      <input
+                        type="text"
+                        value={row.description}
+                        onChange={(e) => updateReq(row.id, { description: e.target.value })}
+                        placeholder="Enter requirement description..."
+                        className="flex-1 h-8 px-3 text-sm border border-[#E5E7EB] rounded-lg focus:outline-none focus:border-[#F28C00]"
+                      />
+                      <div className="flex items-center gap-2 shrink-0">
+                        {(['Feasible', 'Not Feasible', 'Pending'] as const).map((dec) => (
+                          <button
+                            key={dec}
+                            type="button"
+                            onClick={() => updateReq(row.id, { decision: dec })}
+                            className={`h-8 px-3 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
+                              row.decision === dec
+                                ? dec === 'Feasible'
+                                  ? 'bg-emerald-600 text-white border-emerald-600'
+                                  : dec === 'Not Feasible'
+                                  ? 'bg-red-600 text-white border-red-600'
+                                  : 'bg-[#222222] text-white border-[#222222]'
+                                : 'bg-white text-[#606770] border-[#E5E7EB] hover:border-[#222222]'
+                            }`}
+                          >
+                            {dec}
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          aria-label="Remove requirement"
+                          onClick={() => removeReq(row.id)}
+                          className="w-8 h-8 inline-flex items-center justify-center rounded-md text-[#606770] hover:text-red-600 cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           );

@@ -292,6 +292,17 @@ export const api = {
       body: JSON.stringify({ comments: comments || '' }),
     });
   },
+  submitCftReview(
+    pcrfId: string,
+    decision: 'RECOMMEND' | 'RETURN',
+    comments: string,
+    facilityTrack?: 'Foundry' | 'Machine Shop',
+  ) {
+    return apiJson<{ pcrf: ChangeRequestRecord }>(`/api/pcrfs/${pcrfId}/cft-review`, {
+      method: 'POST',
+      body: JSON.stringify({ decision, comments, facilityTrack }),
+    });
+  },
   submitDecision(
     pcrfId: string,
     decision: 'APPROVE' | 'REJECT' | 'RETURN',

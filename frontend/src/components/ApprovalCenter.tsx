@@ -3,11 +3,19 @@ import { AlertCircle, ArrowUpRight, CheckCircle2, Eye, RotateCcw, XCircle } from
 import type { ChangeRequestRecord, UserAccount } from '../types/pcms';
 import {
   canUserApproveFacilityTrack,
+  canUserReviewCftTrack,
+  getEffectiveStagePhase,
   getFacilityApprovalStatus,
+  getPendingCftReviewTracks,
   getPendingFacilityTracks,
   getRequiredFacilityTracks,
+  getStageCftReviewProgress,
   getStageDecisionCopy,
+  getTrackCftMemberApprovals,
+  hasUserApprovedCftEntries,
   isRecordPendingApprovalForUser,
+  isRecordPendingCftReviewForUser,
+  resolveDefaultCftReviewTrack,
   resolveDefaultFacilityTrack,
   WORKFLOW_STAGE_ORDER,
 } from '../utils/workflow';
@@ -20,6 +28,12 @@ interface ApprovalCenterProps {
   user: UserAccount;
   pcrfs: ChangeRequestRecord[];
   onOpenPCRF: (id: string) => void;
+  onCftReview?: (
+    pcrfId: string,
+    decision: 'RECOMMEND' | 'RETURN',
+    comments: string,
+    facilityTrack?: 'Foundry' | 'Machine Shop',
+  ) => Promise<void>;
   onDecision: (
     pcrfId: string,
     decision: 'APPROVE' | 'REJECT' | 'RETURN',
@@ -32,6 +46,7 @@ export function ApprovalCenter({
   user,
   pcrfs,
   onOpenPCRF,
+  onCftReview,
   onDecision,
 }: ApprovalCenterProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -43,21 +58,46 @@ export function ApprovalCenter({
   const [submitting, setSubmitting] = useState(false);
   const commentRef = useRef<HTMLTextAreaElement>(null);
 
-  const pendingItems = pcrfs.filter((p) => isRecordPendingApprovalForUser(user, p));
+  const pendingItems = pcrfs.filter(
+    (p) =>
+      isRecordPendingCftReviewForUser(user, p) ||
+      isRecordPendingApprovalForUser(user, p),
+  );
   const selected = pendingItems.find((p) => p.id === selectedId) || pendingItems[0] || null;
+  const selectedIsCftReview = selected
+    ? getEffectiveStagePhase(selected) === 'CFT_MEMBER_REVIEW'
+    : false;
   const selectedApprovableTracks =
     selected && selected.currentStage === 'PCRF'
-      ? getPendingFacilityTracks(selected.form1).filter((track) =>
-          canUserApproveFacilityTrack(user, track),
-        )
+      ? selectedIsCftReview
+        ? getPendingCftReviewTracks(selected.form1).filter(
+            (track) =>
+              canUserReviewCftTrack(user, track) &&
+              (user.role === 'ADMIN' ||
+                !hasUserApprovedCftEntries(user, getTrackCftMemberApprovals(selected.form1, track))),
+          )
+        : getPendingFacilityTracks(selected.form1).filter((track) =>
+            canUserApproveFacilityTrack(user, track),
+          )
       : [];
+  const selectedCftProgress = selected
+    ? getStageCftReviewProgress(
+        selected,
+        selected.currentStage === 'PCRF'
+          ? selectedTrack || selectedApprovableTracks[0] || undefined
+          : undefined,
+      )
+    : null;
 
   useEffect(() => {
     if (selected && selected.currentStage === 'PCRF') {
-      const fallback =
-        selectedApprovableTracks[0] ||
-        resolveDefaultFacilityTrack(user, selected.form1) ||
-        undefined;
+      const fallback = selectedIsCftReview
+        ? selectedApprovableTracks[0] ||
+          resolveDefaultCftReviewTrack(user, selected.form1) ||
+          undefined
+        : selectedApprovableTracks[0] ||
+          resolveDefaultFacilityTrack(user, selected.form1) ||
+          undefined;
       if (!selectedTrack || !selectedApprovableTracks.includes(selectedTrack)) {
         setSelectedTrack(fallback);
       }
@@ -67,9 +107,43 @@ export function ApprovalCenter({
   }, [
     selected?.id,
     selected?.currentStage,
+    selectedIsCftReview,
     selected?.form1.foundryApprovalStatus,
     selected?.form1.machineShopApprovalStatus,
+    selected?.form1.foundryCftMemberStatus,
+    selected?.form1.machineShopCftMemberStatus,
   ]);
+
+  async function handleCftReviewAction(decision: 'RECOMMEND' | 'RETURN') {
+    if (!selected || !onCftReview) return;
+    if (!comments.trim()) {
+      setCommentError(true);
+      commentRef.current?.focus();
+      return;
+    }
+    setCommentError(false);
+    const activeTrack =
+      selected.currentStage === 'PCRF'
+        ? selectedTrack ||
+          selectedApprovableTracks[0] ||
+          resolveDefaultCftReviewTrack(user, selected.form1) ||
+          undefined
+        : undefined;
+    setSubmitting(true);
+    try {
+      await onCftReview(selected.id, decision, comments.trim(), activeTrack);
+      setComments('');
+      notifySuccess(
+        decision === 'RECOMMEND'
+          ? 'CFT review authorised.'
+          : 'Returned to initiator for revision.',
+      );
+    } catch (err) {
+      notifyError(err instanceof Error ? err.message : 'CFT review failed.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   async function handleAction(decision: 'APPROVE' | 'REJECT' | 'RETURN') {
     if (!selected) return;
@@ -156,8 +230,19 @@ export function ApprovalCenter({
                           <p className="font-semibold text-[#222222]">
                             {stageMeta?.stageNumber} · {stageMeta?.shortLabel || stageMeta?.label}
                           </p>
-                          <p className="font-mono text-[11px] text-[#606770] mt-0.5">
-                            {stageMeta?.gateQuestion || stageMeta?.formCode || 'Decision Gate'}
+                          <p
+                            className={`font-mono text-[11px] mt-0.5 ${
+                              getEffectiveStagePhase(p) === 'CFT_MEMBER_REVIEW'
+                                ? 'text-[#D97706] font-semibold'
+                                : 'text-[#606770]'
+                            }`}
+                          >
+                            {getEffectiveStagePhase(p) === 'CFT_MEMBER_REVIEW'
+                              ? (() => {
+                                  const prog = getStageCftReviewProgress(p);
+                                  return `CFT Review (${prog.count}/${prog.required})`;
+                                })()
+                              : stageMeta?.gateQuestion || stageMeta?.formCode || 'Decision Gate'}
                           </p>
                         </td>
                         <td className="py-3.5 px-4">
@@ -233,6 +318,18 @@ export function ApprovalCenter({
                     </div>
                   </div>
 
+                  {selected.currentStage === 'CLOSURE' && (
+                    <div className="p-3.5 rounded-lg bg-[#FFF7ED] border border-[#FED7AA] text-xs text-[#9A3412] space-y-1">
+                      <p className="font-bold text-[#222222]">
+                        All Forms (1–7) Completed — Final Plant Head Sign-Off
+                      </p>
+                      <p className="leading-5">
+                        Granting final approval records the Plant Head signature on Form 1 &amp;
+                        Form 4 and closes this change request.
+                      </p>
+                    </div>
+                  )}
+
                   {selected.currentStage === 'PCRF' && (
                     <div className="border border-[#E5E7EB] rounded-lg p-4 space-y-3 text-xs bg-[#F8F9FA]">
                       <div className="flex items-center justify-between gap-2">
@@ -245,14 +342,37 @@ export function ApprovalCenter({
                       </div>
                       <div className="grid grid-cols-2 gap-2">
                         {getRequiredFacilityTracks(selected.form1.facilityScope).map((track) => {
-                          const st = getFacilityApprovalStatus(selected.form1, track);
+                          const trackProg = getStageCftReviewProgress(selected, track);
+                          const st = selectedIsCftReview
+                            ? trackProg.status
+                            : getFacilityApprovalStatus(selected.form1, track);
                           return (
                             <div
                               key={track}
                               className="p-2.5 rounded-md border border-[#E5E7EB] bg-white flex items-center justify-between gap-2"
                             >
                               <span className="font-semibold text-[#222222]">{track}</span>
-                              <StatusText status={st} />
+                              {selectedIsCftReview ? (
+                                <span
+                                  className={`text-[11px] font-semibold ${
+                                    st === 'Recommended'
+                                      ? 'text-[#16A34A]'
+                                      : st === 'Returned'
+                                        ? 'text-[#EA580C]'
+                                        : trackProg.count > 0
+                                          ? 'text-[#D97706]'
+                                          : 'text-[#606770]'
+                                  }`}
+                                >
+                                  {st === 'Recommended'
+                                    ? '2/2 Authorised'
+                                    : st === 'Returned'
+                                      ? 'Returned'
+                                      : `${trackProg.count}/${trackProg.required} Reviewed`}
+                                </span>
+                              ) : (
+                                <StatusText status={st} />
+                              )}
                             </div>
                           );
                         })}
@@ -316,42 +436,95 @@ export function ApprovalCenter({
                     )}
                   </div>
 
+                  {selectedIsCftReview && selectedCftProgress && (
+                    <div className="p-3 rounded-lg bg-[#FFF7ED] border border-[#FED7AA] text-xs space-y-1">
+                      <p className="font-bold text-[#222222]">
+                        2-Member CFT Review ({selectedCftProgress.count}/{selectedCftProgress.required} Authorised)
+                      </p>
+                      <p className="text-[#606770]">
+                        Open Printable Format via <strong className="text-[#222222]">Open Form</strong>, or authorise / return for revision below.
+                      </p>
+                      {selectedCftProgress.approvals.length > 0 && (
+                        <ul className="pt-1 space-y-0.5 text-[11px] text-[#222222]">
+                          {selectedCftProgress.approvals.map((entry, idx) => (
+                            <li key={`${entry.reviewerId || entry.reviewerName}-${idx}`}>
+                              <span className="font-semibold text-[#15803D]">
+                                Review {idx + 1}/2: {entry.reviewerName}
+                              </span>{' '}
+                              <span className="font-mono text-[#606770]">({entry.reviewedAt})</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+
                   <div className="flex flex-wrap gap-2.5 pt-1">
-                    <button
-                      type="button"
-                      disabled={submitting}
-                      onClick={() => handleAction('APPROVE')}
-                      className="flex-1 btn-primary"
-                    >
-                      <CheckCircle2 className="w-4 h-4" />
-                      <span>
-                        {selected.currentStage === 'PCRF' &&
-                        (selectedTrack || selectedApprovableTracks[0])
-                          ? `Approve ${selectedTrack || selectedApprovableTracks[0]} CFT`
-                          : gateCopy.approveLabel}
-                      </span>
-                    </button>
-                    {gateCopy.allowReturn && gateCopy.returnLabel && (
-                      <button
-                        type="button"
-                        disabled={submitting}
-                        onClick={() => handleAction('RETURN')}
-                        className="btn-secondary"
-                      >
-                        <RotateCcw className="w-4 h-4" />
-                        <span>{gateCopy.returnLabel}</span>
-                      </button>
-                    )}
-                    {gateCopy.allowReject && gateCopy.rejectLabel && (
-                      <button
-                        type="button"
-                        disabled={submitting}
-                        onClick={() => handleAction('REJECT')}
-                        className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg border border-[#DC2626] text-[#DC2626] text-[13px] font-semibold hover:bg-[#FEF2F2] cursor-pointer disabled:opacity-55 transition-colors whitespace-nowrap shrink-0"
-                      >
-                        <XCircle className="w-4 h-4" />
-                        <span>{gateCopy.rejectLabel}</span>
-                      </button>
+                    {selectedIsCftReview ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={submitting || !onCftReview}
+                          onClick={() => handleCftReviewAction('RECOMMEND')}
+                          className="flex-1 btn-primary"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>
+                            {selectedCftProgress &&
+                            selectedCftProgress.count + 1 >= selectedCftProgress.required
+                              ? `Authorise & Forward (${selectedCftProgress.count + 1}/${selectedCftProgress.required})`
+                              : `Authorise Review (${(selectedCftProgress?.count ?? 0) + 1}/${selectedCftProgress?.required ?? 2})`}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={submitting || !onCftReview}
+                          onClick={() => handleCftReviewAction('RETURN')}
+                          className="btn-secondary"
+                        >
+                          <RotateCcw className="w-4 h-4" />
+                          <span>Return for Revision</span>
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => handleAction('APPROVE')}
+                          className="flex-1 btn-primary"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>
+                            {selected.currentStage === 'PCRF' &&
+                            (selectedTrack || selectedApprovableTracks[0])
+                              ? `Approve ${selectedTrack || selectedApprovableTracks[0]} CFT`
+                              : gateCopy.approveLabel}
+                          </span>
+                        </button>
+                        {gateCopy.allowReturn && gateCopy.returnLabel && (
+                          <button
+                            type="button"
+                            disabled={submitting}
+                            onClick={() => handleAction('RETURN')}
+                            className="btn-secondary"
+                          >
+                            <RotateCcw className="w-4 h-4" />
+                            <span>{gateCopy.returnLabel}</span>
+                          </button>
+                        )}
+                        {gateCopy.allowReject && gateCopy.rejectLabel && (
+                          <button
+                            type="button"
+                            disabled={submitting}
+                            onClick={() => handleAction('REJECT')}
+                            className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg border border-[#DC2626] text-[#DC2626] text-[13px] font-semibold hover:bg-[#FEF2F2] cursor-pointer disabled:opacity-55 transition-colors whitespace-nowrap shrink-0"
+                          >
+                            <XCircle className="w-4 h-4" />
+                            <span>{gateCopy.rejectLabel}</span>
+                          </button>
+                        )}
+                      </>
                     )}
                   </div>
                 </div>

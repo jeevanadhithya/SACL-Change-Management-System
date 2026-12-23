@@ -18,10 +18,21 @@ export function PpapInitiationFormCumProductionReport({
   readOnly = false,
   onSave,
 }: PpapInitiationFormCumProductionReportProps) {
-  const [form, setForm] = useState<Form7PPAP>(data);
+  const normalizePpap = (raw: Form7PPAP): Form7PPAP => ({
+    ...raw,
+    coreTeamSignOffs:
+      Array.isArray(raw?.coreTeamSignOffs) && raw.coreTeamSignOffs.length > 0
+        ? raw.coreTeamSignOffs
+        : [
+            { sign: '', name: '', date: '' },
+            { sign: '', name: '', date: '' },
+            { sign: '', name: '', date: '' },
+          ],
+  });
+  const [form, setForm] = useState<Form7PPAP>(() => normalizePpap(data));
 
   useEffect(() => {
-    setForm(data);
+    setForm(normalizePpap(data));
   }, [data]);
 
   const today = new Date().toISOString().slice(0, 10);

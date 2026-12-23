@@ -18,16 +18,59 @@ interface PtrInitiationFormProps {
   onPrintOfficial?: () => void;
 }
 
+const emptyPtrStage = (required: 'Yes' | 'No' = 'No'): PTRStageDetail => ({
+  required,
+  productionRunDate: '',
+  quantityProduced: '',
+  meetsDrawingReq: 'Pending',
+  sampleSubmissionReq: 'No',
+  sampleSubmittedDate: '',
+  sampleStatus: 'Pending',
+  actionPlanComments: '',
+});
+
+function normalizePtrForm(raw: Form6PTR): Form6PTR {
+  const defaultDepts: PTRCoreTeamApproval['department'][] = [
+    'Production',
+    'Quality',
+    'Tooling & Fixtures',
+    'Marketing',
+    'Maintenance',
+  ];
+  const coreTeamApprovals =
+    Array.isArray(raw?.coreTeamApprovals) && raw.coreTeamApprovals.length > 0
+      ? raw.coreTeamApprovals
+      : defaultDepts.map((department) => ({
+          department,
+          ptr1Status: 'Pending' as const,
+          ptr1Comment: '',
+          ptr1Sign: '',
+          ptr2Status: 'Pending' as const,
+          ptr2Comment: '',
+          ptr2Sign: '',
+          ptr3Status: 'Pending' as const,
+          ptr3Comment: '',
+          ptr3Sign: '',
+        }));
+  return {
+    ...raw,
+    ptr1: { ...emptyPtrStage('Yes'), ...(raw?.ptr1 || {}) },
+    ptr2: { ...emptyPtrStage('No'), ...(raw?.ptr2 || {}) },
+    ptr3: { ...emptyPtrStage('No'), ...(raw?.ptr3 || {}) },
+    coreTeamApprovals,
+  };
+}
+
 export function PtrInitiationForm({
   data,
   saving,
   readOnly = false,
   onSave,
 }: PtrInitiationFormProps) {
-  const [form, setForm] = useState<Form6PTR>(data);
+  const [form, setForm] = useState<Form6PTR>(() => normalizePtrForm(data));
 
   useEffect(() => {
-    setForm(data);
+    setForm(normalizePtrForm(data));
   }, [data]);
 
   const ptr2Gate = canAdvancePTRStage(form, 'ptr2');

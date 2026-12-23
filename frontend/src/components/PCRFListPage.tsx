@@ -1,16 +1,30 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, ArrowUpDown, ArrowUpRight, FileText, Plus, RotateCcw, Search, X } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  ArrowUpRight,
+  Eye,
+  FileText,
+  Plus,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
 import type { ChangeRequestRecord, CompanyRecord, DepartmentRecord } from '../types/pcms';
 import { StatusText } from './ui/StatusBadge';
 import { Select } from './ui/Select';
 import { PageHeader } from './ui/PageHeader';
 import { EmptyState } from './ui/EmptyState';
+import { AppTooltip } from './ui/Tooltip';
 import { getEffectiveStagePhase, WORKFLOW_STAGE_ORDER } from '../utils/workflow';
 
 interface PCRFListPageProps {
   pcrfs: ChangeRequestRecord[];
   companies?: CompanyRecord[];
   departments?: DepartmentRecord[];
+  viewedPcrfIds?: string[];
   searchQuery: string;
   presetFilter?: { stage?: string; department?: string; status?: string } | null;
   canCreatePCRF?: boolean;
@@ -24,6 +38,7 @@ type SortDir = 'asc' | 'desc';
 export function PCRFListPage({
   pcrfs,
   departments = [],
+  viewedPcrfIds = [],
   searchQuery,
   presetFilter,
   canCreatePCRF = true,
@@ -31,6 +46,8 @@ export function PCRFListPage({
   onCreateNew,
 }: PCRFListPageProps) {
   const [localSearch, setLocalSearch] = useState(searchQuery);
+  const [notViewedOnly, setNotViewedOnly] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [facilityFilter, setFacilityFilter] = useState<string>('ALL');
   const [stageFilter, setStageFilter] = useState<string>('ALL');
@@ -39,6 +56,8 @@ export function PCRFListPage({
   const [priorityFilter, setPriorityFilter] = useState<string>('ALL');
   const [sortField, setSortField] = useState<SortField>('pcrfNo');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
+
+  const viewedSet = useMemo(() => new Set(viewedPcrfIds), [viewedPcrfIds]);
 
   // Sync external search query
   useEffect(() => {
@@ -54,6 +73,7 @@ export function PCRFListPage({
     setFacilityFilter('ALL');
     setChangeTypeFilter('ALL');
     setPriorityFilter('ALL');
+    setNotViewedOnly(false);
   }, [presetFilter]);
 
   const departmentOptions = useMemo(() => {
@@ -65,17 +85,25 @@ export function PCRFListPage({
 
   const todayIso = new Date().toISOString().slice(0, 10);
 
-  const hasActiveFilters =
-    localSearch.trim() !== '' ||
-    statusFilter !== 'ALL' ||
-    facilityFilter !== 'ALL' ||
-    stageFilter !== 'ALL' ||
-    departmentFilter !== 'ALL' ||
-    changeTypeFilter !== 'ALL' ||
-    priorityFilter !== 'ALL';
+  const activeSubFilterCount = [
+    statusFilter !== 'ALL',
+    facilityFilter !== 'ALL',
+    stageFilter !== 'ALL',
+    departmentFilter !== 'ALL',
+    changeTypeFilter !== 'ALL',
+    priorityFilter !== 'ALL',
+  ].filter(Boolean).length;
+
+  const hasActiveFilters = localSearch.trim() !== '' || notViewedOnly || activeSubFilterCount > 0;
+
+  const notViewedCount = useMemo(
+    () => pcrfs.filter((p) => !viewedSet.has(p.id)).length,
+    [pcrfs, viewedSet],
+  );
 
   function resetFilters() {
     setLocalSearch('');
+    setNotViewedOnly(false);
     setStatusFilter('ALL');
     setFacilityFilter('ALL');
     setStageFilter('ALL');
@@ -96,6 +124,7 @@ export function PCRFListPage({
   const filteredAndSorted = useMemo(() => {
     const q = localSearch.trim().toLowerCase();
     const list = pcrfs.filter((p) => {
+      if (notViewedOnly && viewedSet.has(p.id)) return false;
       const matchesSearch =
         !q ||
         p.pcrfNo.toLowerCase().includes(q) ||
@@ -138,6 +167,8 @@ export function PCRFListPage({
     });
   }, [
     pcrfs,
+    viewedSet,
+    notViewedOnly,
     localSearch,
     statusFilter,
     facilityFilter,
@@ -173,44 +204,10 @@ export function PCRFListPage({
         }
       />
 
-      {/* Filter & Search Toolbar */}
-      <div className="surface-card p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {/* Status Segmented Tabs */}
-          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar max-w-full">
-            {['ALL', 'In Review', 'In Implementation', 'Returned', 'Closed', 'Rejected'].map(
-              (st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => setStatusFilter(st)}
-                  className={`px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                    statusFilter === st
-                      ? 'bg-[#171717] text-white'
-                      : 'text-[#606770] hover:text-[#222222] hover:bg-[#F5F6F7]'
-                  }`}
-                >
-                  {st === 'ALL' ? 'All Requests' : st}
-                </button>
-              ),
-            )}
-          </div>
-
-          {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="btn-compact border border-[#D1D5DB] bg-white hover:border-[#171717] text-[#222222]"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Clear Filters</span>
-            </button>
-          )}
-        </div>
-
-        <div className="pt-3 border-t border-[#E5E7EB] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
-          {/* Inline Search */}
-          <div className="relative sm:col-span-2">
+      {/* Minimal Toolbar: Search + Not Viewed + Filters Button */}
+      <div className="surface-card p-3.5 space-y-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative flex-1 min-w-[220px]">
             <Search className="w-4 h-4 text-[#606770] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -232,71 +229,177 @@ export function PCRFListPage({
             )}
           </div>
 
-          <Select
-            aria-label="Filter by stage"
-            value={stageFilter}
-            onChange={(e) => setStageFilter(e.target.value)}
-            className="h-10 px-3 text-xs font-semibold text-[#222222] border border-[#D1D5DB] rounded-lg bg-white"
+          <AppTooltip
+            content={
+              notViewedOnly
+                ? 'Showing Not Viewed only — click to show all'
+                : `Not Viewed (${notViewedCount})`
+            }
+            side="top"
           >
-            <option value="ALL">All Stages</option>
-            {WORKFLOW_STAGE_ORDER.map((st) => (
-              <option key={st.key} value={st.key}>
-                {st.stageNumber} · {st.shortLabel}
-              </option>
-            ))}
-          </Select>
-
-          <Select
-            aria-label="Filter by facility"
-            value={facilityFilter}
-            onChange={(e) => setFacilityFilter(e.target.value)}
-            className="h-10 px-3 text-xs font-semibold text-[#222222] border border-[#D1D5DB] rounded-lg bg-white"
-          >
-            <option value="ALL">All Facilities</option>
-            <option value="Foundry">Foundry</option>
-            <option value="Machine Shop">Machine Shop</option>
-          </Select>
-
-          <Select
-            aria-label="Filter by department"
-            value={departmentFilter}
-            onChange={(e) => setDepartmentFilter(e.target.value)}
-            className="h-10 px-3 text-xs font-semibold text-[#222222] border border-[#D1D5DB] rounded-lg bg-white"
-          >
-            <option value="ALL">All Departments</option>
-            {departmentOptions.map((dept) => (
-              <option key={dept} value={dept}>
-                {dept}
-              </option>
-            ))}
-          </Select>
-
-          <div className="grid grid-cols-2 gap-2">
-            <Select
-              aria-label="Filter by change type"
-              value={changeTypeFilter}
-              onChange={(e) => setChangeTypeFilter(e.target.value)}
-              className="h-10 px-2.5 text-xs font-semibold text-[#222222] border border-[#D1D5DB] rounded-lg bg-white"
+            <button
+              type="button"
+              aria-label="Filter Not Viewed"
+              aria-pressed={notViewedOnly}
+              onClick={() => setNotViewedOnly((prev) => !prev)}
+              className={`relative inline-flex items-center justify-center w-10 h-10 rounded-lg border cursor-pointer transition-colors shrink-0 ${
+                notViewedOnly
+                  ? 'bg-[#171717] text-white border-[#171717]'
+                  : 'bg-white text-[#222222] border-[#D1D5DB] hover:border-[#171717]'
+              }`}
             >
-              <option value="ALL">All Types</option>
-              <option value="Process">Process</option>
-              <option value="Product">Product</option>
-              <option value="Process & Product">Both</option>
-            </Select>
+              <Eye className="w-4 h-4" />
+              {notViewedCount > 0 && !notViewedOnly && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#F28C00]"
+                />
+              )}
+            </button>
+          </AppTooltip>
 
-            <Select
-              aria-label="Filter by priority"
-              value={priorityFilter}
-              onChange={(e) => setPriorityFilter(e.target.value)}
-              className="h-10 px-2.5 text-xs font-semibold text-[#222222] border border-[#D1D5DB] rounded-lg bg-white"
+          <button
+            type="button"
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen((prev) => !prev)}
+            className={`inline-flex items-center gap-2 h-10 px-3.5 rounded-lg text-xs font-semibold border cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+              filtersOpen || activeSubFilterCount > 0
+                ? 'bg-[#FFF7ED] text-[#D97706] border-[#F28C00]'
+                : 'bg-white text-[#222222] border-[#D1D5DB] hover:border-[#171717]'
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>Filters</span>
+            {activeSubFilterCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded bg-[#F28C00] text-white text-[10px] font-mono tabular-nums">
+                {activeSubFilterCount}
+              </span>
+            )}
+          </button>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="inline-flex items-center gap-1.5 h-10 px-3 rounded-lg text-xs font-semibold text-[#606770] hover:text-[#222222] hover:bg-[#F5F6F7] cursor-pointer whitespace-nowrap shrink-0"
             >
-              <option value="ALL">All Priority</option>
-              <option value="Critical">Critical</option>
-              <option value="High">High</option>
-              <option value="Normal">Normal</option>
-            </Select>
-          </div>
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset</span>
+            </button>
+          )}
         </div>
+
+        {/* Collapsible Other Filters Panel */}
+        {filtersOpen && (
+          <div className="pt-3 border-t border-[#E5E7EB] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
+            <div>
+              <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#606770] mb-1">
+                Status
+              </span>
+              <Select
+                aria-label="Filter by status"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="h-9 px-3 text-xs font-semibold text-[#222222] border border-[#D1D5DB] rounded-lg bg-white"
+              >
+                <option value="ALL">All Requests</option>
+                <option value="In Review">In Review</option>
+                <option value="In Implementation">In Implementation</option>
+                <option value="Returned">Returned</option>
+                <option value="Closed">Closed</option>
+                <option value="Rejected">Rejected</option>
+              </Select>
+            </div>
+
+            <div>
+              <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#606770] mb-1">
+                Stage
+              </span>
+              <Select
+                aria-label="Filter by stage"
+                value={stageFilter}
+                onChange={(e) => setStageFilter(e.target.value)}
+                className="h-9 px-3 text-xs font-semibold text-[#222222] border border-[#D1D5DB] rounded-lg bg-white"
+              >
+                <option value="ALL">All Stages</option>
+                {WORKFLOW_STAGE_ORDER.map((st) => (
+                  <option key={st.key} value={st.key}>
+                    {st.stageNumber} · {st.shortLabel}
+                  </option>
+                ))}
+              </Select>
+            </div>
+
+            <div>
+              <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#606770] mb-1">
+                Facility
+              </span>
+              <Select
+                aria-label="Filter by facility"
+                value={facilityFilter}
+                onChange={(e) => setFacilityFilter(e.target.value)}
+                className="h-9 px-3 text-xs font-semibold text-[#222222] border border-[#D1D5DB] rounded-lg bg-white"
+              >
+                <option value="ALL">All Facilities</option>
+                <option value="Foundry">Foundry</option>
+                <option value="Machine Shop">Machine Shop</option>
+              </Select>
+            </div>
+
+            <div>
+              <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#606770] mb-1">
+                Department
+              </span>
+              <Select
+                aria-label="Filter by department"
+                value={departmentFilter}
+                onChange={(e) => setDepartmentFilter(e.target.value)}
+                className="h-9 px-3 text-xs font-semibold text-[#222222] border border-[#D1D5DB] rounded-lg bg-white"
+              >
+                <option value="ALL">All Departments</option>
+                {departmentOptions.map((dept) => (
+                  <option key={dept} value={dept}>
+                    {dept}
+                  </option>
+                ))}
+              </Select>
+            </div>
+
+            <div>
+              <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#606770] mb-1">
+                Type
+              </span>
+              <Select
+                aria-label="Filter by change type"
+                value={changeTypeFilter}
+                onChange={(e) => setChangeTypeFilter(e.target.value)}
+                className="h-9 px-3 text-xs font-semibold text-[#222222] border border-[#D1D5DB] rounded-lg bg-white"
+              >
+                <option value="ALL">All Types</option>
+                <option value="Process">Process</option>
+                <option value="Product">Product</option>
+                <option value="Process & Product">Both</option>
+              </Select>
+            </div>
+
+            <div>
+              <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#606770] mb-1">
+                Priority
+              </span>
+              <Select
+                aria-label="Filter by priority"
+                value={priorityFilter}
+                onChange={(e) => setPriorityFilter(e.target.value)}
+                className="h-9 px-3 text-xs font-semibold text-[#222222] border border-[#D1D5DB] rounded-lg bg-white"
+              >
+                <option value="ALL">All Priority</option>
+                <option value="Critical">Critical</option>
+                <option value="High">High</option>
+                <option value="Normal">Normal</option>
+              </Select>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Data Table */}
@@ -304,60 +407,60 @@ export function PCRFListPage({
         <div className="overflow-x-auto no-scrollbar">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
-                <th className="h-11 px-6">
+              <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider whitespace-nowrap">
+                <th className="h-11 px-5">
                   <button
                     type="button"
                     onClick={() => toggleSort('pcrfNo')}
-                    className="inline-flex items-center gap-1.5 hover:text-[#222222] cursor-pointer uppercase"
+                    className="inline-flex items-center gap-1.5 hover:text-[#222222] cursor-pointer uppercase whitespace-nowrap"
                   >
                     <span>PCRF No.</span>
                     {renderSortIcon('pcrfNo')}
                   </button>
                 </th>
-                <th className="h-11 px-4">
+                <th className="h-11 px-4 min-w-[230px]">
                   <button
                     type="button"
                     onClick={() => toggleSort('partName')}
-                    className="inline-flex items-center gap-1.5 hover:text-[#222222] cursor-pointer uppercase"
+                    className="inline-flex items-center gap-1.5 hover:text-[#222222] cursor-pointer uppercase whitespace-nowrap"
                   >
                     <span>Part &amp; Customer</span>
                     {renderSortIcon('partName')}
                   </button>
                 </th>
-                <th className="h-11 px-4">Type / Facility</th>
-                <th className="h-11 px-4">Department</th>
-                <th className="h-11 px-4">
+                <th className="h-11 px-4 whitespace-nowrap">Type / Facility</th>
+                <th className="h-11 px-4 whitespace-nowrap">Department</th>
+                <th className="h-11 px-4 whitespace-nowrap">
                   <button
                     type="button"
                     onClick={() => toggleSort('currentStage')}
-                    className="inline-flex items-center gap-1.5 hover:text-[#222222] cursor-pointer uppercase"
+                    className="inline-flex items-center gap-1.5 hover:text-[#222222] cursor-pointer uppercase whitespace-nowrap"
                   >
                     <span>Current Stage</span>
                     {renderSortIcon('currentStage')}
                   </button>
                 </th>
-                <th className="h-11 px-4">
+                <th className="h-11 px-4 whitespace-nowrap">
                   <button
                     type="button"
                     onClick={() => toggleSort('overallStatus')}
-                    className="inline-flex items-center gap-1.5 hover:text-[#222222] cursor-pointer uppercase"
+                    className="inline-flex items-center gap-1.5 hover:text-[#222222] cursor-pointer uppercase whitespace-nowrap"
                   >
                     <span>Status</span>
                     {renderSortIcon('overallStatus')}
                   </button>
                 </th>
-                <th className="h-11 px-4">
+                <th className="h-11 px-4 whitespace-nowrap">
                   <button
                     type="button"
                     onClick={() => toggleSort('dueDate')}
-                    className="inline-flex items-center gap-1.5 hover:text-[#222222] cursor-pointer uppercase"
+                    className="inline-flex items-center gap-1.5 hover:text-[#222222] cursor-pointer uppercase whitespace-nowrap"
                   >
                     <span>Due Date</span>
                     {renderSortIcon('dueDate')}
                   </button>
                 </th>
-                <th className="h-11 px-6 text-right">Action</th>
+                <th className="h-11 px-5 text-right whitespace-nowrap">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E5E7EB] text-sm">
@@ -385,30 +488,46 @@ export function PCRFListPage({
                   const phase = getEffectiveStagePhase(p);
                   const isOpen = p.overallStatus !== 'Closed' && p.overallStatus !== 'Rejected';
                   const isOverdue = isOpen && Boolean(p.dueDate) && p.dueDate < todayIso;
+                  const customerDisplay =
+                    p.companyName &&
+                    p.companyName.toLowerCase().includes(p.form1.customer.toLowerCase())
+                      ? p.companyName
+                      : p.companyName
+                        ? `${p.form1.customer} · ${p.companyName}`
+                        : p.form1.customer;
                   return (
                     <tr
                       key={p.id}
                       onClick={() => onOpenPCRF(p.id)}
                       className="group ux-row-hover cursor-pointer"
                     >
-                      <td className="py-3.5 px-6 font-mono text-xs font-bold text-[#222222] whitespace-nowrap tabular-nums">
-                        {p.pcrfNo}
+                      <td className="py-3.5 px-5 font-mono text-xs font-bold text-[#222222] whitespace-nowrap tabular-nums">
+                        <span className="inline-flex items-center gap-2">
+                          {!viewedSet.has(p.id) && (
+                            <span
+                              title="Not Viewed"
+                              className="w-2 h-2 rounded-full bg-[#F28C00] shrink-0"
+                            />
+                          )}
+                          <span>{p.pcrfNo}</span>
+                        </span>
                       </td>
-                      <td className="py-3.5 px-4">
-                        <p className="font-semibold text-[#222222] group-hover:text-[#D97706] transition-colors">
+                      <td className="py-3.5 px-4 max-w-[300px]">
+                        <p className="font-semibold text-[#222222] group-hover:text-[#D97706] transition-colors truncate">
                           {p.form1.partName}
                         </p>
-                        <p className="text-xs text-[#606770] mt-0.5">
-                          <span className="font-mono">{p.form1.partNo}</span> · {p.form1.customer}
-                          {p.companyName ? ` · ${p.companyName}` : ''}
+                        <p className="text-xs text-[#606770] mt-0.5 truncate">
+                          <span className="font-mono">{p.form1.partNo}</span> · {customerDisplay}
                         </p>
                       </td>
-                      <td className="py-3.5 px-4 text-xs text-[#222222]">
+                      <td className="py-3.5 px-4 text-xs text-[#222222] whitespace-nowrap">
                         <span>{p.form1.changeType}</span>
                         <span className="text-[#606770]"> · {p.form1.facilityScope}</span>
                       </td>
-                      <td className="py-3.5 px-4 text-xs text-[#606770]">{p.form1.department}</td>
-                      <td className="py-3.5 px-4">
+                      <td className="py-3.5 px-4 text-xs text-[#606770] whitespace-nowrap">
+                        {p.form1.department}
+                      </td>
+                      <td className="py-3.5 px-4 whitespace-nowrap">
                         <p className="text-xs font-semibold text-[#222222]">
                           {stageObj?.stageNumber ? `${stageObj.stageNumber} · ` : ''}
                           {stageObj?.label || p.currentStage}
@@ -416,14 +535,22 @@ export function PCRFListPage({
                         {isOpen && (
                           <p
                             className={`text-[11px] font-medium mt-0.5 ${
-                              phase === 'FILLING' ? 'text-[#D97706]' : 'text-[#606770]'
+                              p.currentStage === 'CLOSURE' || phase === 'FILLING'
+                                ? 'text-[#D97706]'
+                                : 'text-[#606770]'
                             }`}
                           >
-                            {phase === 'FILLING' ? 'Filling Form' : 'Awaiting Approval'}
+                            {p.currentStage === 'CLOSURE'
+                              ? 'Awaiting Plant Head Approval'
+                              : phase === 'FILLING'
+                                ? 'Filling Form'
+                                : phase === 'CFT_MEMBER_REVIEW'
+                                  ? 'CFT Member Review'
+                                  : 'Awaiting Approval'}
                           </p>
                         )}
                       </td>
-                      <td className="py-3.5 px-4">
+                      <td className="py-3.5 px-4 whitespace-nowrap">
                         <StatusText status={p.overallStatus} />
                       </td>
                       <td className="py-3.5 px-4 font-mono text-xs tabular-nums whitespace-nowrap">
@@ -436,7 +563,7 @@ export function PCRFListPage({
                           </span>
                         )}
                       </td>
-                      <td className="py-3.5 px-6 text-right">
+                      <td className="py-3.5 px-5 text-right whitespace-nowrap">
                         <button
                           type="button"
                           onClick={(e) => {

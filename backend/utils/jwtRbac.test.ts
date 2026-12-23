@@ -135,7 +135,7 @@ test('Password change RBAC boundary restricts access strictly to ADMIN across al
   }
 });
 
-test('Seeded users contain Admin, Approvers, Authoriser, 20 exact Initiators, 0 CFT logins, 26 Reviewers, and strictly 1 login per company', () => {
+test('Seeded users contain Admin, Approvers, Authoriser, 20 exact Initiators, 2 division CFT Member logins, 26 Reviewers, and strictly 1 login per company', () => {
   const db = buildSeedDatabase();
   const admin = db.users.find((u) => u.employeeId === 'ADM001');
   assert.ok(admin && admin.role === 'ADMIN' && admin.email === 'admin@sakthiauto.com');
@@ -151,9 +151,31 @@ test('Seeded users contain Admin, Approvers, Authoriser, 20 exact Initiators, 0 
 
   assert.equal(hasRequiredRole('CFT_LEADER', RBAC_ROLES.AUDIT_VIEWERS), true);
 
-  // Reviewers must NOT have login IDs in db.users
+  // Division CFT Reviewer logins (Foundry: 5 named + 1 division, Machine Shop: 8 named + 1 division = 15)
   const cftLoginAccounts = db.users.filter((u) => u.role === 'CFT');
-  assert.equal(cftLoginAccounts.length, 0);
+  assert.equal(cftLoginAccounts.length, 15);
+  assert.equal(cftLoginAccounts.filter((u) => u.facility === 'Foundry').length, 6);
+  assert.equal(cftLoginAccounts.filter((u) => u.facility === 'Machine Shop').length, 9);
+  assert.ok(
+    cftLoginAccounts.some(
+      (u) => u.email === 'cft.casting@sakthiauto.com' && u.facility === 'Foundry',
+    ),
+  );
+  assert.ok(
+    cftLoginAccounts.some(
+      (u) => u.email === 'krishnan.vm@sakthiauto.com' && u.facility === 'Foundry',
+    ),
+  );
+  assert.ok(
+    cftLoginAccounts.some(
+      (u) => u.email === 'cft.machining@sakthiauto.com' && u.facility === 'Machine Shop',
+    ),
+  );
+  assert.ok(
+    cftLoginAccounts.some(
+      (u) => u.email === 'samidurai@sakthiauto.com' && u.facility === 'Machine Shop',
+    ),
+  );
 
   // All 20 Initiators from Slide 1
   const initiators = db.users.filter((u) => u.role === 'EMPLOYEE');

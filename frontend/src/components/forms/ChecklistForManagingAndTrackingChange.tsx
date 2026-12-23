@@ -65,12 +65,29 @@ const CHANGE_TRACKING_STAGES: Array<{
   },
 ];
 
-function ensureAllStageCatalogItems(items: ChangeChecklistItem[]): ChangeChecklistItem[] {
-  const existingIds = new Set(items.map((item) => item.id));
+function ensureAllStageCatalogItems(items: ChangeChecklistItem[] | undefined | null): ChangeChecklistItem[] {
+  const safeItems = Array.isArray(items) ? items : [];
+  const existingIds = new Set(safeItems.map((item) => item.id));
   const defaults = createDefaultChecklistItems();
   const missing = defaults.filter((d) => !existingIds.has(d.id));
-  if (missing.length === 0) return items;
-  return [...items, ...missing];
+  if (missing.length === 0) return safeItems;
+  return [...safeItems, ...missing];
+}
+
+function normalizeChecklist(raw: Form5ChangeChecklist): Form5ChangeChecklist {
+  return {
+    ...raw,
+    items: ensureAllStageCatalogItems(raw?.items),
+    informedTo: {
+      customer: Boolean(raw?.informedTo?.customer),
+      marketing: Boolean(raw?.informedTo?.marketing),
+      planning: Boolean(raw?.informedTo?.planning),
+      production: Boolean(raw?.informedTo?.production),
+      qa: Boolean(raw?.informedTo?.qa),
+      qc: Boolean(raw?.informedTo?.qc),
+    },
+    signOffs: Array.isArray(raw?.signOffs) ? raw.signOffs : [],
+  };
 }
 
 export function ChecklistForManagingAndTrackingChange({
@@ -79,18 +96,12 @@ export function ChecklistForManagingAndTrackingChange({
   readOnly = false,
   onSave,
 }: ChecklistForManagingAndTrackingChangeProps) {
-  const [form, setForm] = useState<Form5ChangeChecklist>(() => ({
-    ...data,
-    items: ensureAllStageCatalogItems(data.items),
-  }));
+  const [form, setForm] = useState<Form5ChangeChecklist>(() => normalizeChecklist(data));
   const [activeStageFilter, setActiveStageFilter] = useState<0 | 1 | 2 | 3 | 4>(0);
   const [modalStage, setModalStage] = useState<1 | 2 | 3 | 4 | null>(null);
 
   useEffect(() => {
-    setForm({
-      ...data,
-      items: ensureAllStageCatalogItems(data.items),
-    });
+    setForm(normalizeChecklist(data));
   }, [data]);
 
   const progress = computeChecklistProgress(form.items);

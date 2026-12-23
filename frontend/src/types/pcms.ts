@@ -152,11 +152,21 @@ export interface Form1PCRF {
   cftLeaderFoundrySign: string;
   cftLeaderFoundryDate: string;
   foundryApprovalStatus?: 'Pending' | 'Approved' | 'Rejected';
+  foundryCftMemberStatus?: 'Pending' | 'Recommended' | 'Returned';
+  foundryCftMemberSign?: string;
+  foundryCftMemberDate?: string;
+  foundryCftMemberComments?: string;
+  foundryCftMemberApprovals?: CftMemberApprovalEntry[];
   cftCommentsMachineShop: string;
   cftMachineShopFeasibility: 'Feasible' | 'Not Feasible' | 'Pending';
   cftLeaderMachineShopSign: string;
   cftLeaderMachineShopDate: string;
   machineShopApprovalStatus?: 'Pending' | 'Approved' | 'Rejected';
+  machineShopCftMemberStatus?: 'Pending' | 'Recommended' | 'Returned';
+  machineShopCftMemberSign?: string;
+  machineShopCftMemberDate?: string;
+  machineShopCftMemberComments?: string;
+  machineShopCftMemberApprovals?: CftMemberApprovalEntry[];
   internalApprovalStatus: 'Approved' | 'Rejected' | 'Others' | 'Pending';
   internalApprovalOtherText: string;
   approvingAuthority: string;
@@ -419,7 +429,23 @@ export interface ActivityLogEntry {
   comments?: string;
 }
 
-export type StagePhase = 'FILLING' | 'AWAITING_APPROVAL';
+export type StagePhase = 'FILLING' | 'CFT_MEMBER_REVIEW' | 'AWAITING_APPROVAL';
+
+export interface CftMemberApprovalEntry {
+  reviewerId?: string;
+  reviewerName: string;
+  reviewedAt: string;
+  comments?: string;
+}
+
+export interface CftMemberReviewSummary {
+  status: 'Pending' | 'Recommended' | 'Returned';
+  reviewedBy?: string;
+  reviewedAt?: string;
+  comments?: string;
+  approvals?: CftMemberApprovalEntry[];
+  requiredCount?: number;
+}
 
 export interface ChangeRequestRecord {
   id: string;
@@ -435,6 +461,7 @@ export interface ChangeRequestRecord {
   dueDate: string;
   currentStage: WorkflowStageKey;
   stagePhase?: StagePhase;
+  cftMemberReview?: CftMemberReviewSummary;
   overallStatus: 'Draft' | 'In Review' | 'Approved' | 'In Implementation' | 'Returned' | 'Rejected' | 'Closed';
   workflow: WorkflowStageState[];
   form1: Form1PCRF;

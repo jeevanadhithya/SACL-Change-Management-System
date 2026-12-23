@@ -19,6 +19,7 @@ import {
   getAllowedProcessLabel,
   getEffectiveStagePhase,
   isRecordPendingApprovalForUser,
+  isRecordPendingCftReviewForUser,
   WORKFLOW_STAGE_ORDER,
 } from '../utils/workflow';
 import { StatusText } from './ui/StatusBadge';
@@ -31,6 +32,7 @@ interface RoleDashboardProps {
   pcrfs: ChangeRequestRecord[];
   companies?: CompanyRecord[];
   reviewers?: ReviewerRecord[];
+  users?: UserAccount[];
   canCreatePCRF?: boolean;
   onCreateCompany?: (payload: CreateCompanyPayload) => Promise<void>;
   onViewCompany?: (companyId: string) => void;
@@ -45,6 +47,7 @@ export function RoleDashboard({
   pcrfs,
   companies = [],
   reviewers = [],
+  users = [],
   canCreatePCRF = true,
   onViewCompany,
   onOpenPCRF,
@@ -52,10 +55,11 @@ export function RoleDashboard({
   onNavigate,
   onNavigateFilteredPcrfs,
 }: RoleDashboardProps) {
-  const [reviewerArea, setReviewerArea] = useState<'Casting process' | 'Machining process'>(
-    'Casting process',
-  );
-  const [reviewerSearch, setReviewerSearch] = useState('');
+  const [directoryTab, setDirectoryTab] = useState<'initiators' | 'cft'>('cft');
+  const [processAreaFilter, setProcessAreaFilter] = useState<
+    'Casting process' | 'Machining process' | 'General'
+  >('Casting process');
+  const [directorySearch, setDirectorySearch] = useState('');
 
   const todayIso = new Date().toISOString().slice(0, 10);
 
@@ -63,7 +67,11 @@ export function RoleDashboard({
   const openCount = pcrfs.filter(
     (p) => p.overallStatus !== 'Closed' && p.overallStatus !== 'Rejected',
   ).length;
-  const pendingApproval = pcrfs.filter((p) => isRecordPendingApprovalForUser(user, p)).length;
+  const pendingApproval = pcrfs.filter(
+    (p) =>
+      isRecordPendingCftReviewForUser(user, p) ||
+      isRecordPendingApprovalForUser(user, p),
+  ).length;
   const closedCount = pcrfs.filter((p) => p.overallStatus === 'Closed').length;
   const criticalCount = pcrfs.filter(
     (p) => p.priority === 'Critical' && p.overallStatus !== 'Closed' && p.overallStatus !== 'Rejected',
@@ -85,7 +93,10 @@ export function RoleDashboard({
   const actionQueue = pcrfs.filter((p) => {
     if (p.overallStatus === 'Closed' || p.overallStatus === 'Rejected') return false;
     if (user.role === 'ADMIN') return true;
-    return isRecordPendingApprovalForUser(user, p);
+    return (
+      isRecordPendingCftReviewForUser(user, p) ||
+      isRecordPendingApprovalForUser(user, p)
+    );
   });
 
   // Department breakdown from live PCRFs
@@ -109,12 +120,19 @@ export function RoleDashboard({
     ).length,
   }));
 
+  const initiatorArea =
+    user.role === 'EMPLOYEE' && user.title
+      ? user.title.replace(/^Initiator\s*[—-]\s*/i, '').trim()
+      : '';
+
   const roleWorkspaceSubtitle: Record<string, string> = {
     ADMIN: 'Plant-wide change management and administration workspace',
     HOF: 'Foundry change review and approval workspace',
     COF: 'Facility change coordination and approval workspace',
     HOD: 'Department review and approval workspace',
-    EMPLOYEE: `Change initiation workspace · ${getAllowedProcessLabel(user)}`,
+    EMPLOYEE: initiatorArea
+      ? `${initiatorArea} · ${getAllowedProcessLabel(user)}`
+      : `Change initiation workspace · ${getAllowedProcessLabel(user)}`,
     COMPANY: `${user.companyName || 'Customer company'} change management workspace`,
     CFT: 'Cross-functional engineering and quality workspace',
     CFT_LEADER: 'CFT leadership and cross-functional review workspace',
@@ -126,17 +144,86 @@ export function RoleDashboard({
   const tableRows =
     user.role === 'COMPANY' ? pcrfs : user.role === 'EMPLOYEE' ? myRequests : actionQueue;
 
-  const filteredReviewers = useMemo(() => {
-    const q = reviewerSearch.trim().toLowerCase();
-    return reviewers.filter((r) => {
-      if (r.processArea !== reviewerArea) return false;
-      if (!q) return true;
-      return r.name.toLowerCase().includes(q) || r.email.toLowerCase().includes(q);
-    });
-  }, [reviewers, reviewerArea, reviewerSearch]);
+  const initiatorAccounts = useMemo(
+    () => users.filter((u) => u.active && u.role === 'EMPLOYEE'),
+    [users],
+  );
+  const cftTeamAccounts = useMemo(
+    () => users.filter((u) => u.active && (u.role === 'CFT' || u.role === 'CFT_LEADER')),
+    [users],
+  );
 
-  const castingReviewerCount = reviewers.filter((r) => r.processArea === 'Casting process').length;
-  const machiningReviewerCount = reviewers.filter((r) => r.processArea === 'Machining process').length;
+  const mapUserArea = (u: UserAccount): 'Casting process' | 'Machining process' | 'General' => {
+    if (u.facility === 'Foundry') return 'Casting process';
+    if (u.facility === 'Machine Shop') return 'Machining process';
+    return 'General';
+  };
+
+  const filteredDirectoryRows = useMemo(() => {
+    const q = directorySearch.trim().toLowerCase();
+    if (directoryTab === 'initiators') {
+      return initiatorAccounts
+        .filter((u) => mapUserArea(u) === processAreaFilter)
+        .filter(
+          (u) =>
+            !q ||
+            u.name.toLowerCase().includes(q) ||
+            (u.email || '').toLowerCase().includes(q) ||
+            (u.title || '').toLowerCase().includes(q),
+        )
+        .map((u) => ({
+          id: u.id,
+          name: u.name,
+          subtitle: (u.title || '').replace(/^Initiator\s*[—-]\s*/i, '').trim() || u.department,
+          email: u.email,
+        }));
+    }
+    if (cftTeamAccounts.length > 0) {
+      const targetArea = processAreaFilter === 'General' ? 'Casting process' : processAreaFilter;
+      return cftTeamAccounts
+        .filter((u) => mapUserArea(u) === targetArea)
+        .filter(
+          (u) =>
+            !q ||
+            u.name.toLowerCase().includes(q) ||
+            (u.email || '').toLowerCase().includes(q) ||
+            u.role.toLowerCase().includes(q),
+        )
+        .map((u) => ({
+          id: u.id,
+          name: u.name,
+          subtitle: u.role === 'CFT_LEADER' ? 'CFT Leader (Approver)' : 'CFT Reviewer',
+          email: u.email,
+        }));
+    }
+    const targetArea = processAreaFilter === 'General' ? 'Casting process' : processAreaFilter;
+    return reviewers
+      .filter((r) => r.processArea === targetArea)
+      .filter(
+        (r) =>
+          !q || r.name.toLowerCase().includes(q) || r.email.toLowerCase().includes(q),
+      )
+      .map((r) => ({
+        id: r.id,
+        name: r.name,
+        subtitle: 'CFT Reviewer',
+        email: r.email,
+      }));
+  }, [directoryTab, processAreaFilter, directorySearch, initiatorAccounts, cftTeamAccounts, reviewers]);
+
+  const castingCount =
+    directoryTab === 'initiators'
+      ? initiatorAccounts.filter((u) => mapUserArea(u) === 'Casting process').length
+      : cftTeamAccounts.length > 0
+        ? cftTeamAccounts.filter((u) => mapUserArea(u) === 'Casting process').length
+        : reviewers.filter((r) => r.processArea === 'Casting process').length;
+  const machiningCount =
+    directoryTab === 'initiators'
+      ? initiatorAccounts.filter((u) => mapUserArea(u) === 'Machining process').length
+      : cftTeamAccounts.length > 0
+        ? cftTeamAccounts.filter((u) => mapUserArea(u) === 'Machining process').length
+        : reviewers.filter((r) => r.processArea === 'Machining process').length;
+  const generalInitiatorCount = initiatorAccounts.filter((u) => mapUserArea(u) === 'General').length;
 
   return (
     <div className="space-y-6">
@@ -159,9 +246,6 @@ export function RoleDashboard({
         />
         <div className="relative z-10 px-6 sm:px-7 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1 max-w-2xl min-w-0">
-            <p className="text-[11px] font-semibold tracking-[0.14em] uppercase text-[#F28C00]">
-              Sakthi Auto Component Limited · PCMS
-            </p>
             <h2 className="text-[22px] sm:text-[24px] leading-tight font-bold text-white tracking-[-0.02em]">
               Welcome, {user.name}.
             </h2>
@@ -226,7 +310,9 @@ export function RoleDashboard({
                 ? 'Ready for My Form Entry'
                 : user.role === 'COMPANY'
                   ? 'In Review / Trial'
-                  : 'Pending My Approval'}
+                  : user.role === 'CFT'
+                    ? 'Pending CFT Member Review'
+                    : 'Pending My Approval'}
             </span>
             <IconTile icon={Clock} tone="orange" size="sm" />
           </div>
@@ -241,7 +327,11 @@ export function RoleDashboard({
             <span>
               {user.role === 'EMPLOYEE'
                 ? `${myRequests.filter((r) => r.overallStatus !== 'Closed').length} open requests`
-                : 'Submitted & awaiting decision'}
+                : user.role === 'PLANT_HEAD'
+                  ? pendingApproval > 0
+                    ? 'Forms 1–7 complete · ready for sign-off'
+                    : 'Unlocks after Forms 1–7 completion'
+                  : 'Submitted & awaiting decision'}
             </span>
             <ArrowUpRight className="w-3.5 h-3.5 text-[#9CA3AF] group-hover:text-[#F28C00] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
           </p>
@@ -508,10 +598,20 @@ export function RoleDashboard({
                         {isOpen && (
                           <p
                             className={`text-[11px] font-medium mt-0.5 ${
-                              phase === 'FILLING' ? 'text-[#D97706]' : 'text-[#606770]'
+                              p.currentStage === 'CLOSURE' ||
+                              phase === 'FILLING' ||
+                              phase === 'CFT_MEMBER_REVIEW'
+                                ? 'text-[#D97706]'
+                                : 'text-[#606770]'
                             }`}
                           >
-                            {phase === 'FILLING' ? 'Form Filling' : 'Awaiting Approval'}
+                            {p.currentStage === 'CLOSURE'
+                              ? 'Awaiting Plant Head Approval'
+                              : phase === 'FILLING'
+                                ? 'Form Filling'
+                                : phase === 'CFT_MEMBER_REVIEW'
+                                  ? 'CFT Member Review'
+                                  : 'Awaiting Approval'}
                           </p>
                         )}
                       </td>
@@ -639,8 +739,8 @@ export function RoleDashboard({
             </div>
           </section>
 
-          {/* Reviewers Directory (Name & Email ID only — No Login IDs) */}
-          {reviewers.length > 0 && (
+          {/* Initiators (Process Owners) & CFT Team Directory */}
+          {(reviewers.length > 0 || initiatorAccounts.length > 0 || cftTeamAccounts.length > 0) && (
             <section className="surface-card overflow-hidden">
               <div className="surface-header flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
@@ -649,12 +749,46 @@ export function RoleDashboard({
                   </div>
                   <div>
                     <h3 className="text-[15px] font-bold text-[#222222]">
-                      Reviewers (CFT Team)
+                      {directoryTab === 'cft'
+                        ? 'CFT Team Reviewers & Approvers'
+                        : 'Initiators (Process Owners)'}
                     </h3>
                     <p className="text-xs text-[#606770]">
-                      Directory of {reviewers.length} reviewers (Name &amp; Email ID only)
+                      {directoryTab === 'cft'
+                        ? `${cftTeamAccounts.length || reviewers.length} active CFT team accounts`
+                        : `${initiatorAccounts.length} process owner accounts`}
                     </p>
                   </div>
+                </div>
+
+                <div className="flex items-center gap-1 p-1 bg-[#F8F9FA] border border-[#E5E7EB] rounded-lg">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDirectoryTab('cft');
+                      if (processAreaFilter === 'General') {
+                        setProcessAreaFilter('Casting process');
+                      }
+                    }}
+                    className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                      directoryTab === 'cft'
+                        ? 'bg-[#171717] text-white'
+                        : 'text-[#606770] hover:text-[#222222]'
+                    }`}
+                  >
+                    CFT Team ({cftTeamAccounts.length || reviewers.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDirectoryTab('initiators')}
+                    className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                      directoryTab === 'initiators'
+                        ? 'bg-[#171717] text-white'
+                        : 'text-[#606770] hover:text-[#222222]'
+                    }`}
+                  >
+                    Initiators ({initiatorAccounts.length})
+                  </button>
                 </div>
               </div>
 
@@ -662,36 +796,51 @@ export function RoleDashboard({
                 <div className="flex items-center gap-1 p-1 bg-white border border-[#E5E7EB] rounded-lg">
                   <button
                     type="button"
-                    onClick={() => setReviewerArea('Casting process')}
+                    onClick={() => setProcessAreaFilter('Casting process')}
                     className={`px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                      reviewerArea === 'Casting process'
+                      processAreaFilter === 'Casting process'
                         ? 'bg-[#171717] text-white'
                         : 'text-[#606770] hover:text-[#222222]'
                     }`}
                   >
-                    Casting ({castingReviewerCount})
+                    Casting ({castingCount})
                   </button>
                   <button
                     type="button"
-                    onClick={() => setReviewerArea('Machining process')}
+                    onClick={() => setProcessAreaFilter('Machining process')}
                     className={`px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                      reviewerArea === 'Machining process'
+                      processAreaFilter === 'Machining process'
                         ? 'bg-[#171717] text-white'
                         : 'text-[#606770] hover:text-[#222222]'
                     }`}
                   >
-                    Machining ({machiningReviewerCount})
+                    Machining ({machiningCount})
                   </button>
+                  {directoryTab === 'initiators' && (
+                    <button
+                      type="button"
+                      onClick={() => setProcessAreaFilter('General')}
+                      className={`px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                        processAreaFilter === 'General'
+                          ? 'bg-[#171717] text-white'
+                          : 'text-[#606770] hover:text-[#222222]'
+                      }`}
+                    >
+                      General ({generalInitiatorCount})
+                    </button>
+                  )}
                 </div>
 
                 <div className="relative flex-1 min-w-[180px] max-w-[240px]">
                   <Search className="w-3.5 h-3.5 text-[#606770] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
-                    value={reviewerSearch}
-                    onChange={(e) => setReviewerSearch(e.target.value)}
-                    placeholder="Filter reviewers..."
-                    aria-label="Filter reviewers by name or email"
+                    value={directorySearch}
+                    onChange={(e) => setDirectorySearch(e.target.value)}
+                    placeholder={
+                      directoryTab === 'cft' ? 'Filter CFT team...' : 'Filter initiators...'
+                    }
+                    aria-label="Filter directory by name or email"
                     className="w-full h-9 pl-8 pr-3 text-xs bg-white border border-[#D1D5DB] rounded-md text-[#222222] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#F28C00]"
                   />
                 </div>
@@ -701,29 +850,30 @@ export function RoleDashboard({
                 <table className="w-full text-left border-collapse text-sm">
                   <thead>
                     <tr className="bg-white border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-[0.06em]">
-                      <th className="h-9 px-5">Name</th>
+                      <th className="h-9 px-5">Name &amp; Role</th>
                       <th className="h-9 px-5">Email ID</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E5E7EB]">
-                    {filteredReviewers.length === 0 ? (
+                    {filteredDirectoryRows.length === 0 ? (
                       <tr>
                         <td colSpan={2} className="p-0">
                           <EmptyState
                             compact
-                            title="No matching reviewers"
-                            description="Try adjusting your reviewer filter."
+                            title="No matching records"
+                            description="Try adjusting your directory filter."
                           />
                         </td>
                       </tr>
                     ) : (
-                      filteredReviewers.map((rev) => (
-                        <tr key={rev.id} className="hover:bg-[#F8F9FA] transition-colors">
-                          <td className="py-2.5 px-5 text-xs font-semibold text-[#222222] whitespace-nowrap">
-                            {rev.name}
+                      filteredDirectoryRows.map((row) => (
+                        <tr key={row.id} className="hover:bg-[#F8F9FA] transition-colors">
+                          <td className="py-2.5 px-5 text-xs whitespace-nowrap">
+                            <p className="font-semibold text-[#222222]">{row.name}</p>
+                            <p className="text-[11px] text-[#606770]">{row.subtitle}</p>
                           </td>
                           <td className="py-2.5 px-5 font-mono text-xs text-[#606770] whitespace-nowrap">
-                            {rev.email}
+                            {row.email}
                           </td>
                         </tr>
                       ))

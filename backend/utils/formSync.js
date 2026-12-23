@@ -19,18 +19,18 @@ const STAGE_LABELS = {
   PTR: 'PTR Initiation',
   PPAP: 'PPAP Initiation',
   CLOSEOUT_SOPS: 'Update SOPs & Controls',
-  CLOSURE: 'Close & Record Impact',
+  CLOSURE: 'Plant Head Approval',
 };
 
 const STAGE_APPROVER_ROLES = {
-  PCRF: ['HOD', 'HOF', 'COF', 'CFT', 'CFT_LEADER', 'PLANT_HEAD', 'ADMIN'],
-  FEASIBILITY: ['CFT', 'CFT_LEADER', 'PLANT_HEAD', 'COF', 'ADMIN'],
-  RISK_ANALYSIS: ['CFT', 'CFT_LEADER', 'PLANT_HEAD', 'ADMIN'],
-  CHANGE_CHECKLIST: ['CFT', 'CFT_LEADER', 'PLANT_HEAD', 'HOD', 'COF', 'ADMIN'],
-  TIMING_PLAN: ['CFT', 'CFT_LEADER', 'PLANT_HEAD', 'COF', 'ADMIN'],
-  PTR: ['CFT', 'CFT_LEADER', 'PLANT_HEAD', 'HOD', 'ADMIN'],
-  PPAP: ['CFT', 'CFT_LEADER', 'PLANT_HEAD', 'HOF', 'ADMIN'],
-  CLOSEOUT_SOPS: ['CFT', 'CFT_LEADER', 'HOD', 'PLANT_HEAD', 'ADMIN'],
+  PCRF: ['HOD', 'HOF', 'COF', 'CFT_LEADER', 'ADMIN'],
+  FEASIBILITY: ['CFT_LEADER', 'COF', 'ADMIN'],
+  RISK_ANALYSIS: ['CFT_LEADER', 'ADMIN'],
+  CHANGE_CHECKLIST: ['CFT_LEADER', 'HOD', 'COF', 'ADMIN'],
+  TIMING_PLAN: ['CFT_LEADER', 'COF', 'ADMIN'],
+  PTR: ['CFT_LEADER', 'HOD', 'ADMIN'],
+  PPAP: ['CFT_LEADER', 'HOF', 'ADMIN'],
+  CLOSEOUT_SOPS: ['CFT_LEADER', 'HOD', 'ADMIN'],
   CLOSURE: ['PLANT_HEAD', 'ADMIN'],
 };
 
@@ -46,14 +46,40 @@ function doesStageRequireInitiatorInput(stageKey) {
   ].includes(stageKey);
 }
 
+function doesStageRequireCftMemberReview(stageKey) {
+  return stageKey !== 'CLOSURE';
+}
+
 function getEffectiveStagePhase(record) {
-  if (record?.stagePhase === 'FILLING' || record?.stagePhase === 'AWAITING_APPROVAL') {
+  if (
+    record?.stagePhase === 'FILLING' ||
+    record?.stagePhase === 'CFT_MEMBER_REVIEW' ||
+    record?.stagePhase === 'AWAITING_APPROVAL'
+  ) {
     return record.stagePhase;
   }
   if (record?.overallStatus === 'Returned' || record?.overallStatus === 'Draft') {
     return 'FILLING';
   }
   return 'AWAITING_APPROVAL';
+}
+
+function isInitiatorOwner(user, record) {
+  if (!user || !record) return false;
+  if (user.role === 'ADMIN') return true;
+  if (user.role === 'COMPANY') {
+    return Boolean(user.companyId && record.companyId === user.companyId);
+  }
+  if (user.role === 'EMPLOYEE') {
+    const empId = String(user.employeeId || '').trim().toLowerCase();
+    const recEmpId = String(record.createdByEmployeeId || '').trim().toLowerCase();
+    if (empId && recEmpId && empId === recEmpId) return true;
+    const uName = String(user.name || '').trim().toLowerCase();
+    const recName = String(record.createdBy || '').trim().toLowerCase();
+    if (uName && recName && uName === recName) return true;
+    return !recEmpId && !recName;
+  }
+  return false;
 }
 
 function getStageFormKey(stageKey) {
@@ -81,25 +107,25 @@ function getStageFormKey(stageKey) {
 function getStageApproverLabel(stageKey, facilityScope) {
   switch (stageKey) {
     case 'PCRF':
-      if (facilityScope === 'Foundry') return 'Foundry CFT';
-      if (facilityScope === 'Machine Shop') return 'Machine Shop CFT';
-      return 'Foundry & Machine Shop CFT';
+      if (facilityScope === 'Foundry') return 'Foundry CFT Leader';
+      if (facilityScope === 'Machine Shop') return 'Machine Shop CFT Leader';
+      return 'Foundry & Machine Shop CFT Leaders';
     case 'FEASIBILITY':
-      return 'CFT Feasibility Gate';
+      return 'CFT Leader (Feasibility Gate)';
     case 'RISK_ANALYSIS':
-      return 'CFT Risk Review';
+      return 'CFT Leader (Risk Review)';
     case 'CHANGE_CHECKLIST':
-      return 'CFT / HOD';
+      return 'CFT Leader / HOD';
     case 'TIMING_PLAN':
-      return 'CFT Leader / Plant Head';
+      return 'CFT Leader';
     case 'PTR':
-      return 'CFT PTR Gate';
+      return 'CFT Leader (PTR Gate)';
     case 'PPAP':
-      return 'CFT / Plant Head PPAP Gate';
+      return 'CFT Leader (PPAP Gate)';
     case 'CLOSEOUT_SOPS':
-      return 'CFT / HOD Verification';
+      return 'CFT Leader / HOD Verification';
     case 'CLOSURE':
-      return 'Plant Head';
+      return 'Plant Head (Final Approval)';
     default:
       return 'Approving Authority';
   }
@@ -110,18 +136,14 @@ function canUserEditStageForm(user, record, formKey) {
   if (record.overallStatus === 'Closed' || record.overallStatus === 'Rejected') {
     return user.role === 'ADMIN';
   }
-  if (user.role === 'ADMIN' || user.role === 'CFT_LEADER') return true;
+  if (user.role === 'ADMIN') return true;
   const phase = getEffectiveStagePhase(record);
   const activeFormKey = getStageFormKey(record.currentStage);
 
-  if (user.role === 'EMPLOYEE') {
-    return phase === 'FILLING' && activeFormKey === formKey;
+  if (user.role === 'EMPLOYEE' || user.role === 'COMPANY') {
+    return isInitiatorOwner(user, record) && phase === 'FILLING' && activeFormKey === formKey;
   }
-  if (user.role === 'COMPANY') {
-    if (!user.companyId || record.companyId !== user.companyId) return false;
-    return phase === 'FILLING' && activeFormKey === formKey;
-  }
-  return true;
+  return false;
 }
 
 function canUserSubmitStageForApproval(user, record) {
@@ -133,27 +155,40 @@ function canUserSubmitStageForApproval(user, record) {
     return false;
   }
   if (user.role === 'ADMIN') return true;
-  if (user.role === 'COMPANY') {
-    return Boolean(user.companyId && record.companyId === user.companyId);
+  if (user.role === 'COMPANY' || user.role === 'EMPLOYEE') {
+    return isInitiatorOwner(user, record);
   }
-  if (user.role === 'EMPLOYEE') return true;
-  return ['CFT', 'CFT_LEADER', 'HOD', 'COF', 'HOF'].includes(user.role);
+  return false;
+}
+
+function canUserReviewCftTrack(user, track) {
+  if (!user) return false;
+  if (user.role === 'ADMIN') return true;
+  if (user.role !== 'CFT') return false;
+  if (user.facility === 'Foundry') return track === 'Foundry';
+  if (user.facility === 'Machine Shop') return track === 'Machine Shop';
+  return true;
 }
 
 function canUserApproveFacilityTrack(user, track) {
   if (!user) return false;
-  if (user.role === 'ADMIN' || user.role === 'COF' || user.role === 'PLANT_HEAD') {
+  if (user.role === 'ADMIN' || user.role === 'COF') {
     return true;
   }
   if (user.role === 'HOF') {
     return track === 'Foundry' || user.facility === 'Foundry';
   }
-  if (user.role === 'HOD' || user.role === 'CFT' || user.role === 'CFT_LEADER') {
+  if (user.role === 'HOD' || user.role === 'CFT_LEADER') {
     if (user.facility === 'Foundry') return track === 'Foundry';
     if (user.facility === 'Machine Shop') return track === 'Machine Shop';
     return true;
   }
   return false;
+}
+
+function normWeeks(arr) {
+  if (Array.isArray(arr)) return Array.from({ length: 24 }, (_, i) => Boolean(arr[i]));
+  return Array.from({ length: 24 }, () => false);
 }
 
 function hydrateChangeRequest(row, forms = {}) {
@@ -164,6 +199,14 @@ function hydrateChangeRequest(row, forms = {}) {
       return fallback;
     }
   };
+
+  const f1 = forms.form1 || {};
+  const f2 = forms.form2 || {};
+  const f3 = forms.form3 || {};
+  const f4 = forms.form4 || {};
+  const f5 = forms.form5 || {};
+  const f6 = forms.form6 || {};
+  const f7 = forms.form7 || {};
 
   return {
     id: row.id,
@@ -179,17 +222,77 @@ function hydrateChangeRequest(row, forms = {}) {
     dueDate: row.dueDate,
     currentStage: row.currentStage,
     stagePhase: getEffectiveStagePhase(row),
+    cftMemberReview: safeParse(row.cftMemberReviewJson, { status: 'Pending' }),
     overallStatus: row.overallStatus,
     workflow: safeParse(row.workflowJson, []),
     documents: safeParse(row.documentsJson, []),
     activityHistory: safeParse(row.activityHistoryJson, []),
-    form1: forms.form1 || {},
-    form2: forms.form2 || {},
-    form3: forms.form3 || {},
-    form4: forms.form4 || {},
-    form5: forms.form5 || {},
-    form6: forms.form6 || {},
-    form7: forms.form7 || {},
+    form1: {
+      ...f1,
+      classifications: Array.isArray(f1.classifications) ? f1.classifications : ['Method'],
+      particularsRows: Array.isArray(f1.particularsRows) ? f1.particularsRows : [],
+    },
+    form2: {
+      ...f2,
+      requirements: Array.isArray(f2.requirements) ? f2.requirements : [],
+      cftSignatures: Array.isArray(f2.cftSignatures) ? f2.cftSignatures : [],
+      conclusion: f2.conclusion || 'PENDING',
+    },
+    form3: {
+      ...f3,
+      riskRows: Array.isArray(f3.riskRows) ? f3.riskRows : [],
+      cftSignatures: Array.isArray(f3.cftSignatures) ? f3.cftSignatures : [],
+      conclusion: f3.conclusion || 'Pending',
+      overallRiskLevel: f3.overallRiskLevel || 'L',
+    },
+    form4: {
+      ...f4,
+      productTypeFlags: Array.isArray(f4.productTypeFlags) ? f4.productTypeFlags : [],
+      monthLabels:
+        Array.isArray(f4.monthLabels) && f4.monthLabels.length === 6
+          ? f4.monthLabels
+          : ['M1', 'M2', 'M3', 'M4', 'M5', 'M6'],
+      customerTimelineWeeks: normWeeks(f4.customerTimelineWeeks),
+      internalTimelineWeeks: normWeeks(f4.internalTimelineWeeks),
+      tier2TimelineWeeks: normWeeks(f4.tier2TimelineWeeks),
+      activities: Array.isArray(f4.activities)
+        ? f4.activities.map((a, i) => ({
+            ...a,
+            id: a?.id || `tp-act-${i + 1}`,
+            plannedWeeks: normWeeks(a?.plannedWeeks),
+            actualWeeks: normWeeks(a?.actualWeeks),
+          }))
+        : [],
+      reviewMode: Array.isArray(f4.reviewMode) ? f4.reviewMode : [],
+      cftMembers: Array.from({ length: 6 }, (_, i) =>
+        Array.isArray(f4.cftMembers) ? String(f4.cftMembers[i] ?? '') : '',
+      ),
+      goForNextPhase: f4.goForNextPhase || 'Pending',
+    },
+    form5: {
+      ...f5,
+      items: Array.isArray(f5.items) ? f5.items : [],
+      informedTo: {
+        customer: Boolean(f5.informedTo?.customer),
+        marketing: Boolean(f5.informedTo?.marketing),
+        planning: Boolean(f5.informedTo?.planning),
+        production: Boolean(f5.informedTo?.production),
+        qa: Boolean(f5.informedTo?.qa),
+        qc: Boolean(f5.informedTo?.qc),
+      },
+      signOffs: Array.isArray(f5.signOffs) ? f5.signOffs : [],
+    },
+    form6: {
+      ...f6,
+      ptr1: { required: 'Yes', meetsDrawingReq: 'Pending', sampleSubmissionReq: 'No', sampleStatus: 'Pending', ...(f6.ptr1 || {}) },
+      ptr2: { required: 'No', meetsDrawingReq: 'Pending', sampleSubmissionReq: 'No', sampleStatus: 'Pending', ...(f6.ptr2 || {}) },
+      ptr3: { required: 'No', meetsDrawingReq: 'Pending', sampleSubmissionReq: 'No', sampleStatus: 'Pending', ...(f6.ptr3 || {}) },
+      coreTeamApprovals: Array.isArray(f6.coreTeamApprovals) ? f6.coreTeamApprovals : [],
+    },
+    form7: {
+      ...f7,
+      coreTeamSignOffs: Array.isArray(f7.coreTeamSignOffs) ? f7.coreTeamSignOffs : [],
+    },
   };
 }
 
@@ -260,11 +363,14 @@ module.exports = {
   STAGE_LABELS,
   STAGE_APPROVER_ROLES,
   doesStageRequireInitiatorInput,
+  doesStageRequireCftMemberReview,
   getEffectiveStagePhase,
   getStageFormKey,
   getStageApproverLabel,
+  isInitiatorOwner,
   canUserEditStageForm,
   canUserSubmitStageForApproval,
+  canUserReviewCftTrack,
   canUserApproveFacilityTrack,
   hydrateChangeRequest,
   syncDownstreamFromPCRF,

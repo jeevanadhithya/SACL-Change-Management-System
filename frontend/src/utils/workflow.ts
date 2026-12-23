@@ -3,6 +3,7 @@ import type {
   ChangeCategoryType,
   ChangeChecklistItem,
   ChangeRequestRecord,
+  CftMemberApprovalEntry,
   CFTMemberSignature,
   FacilityScope,
   FeasibilityRequirementItem,
@@ -16,6 +17,8 @@ import type {
   WorkflowStageKey,
   WorkflowStageState,
 } from '../types/pcms.ts';
+
+export const REQUIRED_CFT_MEMBER_APPROVALS = 2;
 
 export function isCompanyRole(role?: string | null): boolean {
   return role === 'COMPANY' || role === 'COMPANY_USER';
@@ -137,17 +140,182 @@ export function getPendingFacilityTracks(
   return required.filter((track) => getFacilityApprovalStatus(form1, track) !== 'Approved');
 }
 
+export function isInitiatorOwner(
+  user:
+    | {
+        role?: UserRole | null;
+        employeeId?: string | null;
+        name?: string | null;
+        companyId?: string | null;
+      }
+    | null
+    | undefined,
+  record:
+    | Pick<ChangeRequestRecord, 'createdByEmployeeId' | 'createdBy' | 'companyId'>
+    | null
+    | undefined,
+): boolean {
+  if (!user || !record) return false;
+  if (user.role === 'ADMIN') return true;
+  if (user.role === 'COMPANY') {
+    return Boolean(user.companyId && record.companyId === user.companyId);
+  }
+  if (user.role === 'EMPLOYEE') {
+    const empId = (user.employeeId || '').trim().toLowerCase();
+    const recEmpId = (record.createdByEmployeeId || '').trim().toLowerCase();
+    if (empId && recEmpId && empId === recEmpId) return true;
+    const uName = (user.name || '').trim().toLowerCase();
+    const recName = (record.createdBy || '').trim().toLowerCase();
+    if (uName && recName && uName === recName) return true;
+    // Legacy record without creator identity
+    return !recEmpId && !recName;
+  }
+  return false;
+}
+
+export function getTrackCftMemberApprovals(
+  form1: Partial<Form1PCRF> | undefined,
+  track: 'Foundry' | 'Machine Shop',
+): CftMemberApprovalEntry[] {
+  if (!form1) return [];
+  const raw =
+    track === 'Foundry' ? form1.foundryCftMemberApprovals : form1.machineShopCftMemberApprovals;
+  return Array.isArray(raw) ? raw : [];
+}
+
+export function getCftMemberReviewStatus(
+  form1: Partial<Form1PCRF> | undefined,
+  track: 'Foundry' | 'Machine Shop',
+): 'Pending' | 'Recommended' | 'Returned' {
+  if (!form1) return 'Pending';
+  const approvals = getTrackCftMemberApprovals(form1, track);
+  if (approvals.length >= REQUIRED_CFT_MEMBER_APPROVALS) {
+    return 'Recommended';
+  }
+  if (track === 'Foundry') {
+    if (form1.foundryCftMemberStatus) return form1.foundryCftMemberStatus;
+    // If legacy record already approved by leader, treat member review as recommended
+    if (form1.foundryApprovalStatus === 'Approved' || form1.cftLeaderFoundrySign) return 'Recommended';
+    return 'Pending';
+  }
+  if (form1.machineShopCftMemberStatus) return form1.machineShopCftMemberStatus;
+  if (form1.machineShopApprovalStatus === 'Approved' || form1.cftLeaderMachineShopSign) return 'Recommended';
+  return 'Pending';
+}
+
+export function getPendingCftReviewTracks(
+  form1: Partial<Form1PCRF> | undefined,
+): Array<'Foundry' | 'Machine Shop'> {
+  const required = getRequiredFacilityTracks(form1?.facilityScope);
+  return required.filter((track) => getCftMemberReviewStatus(form1, track) !== 'Recommended');
+}
+
+export function hasUserApprovedCftEntries(
+  user: { id?: string; employeeId?: string | null; name?: string | null } | null | undefined,
+  approvals: CftMemberApprovalEntry[],
+): boolean {
+  if (!user || !Array.isArray(approvals) || approvals.length === 0) return false;
+  const uid = (user.id || '').trim().toLowerCase();
+  const empId = (user.employeeId || '').trim().toLowerCase();
+  const uName = (user.name || '').trim().toLowerCase();
+  return approvals.some((entry) => {
+    const rid = (entry.reviewerId || '').trim().toLowerCase();
+    const rName = (entry.reviewerName || '').trim().toLowerCase();
+    if (rid && ((uid && rid === uid) || (empId && rid === empId))) return true;
+    return Boolean(uName && rName && uName === rName);
+  });
+}
+
+export function getStageCftReviewProgress(
+  record: Pick<ChangeRequestRecord, 'currentStage' | 'form1' | 'cftMemberReview'>,
+  facilityTrack?: 'Foundry' | 'Machine Shop',
+): {
+  count: number;
+  required: number;
+  approvals: CftMemberApprovalEntry[];
+  status: 'Pending' | 'Recommended' | 'Returned';
+  isComplete: boolean;
+} {
+  if (record.currentStage === 'PCRF') {
+    const track = facilityTrack || getRequiredFacilityTracks(record.form1?.facilityScope)[0];
+    const approvals = getTrackCftMemberApprovals(record.form1, track);
+    const status = getCftMemberReviewStatus(record.form1, track);
+    const count =
+      approvals.length > 0
+        ? approvals.length
+        : status === 'Recommended'
+          ? REQUIRED_CFT_MEMBER_APPROVALS
+          : 0;
+    return {
+      count,
+      required: REQUIRED_CFT_MEMBER_APPROVALS,
+      approvals,
+      status,
+      isComplete: status === 'Recommended' || count >= REQUIRED_CFT_MEMBER_APPROVALS,
+    };
+  }
+  const required = record.cftMemberReview?.requiredCount || REQUIRED_CFT_MEMBER_APPROVALS;
+  const approvals = Array.isArray(record.cftMemberReview?.approvals)
+    ? record.cftMemberReview.approvals
+    : [];
+  const status = record.cftMemberReview?.status || 'Pending';
+  const count =
+    approvals.length > 0 ? approvals.length : status === 'Recommended' ? required : 0;
+  return {
+    count,
+    required,
+    approvals,
+    status,
+    isComplete: status === 'Recommended' || count >= required,
+  };
+}
+
+export function canUserReviewCftTrack(
+  user: { role: UserRole; facility?: string | null },
+  track: 'Foundry' | 'Machine Shop',
+): boolean {
+  if (user.role === 'ADMIN') return true;
+  if (user.role !== 'CFT') return false;
+  if (user.facility === 'Foundry') return track === 'Foundry';
+  if (user.facility === 'Machine Shop') return track === 'Machine Shop';
+  return true;
+}
+
+export function resolveDefaultCftReviewTrack(
+  user: { role: UserRole; facility?: string | null; id?: string; employeeId?: string | null; name?: string | null },
+  form1: Partial<Form1PCRF> | undefined,
+): 'Foundry' | 'Machine Shop' | null {
+  const pending = getPendingCftReviewTracks(form1);
+  if (pending.length === 0) return null;
+  const eligible = pending.filter(
+    (track) =>
+      canUserReviewCftTrack(user, track) &&
+      (user.role === 'ADMIN' || !hasUserApprovedCftEntries(user, getTrackCftMemberApprovals(form1, track))),
+  );
+  if (eligible.length > 0) return eligible[0];
+  if (pending.length === 1) {
+    return canUserReviewCftTrack(user, pending[0]) ? pending[0] : null;
+  }
+  if (user.facility === 'Foundry') {
+    return pending.includes('Foundry') ? 'Foundry' : null;
+  }
+  if (user.facility === 'Machine Shop') {
+    return pending.includes('Machine Shop') ? 'Machine Shop' : null;
+  }
+  return pending.find((track) => canUserReviewCftTrack(user, track)) || null;
+}
+
 export function canUserApproveFacilityTrack(
   user: { role: UserRole; facility?: string | null },
   track: 'Foundry' | 'Machine Shop',
 ): boolean {
-  if (user.role === 'ADMIN' || user.role === 'COF' || user.role === 'PLANT_HEAD') {
+  if (user.role === 'ADMIN' || user.role === 'COF') {
     return true;
   }
   if (user.role === 'HOF') {
     return track === 'Foundry' || user.facility === 'Foundry';
   }
-  if (user.role === 'HOD' || user.role === 'CFT' || user.role === 'CFT_LEADER') {
+  if (user.role === 'HOD' || user.role === 'CFT_LEADER') {
     if (user.facility === 'Foundry') return track === 'Foundry';
     if (user.facility === 'Machine Shop') return track === 'Machine Shop';
     return true;
@@ -275,11 +443,11 @@ export const WORKFLOW_STAGE_ORDER: Array<{
   {
     key: 'CLOSURE',
     stageNumber: 'C2',
-    label: 'Close & Record Impact',
-    shortLabel: 'Close & Impact',
+    label: 'Plant Head Approval',
+    shortLabel: 'Plant Head',
     formCode: 'QF/07/MRO-15',
-    gateQuestion: 'Plant Head Approval',
-    gateNote: 'Plant Head approval signs off Form 1 (01 Change Initiation), records impact, and closes the request.',
+    gateQuestion: 'Plant Head Final Approval',
+    gateNote: 'All forms (Forms 1–7) are complete. Plant Head approval records final signature on Form 1 & Form 4 and closes the request.',
   },
 ];
 
@@ -835,34 +1003,21 @@ export function canUserApproveStage(role: UserRole, stageKey: WorkflowStageKey):
   if (role === 'ADMIN') return true;
   switch (stageKey) {
     case 'PCRF':
-      return (
-        role === 'HOD' ||
-        role === 'HOF' ||
-        role === 'COF' ||
-        role === 'CFT' ||
-        role === 'CFT_LEADER' ||
-        role === 'PLANT_HEAD'
-      );
+      return role === 'HOD' || role === 'HOF' || role === 'COF' || role === 'CFT_LEADER';
     case 'FEASIBILITY':
-      return role === 'CFT' || role === 'CFT_LEADER' || role === 'PLANT_HEAD' || role === 'COF';
+      return role === 'CFT_LEADER' || role === 'COF';
     case 'RISK_ANALYSIS':
-      return role === 'CFT' || role === 'CFT_LEADER' || role === 'PLANT_HEAD';
+      return role === 'CFT_LEADER';
     case 'CHANGE_CHECKLIST':
-      return (
-        role === 'CFT' ||
-        role === 'CFT_LEADER' ||
-        role === 'PLANT_HEAD' ||
-        role === 'HOD' ||
-        role === 'COF'
-      );
+      return role === 'CFT_LEADER' || role === 'HOD' || role === 'COF';
     case 'TIMING_PLAN':
-      return role === 'CFT' || role === 'CFT_LEADER' || role === 'PLANT_HEAD' || role === 'COF';
+      return role === 'CFT_LEADER' || role === 'COF';
     case 'PTR':
-      return role === 'CFT' || role === 'CFT_LEADER' || role === 'PLANT_HEAD' || role === 'HOD';
+      return role === 'CFT_LEADER' || role === 'HOD';
     case 'PPAP':
-      return role === 'CFT' || role === 'CFT_LEADER' || role === 'PLANT_HEAD' || role === 'HOF';
+      return role === 'CFT_LEADER' || role === 'HOF';
     case 'CLOSEOUT_SOPS':
-      return role === 'CFT' || role === 'CFT_LEADER' || role === 'HOD' || role === 'PLANT_HEAD';
+      return role === 'CFT_LEADER' || role === 'HOD';
     case 'CLOSURE':
       return role === 'PLANT_HEAD';
     default:
@@ -872,8 +1027,7 @@ export function canUserApproveStage(role: UserRole, stageKey: WorkflowStageKey):
 
 /**
  * Stages where control returns to the Initiator / Employee to complete and submit the stage form
- * before the approving authority is prompted.
- * Pure authorization gates (CLOSURE) and already-submitted PCRF go straight to approval.
+ * before CFT Members review and the approving authority approves.
  */
 export function doesStageRequireInitiatorInput(stageKey: WorkflowStageKey): boolean {
   switch (stageKey) {
@@ -892,8 +1046,19 @@ export function doesStageRequireInitiatorInput(stageKey: WorkflowStageKey): bool
   }
 }
 
+/**
+ * Stages that go through division CFT Members review before CFT Leader / approving authority decision.
+ */
+export function doesStageRequireCftMemberReview(stageKey: WorkflowStageKey): boolean {
+  return stageKey !== 'CLOSURE';
+}
+
 export function getEffectiveStagePhase(record: Pick<ChangeRequestRecord, 'stagePhase' | 'overallStatus'>): StagePhase {
-  if (record.stagePhase === 'FILLING' || record.stagePhase === 'AWAITING_APPROVAL') {
+  if (
+    record.stagePhase === 'FILLING' ||
+    record.stagePhase === 'CFT_MEMBER_REVIEW' ||
+    record.stagePhase === 'AWAITING_APPROVAL'
+  ) {
     return record.stagePhase;
   }
   if (record.overallStatus === 'Returned' || record.overallStatus === 'Draft') {
@@ -931,32 +1096,38 @@ export function getStageApproverLabel(
 ): string {
   switch (stageKey) {
     case 'PCRF':
-      if (facilityScope === 'Foundry') return 'Foundry CFT';
-      if (facilityScope === 'Machine Shop') return 'Machine Shop CFT';
-      return 'Foundry & Machine Shop CFT';
+      if (facilityScope === 'Foundry') return 'Foundry CFT Leader';
+      if (facilityScope === 'Machine Shop') return 'Machine Shop CFT Leader';
+      return 'Foundry & Machine Shop CFT Leaders';
     case 'FEASIBILITY':
-      return 'CFT Feasibility Gate';
+      return 'CFT Leader (Feasibility Gate)';
     case 'RISK_ANALYSIS':
-      return 'CFT Risk Review';
+      return 'CFT Leader (Risk Review)';
     case 'CHANGE_CHECKLIST':
-      return 'CFT / HOD';
+      return 'CFT Leader / HOD';
     case 'TIMING_PLAN':
-      return 'CFT Leader / Plant Head';
+      return 'CFT Leader';
     case 'PTR':
-      return 'CFT PTR Gate';
+      return 'CFT Leader (PTR Gate)';
     case 'PPAP':
-      return 'CFT / Plant Head PPAP Gate';
+      return 'CFT Leader (PPAP Gate)';
     case 'CLOSEOUT_SOPS':
-      return 'CFT / HOD Verification';
+      return 'CFT Leader / HOD Verification';
     case 'CLOSURE':
-      return 'Plant Head';
+      return 'Plant Head (Final Approval)';
     default:
       return 'Approving Authority';
   }
 }
 
+export function getDivisionCftMembersLabel(facilityScope?: FacilityScope | string | null): string {
+  if (facilityScope === 'Foundry') return 'Foundry CFT Members';
+  if (facilityScope === 'Machine Shop') return 'Machine Shop CFT Members';
+  return 'Foundry & Machine Shop CFT Members';
+}
+
 export function canUserSubmitStageForApproval(
-  user: { role: UserRole; employeeId?: string; companyId?: string | null },
+  user: { role: UserRole; employeeId?: string; name?: string; companyId?: string | null },
   record: ChangeRequestRecord,
 ): boolean {
   if (record.overallStatus === 'Closed' || record.overallStatus === 'Rejected') {
@@ -966,38 +1137,68 @@ export function canUserSubmitStageForApproval(
     return false;
   }
   if (user.role === 'ADMIN') return true;
-  if (user.role === 'COMPANY') {
-    return Boolean(user.companyId && record.companyId === user.companyId);
+  if (user.role === 'COMPANY' || user.role === 'EMPLOYEE') {
+    return isInitiatorOwner(user, record);
   }
-  if (user.role === 'EMPLOYEE') {
-    return true;
-  }
-  // Engineering / CFT roles may also submit when collaborating on a stage form
-  return user.role === 'CFT' || user.role === 'CFT_LEADER' || user.role === 'HOD' || user.role === 'COF' || user.role === 'HOF';
+  return false;
 }
 
 export function canUserEditStageForm(
-  user: { role: UserRole; employeeId?: string; companyId?: string | null },
+  user: { role: UserRole; employeeId?: string; name?: string; companyId?: string | null },
   record: ChangeRequestRecord,
   formKey: FormIdentifier,
 ): boolean {
   if (record.overallStatus === 'Closed' || record.overallStatus === 'Rejected') {
     return user.role === 'ADMIN';
   }
-  if (user.role === 'ADMIN' || user.role === 'CFT_LEADER') return true;
+  if (user.role === 'ADMIN') return true;
   const phase = getEffectiveStagePhase(record);
   const activeFormKey = getStageFormKey(record.currentStage);
 
-  if (user.role === 'EMPLOYEE') {
-    // Control returns to Employee when stagePhase === 'FILLING' for the active stage's form
-    return phase === 'FILLING' && activeFormKey === formKey;
+  if (user.role === 'EMPLOYEE' || user.role === 'COMPANY') {
+    return isInitiatorOwner(user, record) && phase === 'FILLING' && activeFormKey === formKey;
   }
-  if (user.role === 'COMPANY') {
-    if (!user.companyId || record.companyId !== user.companyId) return false;
-    return phase === 'FILLING' && activeFormKey === formKey;
+  // Approvers and CFT members review and approve/recommend/return; only initiator and admin edit form contents
+  return false;
+}
+
+export function isRecordPendingCftReviewForUser(
+  user: {
+    role: UserRole;
+    facility?: string | null;
+    id?: string;
+    employeeId?: string | null;
+    name?: string | null;
+  },
+  record: ChangeRequestRecord,
+): boolean {
+  if (record.overallStatus === 'Closed' || record.overallStatus === 'Rejected') {
+    return false;
   }
-  // Technical reviewers/approvers (CFT, HOD, HOF, COF, PLANT_HEAD)
-  return true;
+  if (getEffectiveStagePhase(record) !== 'CFT_MEMBER_REVIEW') {
+    return false;
+  }
+  if (user.role !== 'CFT' && user.role !== 'ADMIN') {
+    return false;
+  }
+  if (record.currentStage === 'PCRF') {
+    const pendingTracks = getPendingCftReviewTracks(record.form1);
+    return pendingTracks.some(
+      (track) =>
+        canUserReviewCftTrack(user, track) &&
+        (user.role === 'ADMIN' ||
+          !hasUserApprovedCftEntries(user, getTrackCftMemberApprovals(record.form1, track))),
+    );
+  }
+  const required = getRequiredFacilityTracks(record.form1?.facilityScope);
+  const canAccessStage =
+    user.role === 'ADMIN' || required.some((track) => canUserReviewCftTrack(user, track));
+  if (!canAccessStage) return false;
+  if (user.role === 'ADMIN') return true;
+  const stageApprovals = Array.isArray(record.cftMemberReview?.approvals)
+    ? record.cftMemberReview.approvals
+    : [];
+  return !hasUserApprovedCftEntries(user, stageApprovals);
 }
 
 export function isRecordPendingApprovalForUser(
@@ -1007,7 +1208,7 @@ export function isRecordPendingApprovalForUser(
   if (record.overallStatus === 'Closed' || record.overallStatus === 'Rejected') {
     return false;
   }
-  // Do NOT prompt approvers while control is with the Employee / Initiator filling the form
+  // Approvers ONLY see records after Initiator submits AND division CFT Members recommend
   if (getEffectiveStagePhase(record) !== 'AWAITING_APPROVAL') {
     return false;
   }
@@ -1030,8 +1231,35 @@ export function submitStageForApproval(
   const now = new Date().toISOString().slice(0, 10);
   const stageMeta = WORKFLOW_STAGE_ORDER.find((s) => s.key === record.currentStage);
   const stageLabel = stageMeta ? stageMeta.label : record.currentStage;
-  const approverLabel = getStageApproverLabel(record.currentStage, record.form1.facilityScope);
+  const needsCftMember = doesStageRequireCftMemberReview(record.currentStage);
+  const cftMembersLabel = getDivisionCftMembersLabel(record.form1?.facilityScope);
+  const approverLabel = getStageApproverLabel(record.currentStage, record.form1?.facilityScope);
+  const targetLabel = needsCftMember ? cftMembersLabel : approverLabel;
+  const nextPhase: StagePhase = needsCftMember ? 'CFT_MEMBER_REVIEW' : 'AWAITING_APPROVAL';
   const trimmedComments = (comments || '').trim();
+
+  const updatedForm1: Form1PCRF =
+    record.currentStage === 'PCRF'
+      ? {
+          ...record.form1,
+          foundryCftMemberStatus:
+            getFacilityApprovalStatus(record.form1, 'Foundry') === 'Approved'
+              ? 'Recommended'
+              : 'Pending',
+          foundryCftMemberApprovals:
+            getFacilityApprovalStatus(record.form1, 'Foundry') === 'Approved'
+              ? record.form1.foundryCftMemberApprovals || []
+              : [],
+          machineShopCftMemberStatus:
+            getFacilityApprovalStatus(record.form1, 'Machine Shop') === 'Approved'
+              ? 'Recommended'
+              : 'Pending',
+          machineShopCftMemberApprovals:
+            getFacilityApprovalStatus(record.form1, 'Machine Shop') === 'Approved'
+              ? record.form1.machineShopCftMemberApprovals || []
+              : [],
+        }
+      : record.form1;
 
   const updatedWorkflow = (record.workflow || createInitialWorkflow()).map((st) =>
     st.key === record.currentStage
@@ -1040,7 +1268,7 @@ export function submitStageForApproval(
           status: 'IN_PROGRESS' as const,
           updatedAt: now,
           updatedBy: actorName,
-          comments: trimmedComments || `Submitted to ${approverLabel} for approval`,
+          comments: trimmedComments || `Submitted to ${targetLabel} for 2-member CFT review`,
         }
       : st,
   );
@@ -1055,7 +1283,16 @@ export function submitStageForApproval(
 
   return {
     ...record,
-    stagePhase: 'AWAITING_APPROVAL',
+    form1: updatedForm1,
+    stagePhase: nextPhase,
+    cftMemberReview: needsCftMember
+      ? {
+          status: 'Pending',
+          comments: '',
+          approvals: [],
+          requiredCount: REQUIRED_CFT_MEMBER_APPROVALS,
+        }
+      : record.cftMemberReview,
     overallStatus: nextOverallStatus,
     updatedAt: now,
     workflow: updatedWorkflow,
@@ -1065,11 +1302,283 @@ export function submitStageForApproval(
         timestamp: new Date().toISOString(),
         actorName,
         actorRole,
-        action: `Submitted ${stageLabel} for ${approverLabel} approval`,
+        action: needsCftMember
+          ? `Submitted ${stageLabel} to ${cftMembersLabel} (0/${REQUIRED_CFT_MEMBER_APPROVALS} CFT Review)`
+          : `Submitted ${stageLabel} for ${approverLabel} approval`,
         stage: stageLabel,
         comments: trimmedComments || `${stageLabel} completed and submitted for review.`,
       },
-      ...record.activityHistory,
+      ...(record.activityHistory || []),
+    ],
+  };
+}
+
+export function applyCftMemberReview(
+  record: ChangeRequestRecord,
+  decision: 'RECOMMEND' | 'RETURN',
+  actorName: string,
+  actorRole: UserRole,
+  comments: string,
+  facilityTrack?: 'Foundry' | 'Machine Shop',
+  actorId?: string,
+): ChangeRequestRecord {
+  const now = new Date().toISOString().slice(0, 10);
+  const trimmedComments = (comments || '').trim();
+  const stageMeta = WORKFLOW_STAGE_ORDER.find((s) => s.key === record.currentStage);
+  const stageLabel = stageMeta ? stageMeta.label : record.currentStage;
+  const approverLabel = getStageApproverLabel(record.currentStage, record.form1?.facilityScope);
+
+  let updatedForm1 = { ...record.form1 };
+  let nextStagePhase: StagePhase = 'AWAITING_APPROVAL';
+  let nextOverallStatus = record.overallStatus;
+  let actionText = '';
+  const requiredCount =
+    record.cftMemberReview?.requiredCount || REQUIRED_CFT_MEMBER_APPROVALS;
+  let nextReviewSummary: ChangeRequestRecord['cftMemberReview'] = {
+    status: decision === 'RECOMMEND' ? 'Recommended' : 'Returned',
+    reviewedBy: actorName,
+    reviewedAt: now,
+    comments: trimmedComments,
+    approvals: record.cftMemberReview?.approvals || [],
+    requiredCount,
+  };
+
+  if (record.currentStage === 'PCRF') {
+    const requiredTracks = getRequiredFacilityTracks(record.form1?.facilityScope);
+    const pendingTracks = getPendingCftReviewTracks(record.form1);
+    const targetTrack: 'Foundry' | 'Machine Shop' =
+      facilityTrack && requiredTracks.includes(facilityTrack)
+        ? facilityTrack
+        : pendingTracks[0] || requiredTracks[0];
+
+    if (decision === 'RECOMMEND') {
+      const existingApprovals = getTrackCftMemberApprovals(updatedForm1, targetTrack);
+      const nextApprovals: CftMemberApprovalEntry[] = [
+        ...existingApprovals,
+        {
+          reviewerId: actorId,
+          reviewerName: actorName,
+          reviewedAt: now,
+          comments: trimmedComments || `Verified & authorised by ${actorName}.`,
+        },
+      ];
+      const trackComplete = nextApprovals.length >= REQUIRED_CFT_MEMBER_APPROVALS;
+      const combinedSign = nextApprovals
+        .map((a) => `${a.reviewerName} (${a.reviewedAt})`)
+        .join(' & ');
+      const combinedComments = nextApprovals
+        .map((a, idx) => `${idx + 1}. ${a.reviewerName}: ${a.comments || 'Authorised'}`)
+        .join(' | ');
+
+      if (targetTrack === 'Foundry') {
+        updatedForm1 = {
+          ...updatedForm1,
+          foundryCftMemberApprovals: nextApprovals,
+          foundryCftMemberStatus: trackComplete ? 'Recommended' : 'Pending',
+          foundryCftMemberSign: combinedSign,
+          foundryCftMemberDate: now,
+          foundryCftMemberComments: combinedComments,
+        };
+      } else {
+        updatedForm1 = {
+          ...updatedForm1,
+          machineShopCftMemberApprovals: nextApprovals,
+          machineShopCftMemberStatus: trackComplete ? 'Recommended' : 'Pending',
+          machineShopCftMemberSign: combinedSign,
+          machineShopCftMemberDate: now,
+          machineShopCftMemberComments: combinedComments,
+        };
+      }
+
+      const remaining = getPendingCftReviewTracks(updatedForm1);
+      if (!trackComplete) {
+        nextStagePhase = 'CFT_MEMBER_REVIEW';
+        nextReviewSummary = {
+          status: 'Pending',
+          reviewedBy: actorName,
+          reviewedAt: now,
+          comments: `${targetTrack} CFT Review (${nextApprovals.length}/${REQUIRED_CFT_MEMBER_APPROVALS}) recorded. Awaiting second CFT reviewer.`,
+          approvals: nextApprovals,
+          requiredCount: REQUIRED_CFT_MEMBER_APPROVALS,
+        };
+        actionText = `${targetTrack} CFT Reviewer (${nextApprovals.length}/${REQUIRED_CFT_MEMBER_APPROVALS}) authorised ${stageLabel} — awaiting second CFT reviewer`;
+      } else if (remaining.length > 0) {
+        nextStagePhase = 'CFT_MEMBER_REVIEW';
+        nextReviewSummary = {
+          status: 'Pending',
+          reviewedBy: actorName,
+          reviewedAt: now,
+          comments: `${targetTrack} CFT Review (2/2) completed. Awaiting ${remaining.join(' & ')} CFT reviewers.`,
+          approvals: nextApprovals,
+          requiredCount: REQUIRED_CFT_MEMBER_APPROVALS,
+        };
+        actionText = `${targetTrack} CFT Review (2/2) completed — awaiting ${remaining.join(' & ')} CFT reviewers`;
+      } else {
+        nextStagePhase = 'AWAITING_APPROVAL';
+        nextReviewSummary = {
+          status: 'Recommended',
+          reviewedBy: nextApprovals.map((a) => a.reviewerName).join(', '),
+          reviewedAt: now,
+          comments: combinedComments,
+          approvals: nextApprovals,
+          requiredCount: REQUIRED_CFT_MEMBER_APPROVALS,
+        };
+        actionText = `CFT Members (${REQUIRED_CFT_MEMBER_APPROVALS}/${REQUIRED_CFT_MEMBER_APPROVALS}) authorised ${stageLabel} — forwarded to ${approverLabel} for approval`;
+      }
+    } else {
+      nextStagePhase = 'FILLING';
+      nextOverallStatus = 'Returned';
+      if (targetTrack === 'Foundry') {
+        updatedForm1 = {
+          ...updatedForm1,
+          foundryCftMemberApprovals: [],
+          foundryCftMemberStatus: 'Returned',
+          foundryCftMemberSign: `${actorName} (${now})`,
+          foundryCftMemberDate: now,
+          foundryCftMemberComments: trimmedComments || 'Returned by Foundry CFT Reviewer for revision.',
+        };
+      } else {
+        updatedForm1 = {
+          ...updatedForm1,
+          machineShopCftMemberApprovals: [],
+          machineShopCftMemberStatus: 'Returned',
+          machineShopCftMemberSign: `${actorName} (${now})`,
+          machineShopCftMemberDate: now,
+          machineShopCftMemberComments:
+            trimmedComments || 'Returned by Machine Shop CFT Reviewer for revision.',
+        };
+      }
+      nextReviewSummary = {
+        status: 'Returned',
+        reviewedBy: actorName,
+        reviewedAt: now,
+        comments: trimmedComments,
+        approvals: [],
+        requiredCount: REQUIRED_CFT_MEMBER_APPROVALS,
+      };
+      actionText = `${targetTrack} CFT Reviewer returned ${stageLabel} to initiator for revision`;
+    }
+  } else {
+    if (decision === 'RECOMMEND') {
+      const existingApprovals = Array.isArray(record.cftMemberReview?.approvals)
+        ? record.cftMemberReview.approvals
+        : [];
+      const nextApprovals: CftMemberApprovalEntry[] = [
+        ...existingApprovals,
+        {
+          reviewerId: actorId,
+          reviewerName: actorName,
+          reviewedAt: now,
+          comments: trimmedComments || `Verified & authorised by ${actorName}.`,
+        },
+      ];
+      const stageComplete = nextApprovals.length >= requiredCount;
+      if (!stageComplete) {
+        nextStagePhase = 'CFT_MEMBER_REVIEW';
+        nextReviewSummary = {
+          status: 'Pending',
+          reviewedBy: actorName,
+          reviewedAt: now,
+          comments: `CFT Review (${nextApprovals.length}/${requiredCount}) recorded by ${actorName}. Awaiting second CFT reviewer.`,
+          approvals: nextApprovals,
+          requiredCount,
+        };
+        actionText = `CFT Reviewer (${nextApprovals.length}/${requiredCount}) authorised ${stageLabel} — awaiting second CFT reviewer`;
+      } else {
+        nextStagePhase = 'AWAITING_APPROVAL';
+        nextReviewSummary = {
+          status: 'Recommended',
+          reviewedBy: nextApprovals.map((a) => a.reviewerName).join(', '),
+          reviewedAt: now,
+          comments: nextApprovals
+            .map((a, idx) => `${idx + 1}. ${a.reviewerName}: ${a.comments || 'Authorised'}`)
+            .join(' | '),
+          approvals: nextApprovals,
+          requiredCount,
+        };
+        actionText = `CFT Members (${nextApprovals.length}/${requiredCount}) authorised ${stageLabel} — forwarded to ${approverLabel} for approval`;
+      }
+    } else {
+      nextStagePhase = 'FILLING';
+      nextOverallStatus = 'Returned';
+      nextReviewSummary = {
+        status: 'Returned',
+        reviewedBy: actorName,
+        reviewedAt: now,
+        comments: trimmedComments,
+        approvals: [],
+        requiredCount,
+      };
+      actionText = `CFT Reviewer returned ${stageLabel} to initiator for revision`;
+    }
+  }
+
+  const updatedWorkflow = (record.workflow || createInitialWorkflow()).map((st) =>
+    st.key === record.currentStage
+      ? {
+          ...st,
+          status: decision === 'RETURN' ? ('RETURNED' as const) : ('IN_PROGRESS' as const),
+          updatedAt: now,
+          updatedBy: actorName,
+          comments: trimmedComments || actionText,
+        }
+      : st,
+  );
+
+  let updatedForm2 = record.form2;
+  let updatedForm3 = record.form3;
+  let updatedForm4 = record.form4;
+  if (decision === 'RECOMMEND') {
+    if (record.currentStage === 'FEASIBILITY') {
+      updatedForm2 = {
+        ...updatedForm2,
+        cftSignatures: stampCftSignatureSlot(updatedForm2.cftSignatures || [], actorName, now),
+      };
+    } else if (record.currentStage === 'RISK_ANALYSIS') {
+      updatedForm3 = {
+        ...updatedForm3,
+        cftSignatures: stampCftSignatureSlot(updatedForm3.cftSignatures || [], actorName, now),
+      };
+    } else if (record.currentStage === 'TIMING_PLAN') {
+      const members = Array.isArray(updatedForm4.cftMembers)
+        ? [...updatedForm4.cftMembers]
+        : ['', '', '', '', '', ''];
+      const stampText = `${actorName} (${now})`;
+      if (!members.some((m) => m.toLowerCase().includes(actorName.toLowerCase()))) {
+        const emptySlot = members.findIndex((m) => !m.trim());
+        if (emptySlot !== -1) {
+          members[emptySlot] = stampText;
+        }
+      }
+      updatedForm4 = {
+        ...updatedForm4,
+        cftMembers: members,
+      };
+    }
+  }
+
+  return {
+    ...record,
+    form1: updatedForm1,
+    form2: updatedForm2,
+    form3: updatedForm3,
+    form4: updatedForm4,
+    stagePhase: nextStagePhase,
+    cftMemberReview: nextReviewSummary,
+    overallStatus: nextOverallStatus,
+    updatedAt: now,
+    workflow: updatedWorkflow,
+    activityHistory: [
+      {
+        id: `act-${Date.now()}`,
+        timestamp: new Date().toISOString(),
+        actorName,
+        actorRole,
+        action: actionText,
+        stage: stageLabel,
+        comments: trimmedComments,
+      },
+      ...(record.activityHistory || []),
     ],
   };
 }
@@ -1079,17 +1588,21 @@ function stampCftSignatureSlot(
   actorName: string,
   date: string,
 ): CFTMemberSignature[] {
-  const existingIdx = signatures.findIndex(
+  const baseSignatures =
+    Array.isArray(signatures) && signatures.length > 0
+      ? signatures
+      : createDefaultCFT6Signatures();
+  const existingIdx = baseSignatures.findIndex(
     (sig) => sig.name.trim().toLowerCase() === actorName.trim().toLowerCase(),
   );
   if (existingIdx !== -1) {
-    return signatures.map((sig, idx) =>
+    return baseSignatures.map((sig, idx) =>
       idx === existingIdx ? { ...sig, name: actorName, signed: true, date } : sig,
     );
   }
-  const openIdx = signatures.findIndex((sig) => !sig.signed || !sig.name.trim());
-  if (openIdx === -1) return signatures;
-  return signatures.map((sig, idx) =>
+  const openIdx = baseSignatures.findIndex((sig) => !sig.signed || !sig.name.trim());
+  if (openIdx === -1) return baseSignatures;
+  return baseSignatures.map((sig, idx) =>
     idx === openIdx ? { ...sig, name: actorName, signed: true, date } : sig,
   );
 }
@@ -1228,17 +1741,21 @@ export function applyWorkflowDecision(
         updatedForm1 = {
           ...updatedForm1,
           cftCommentsFoundry:
-            trimmedComments || updatedForm1.cftCommentsFoundry || 'Returned by Foundry CFT for correction.',
+            trimmedComments || updatedForm1.cftCommentsFoundry || 'Returned by Foundry CFT Leader for revision.',
           cftFoundryFeasibility: 'Pending',
           foundryApprovalStatus: 'Pending',
+          foundryCftMemberStatus: 'Pending',
+          foundryCftMemberApprovals: [],
         };
       } else {
         updatedForm1 = {
           ...updatedForm1,
           cftCommentsMachineShop:
-            trimmedComments || updatedForm1.cftCommentsMachineShop || 'Returned by Machine Shop CFT for correction.',
+            trimmedComments || updatedForm1.cftCommentsMachineShop || 'Returned by Machine Shop CFT Leader for revision.',
           cftMachineShopFeasibility: 'Pending',
           machineShopApprovalStatus: 'Pending',
+          machineShopCftMemberStatus: 'Pending',
+          machineShopCftMemberApprovals: [],
         };
       }
     }
@@ -1376,8 +1893,7 @@ export function applyWorkflowDecision(
     updatedForm4 = {
       ...updatedForm4,
       goForNextPhase: 'Yes',
-      cftLeaderSign: actorRole === 'PLANT_HEAD' ? updatedForm4.cftLeaderSign || stamp : stamp,
-      plantHeadSign: actorRole === 'PLANT_HEAD' ? stamp : updatedForm4.plantHeadSign,
+      cftLeaderSign: stamp,
     };
   } else if (record.currentStage === 'PTR' && decision === 'APPROVE') {
     const stamp = `${actorName} (${now})`;
@@ -1438,14 +1954,14 @@ export function applyWorkflowDecision(
     updatedForm1 = {
       ...updatedForm1,
       internalApprovalStatus: 'Approved',
-      approvingAuthority: actorRole,
+      approvingAuthority: actorRole === 'PLANT_HEAD' ? 'Plant Head' : actorRole,
       approvingAuthoritySign: stamp,
       plantHeadApproval: 'Approved',
       plantHeadSign: stamp,
     };
     updatedForm4 = {
       ...updatedForm4,
-      plantHeadSign: updatedForm4.plantHeadSign || stamp,
+      plantHeadSign: stamp,
     };
   }
 
@@ -1458,6 +1974,16 @@ export function applyWorkflowDecision(
           : 'AWAITING_APPROVAL'
         : 'AWAITING_APPROVAL';
 
+  const nextCftMemberReview: ChangeRequestRecord['cftMemberReview'] =
+    decision === 'RETURN' || (decision === 'APPROVE' && nextOverallStatus !== 'Closed')
+      ? {
+          status: 'Pending',
+          comments: '',
+          approvals: [],
+          requiredCount: REQUIRED_CFT_MEMBER_APPROVALS,
+        }
+      : record.cftMemberReview;
+
   return {
     ...record,
     form1: updatedForm1,
@@ -1469,6 +1995,7 @@ export function applyWorkflowDecision(
     form7: updatedForm7,
     currentStage: nextStage,
     stagePhase: nextStagePhase,
+    cftMemberReview: nextCftMemberReview,
     overallStatus: nextOverallStatus,
     updatedAt: now,
     workflow: updatedWorkflow,
@@ -1482,9 +2009,207 @@ export function applyWorkflowDecision(
         stage: WORKFLOW_STAGE_ORDER[currentIdx].label,
         comments,
       },
-      ...record.activityHistory,
+      ...(record.activityHistory || []),
     ],
   };
+}
+
+function normalizeWeeksArray(value: unknown): boolean[] {
+  if (Array.isArray(value)) {
+    return Array.from({ length: 24 }, (_, idx) => Boolean(value[idx]));
+  }
+  return createEmptyWeeks();
+}
+
+/**
+ * Ensures any ChangeRequestRecord (including sparse/legacy MSSQL records)
+ * has complete, safe defaults across Forms 1–7, workflow, documents, and history.
+ */
+export function normalizeChangeRequestRecord(raw: ChangeRequestRecord): ChangeRequestRecord {
+  const base = createEmptyOfficialFormTemplate();
+  const f1 = (raw?.form1 || {}) as Partial<Form1PCRF>;
+  const f2 = (raw?.form2 || {}) as Partial<ChangeRequestRecord['form2']>;
+  const f3 = (raw?.form3 || {}) as Partial<ChangeRequestRecord['form3']>;
+  const f4 = (raw?.form4 || {}) as Partial<ChangeRequestRecord['form4']>;
+  const f5 = (raw?.form5 || {}) as Partial<ChangeRequestRecord['form5']>;
+  const f6 = (raw?.form6 || {}) as Partial<ChangeRequestRecord['form6']>;
+  const f7 = (raw?.form7 || {}) as Partial<ChangeRequestRecord['form7']>;
+
+  const rawActivities = Array.isArray(f4.activities) && f4.activities.length > 0
+    ? f4.activities
+    : createDefaultTimingActivities();
+
+  const mergedWorkflow = WORKFLOW_STAGE_ORDER.map((stage, idx) => {
+    const existing = Array.isArray(raw?.workflow)
+      ? raw.workflow.find((w) => w && w.key === stage.key)
+      : undefined;
+    return (
+      existing || {
+        key: stage.key,
+        label: stage.label,
+        formCode: stage.formCode,
+        status: idx === 0 ? ('IN_PROGRESS' as const) : ('PENDING' as const),
+      }
+    );
+  });
+
+  const normalized: ChangeRequestRecord = {
+    ...base,
+    ...raw,
+    workflow: mergedWorkflow,
+    documents: Array.isArray(raw?.documents) ? raw.documents : [],
+    activityHistory: Array.isArray(raw?.activityHistory) ? raw.activityHistory : [],
+    cftMemberReview: {
+      status: raw?.cftMemberReview?.status || 'Pending',
+      reviewedBy: raw?.cftMemberReview?.reviewedBy,
+      reviewedAt: raw?.cftMemberReview?.reviewedAt,
+      comments: raw?.cftMemberReview?.comments || '',
+      approvals: Array.isArray(raw?.cftMemberReview?.approvals)
+        ? raw.cftMemberReview.approvals
+        : [],
+      requiredCount: raw?.cftMemberReview?.requiredCount || REQUIRED_CFT_MEMBER_APPROVALS,
+    },
+    form1: {
+      ...base.form1,
+      ...f1,
+      classifications: Array.isArray(f1.classifications) ? f1.classifications : ['Method'],
+      changeType: f1.changeType || 'Process',
+      facilityScope: f1.facilityScope || 'Machine Shop',
+      particularsRows:
+        Array.isArray(f1.particularsRows) && f1.particularsRows.length > 0
+          ? f1.particularsRows
+          : base.form1.particularsRows,
+      cftFoundryFeasibility: f1.cftFoundryFeasibility || 'Pending',
+      cftMachineShopFeasibility: f1.cftMachineShopFeasibility || 'Pending',
+      foundryCftMemberApprovals: Array.isArray(f1.foundryCftMemberApprovals)
+        ? f1.foundryCftMemberApprovals
+        : [],
+      machineShopCftMemberApprovals: Array.isArray(f1.machineShopCftMemberApprovals)
+        ? f1.machineShopCftMemberApprovals
+        : [],
+      internalApprovalStatus: f1.internalApprovalStatus || 'Pending',
+      plantHeadApproval: f1.plantHeadApproval || 'Pending',
+      changeReflectionInSOP: Boolean(f1.changeReflectionInSOP),
+    },
+    form2: {
+      ...base.form2,
+      ...f2,
+      requirements: Array.isArray(f2.requirements) ? f2.requirements : [],
+      cftSignatures:
+        Array.isArray(f2.cftSignatures) && f2.cftSignatures.length > 0
+          ? f2.cftSignatures
+          : createDefaultCFT6Signatures(),
+      conclusion: f2.conclusion || 'PENDING',
+      acknowledgementStatus: f2.acknowledgementStatus || 'Pending',
+    },
+    form3: {
+      ...base.form3,
+      ...f3,
+      riskRows:
+        Array.isArray(f3.riskRows) && f3.riskRows.length > 0
+          ? f3.riskRows
+          : createDefaultRiskPoints(),
+      cftSignatures:
+        Array.isArray(f3.cftSignatures) && f3.cftSignatures.length > 0
+          ? f3.cftSignatures
+          : createDefaultCFT6Signatures(),
+      conclusion: f3.conclusion || 'Pending',
+      overallRiskLevel: f3.overallRiskLevel || 'L',
+    },
+    form4: {
+      ...base.form4,
+      ...f4,
+      productTypeFlags: Array.isArray(f4.productTypeFlags) ? f4.productTypeFlags : [],
+      monthLabels:
+        Array.isArray(f4.monthLabels) && f4.monthLabels.length === 6
+          ? f4.monthLabels.map((m) => String(m ?? ''))
+          : ['M1', 'M2', 'M3', 'M4', 'M5', 'M6'],
+      customerTimelineWeeks: normalizeWeeksArray(f4.customerTimelineWeeks),
+      internalTimelineWeeks: normalizeWeeksArray(f4.internalTimelineWeeks),
+      tier2TimelineWeeks: normalizeWeeksArray(f4.tier2TimelineWeeks),
+      activities: rawActivities.map((act, idx) => ({
+        id: act?.id || `tp-act-${idx + 1}`,
+        apqpPhase: act?.apqpPhase || 'I Phase',
+        activity: act?.activity || `Activity ${idx + 1}`,
+        applicability: act?.applicability || '',
+        isCritical: Boolean(act?.isCritical),
+        plannedWeeks: normalizeWeeksArray(act?.plannedWeeks),
+        actualWeeks: normalizeWeeksArray(act?.actualWeeks),
+        remarks: act?.remarks || '',
+      })),
+      reviewMode: Array.isArray(f4.reviewMode) ? f4.reviewMode : [],
+      cftMembers: Array.from({ length: 6 }, (_, idx) =>
+        Array.isArray(f4.cftMembers) ? String(f4.cftMembers[idx] ?? '') : '',
+      ),
+      goForNextPhase: f4.goForNextPhase || 'Pending',
+    },
+    form5: {
+      ...base.form5,
+      ...f5,
+      items:
+        Array.isArray(f5.items) && f5.items.length > 0
+          ? f5.items
+          : createDefaultChecklistItems(),
+      informedTo: {
+        customer: Boolean(f5.informedTo?.customer),
+        marketing: Boolean(f5.informedTo?.marketing),
+        planning: Boolean(f5.informedTo?.planning),
+        production: Boolean(f5.informedTo?.production),
+        qa: Boolean(f5.informedTo?.qa),
+        qc: Boolean(f5.informedTo?.qc),
+      },
+      signOffs:
+        Array.isArray(f5.signOffs) && f5.signOffs.length > 0
+          ? f5.signOffs
+          : base.form5.signOffs,
+    },
+    form6: {
+      ...base.form6,
+      ...f6,
+      ptr1: {
+        ...base.form6.ptr1,
+        required: f6.ptr1?.required || 'Yes',
+        meetsDrawingReq: f6.ptr1?.meetsDrawingReq || 'Pending',
+        sampleSubmissionReq: f6.ptr1?.sampleSubmissionReq || 'No',
+        sampleStatus: f6.ptr1?.sampleStatus || 'Pending',
+        ...(f6.ptr1 || {}),
+      },
+      ptr2: {
+        ...base.form6.ptr2,
+        required: f6.ptr2?.required || 'No',
+        meetsDrawingReq: f6.ptr2?.meetsDrawingReq || 'Pending',
+        sampleSubmissionReq: f6.ptr2?.sampleSubmissionReq || 'No',
+        sampleStatus: f6.ptr2?.sampleStatus || 'Pending',
+        ...(f6.ptr2 || {}),
+      },
+      ptr3: {
+        ...base.form6.ptr3,
+        required: f6.ptr3?.required || 'No',
+        meetsDrawingReq: f6.ptr3?.meetsDrawingReq || 'Pending',
+        sampleSubmissionReq: f6.ptr3?.sampleSubmissionReq || 'No',
+        sampleStatus: f6.ptr3?.sampleStatus || 'Pending',
+        ...(f6.ptr3 || {}),
+      },
+      coreTeamApprovals:
+        Array.isArray(f6.coreTeamApprovals) && f6.coreTeamApprovals.length > 0
+          ? f6.coreTeamApprovals
+          : base.form6.coreTeamApprovals,
+    },
+    form7: {
+      ...base.form7,
+      ...f7,
+      deviationsToProcessFlow: f7.deviationsToProcessFlow || 'No',
+      deviationsToControlPlan: f7.deviationsToControlPlan || 'No',
+      submissionRequired: f7.submissionRequired || 'No',
+      submissionStatus: f7.submissionStatus || 'Pending',
+      coreTeamSignOffs:
+        Array.isArray(f7.coreTeamSignOffs) && f7.coreTeamSignOffs.length > 0
+          ? f7.coreTeamSignOffs
+          : base.form7.coreTeamSignOffs,
+    },
+  };
+
+  return normalized;
 }
 
 /**
