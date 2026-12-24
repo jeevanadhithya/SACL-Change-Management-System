@@ -58,14 +58,19 @@ exports.getMasterData = async (req, res) => {
         departments: [],
         customers: [],
         parts: scopedParts,
+        reviewers: [],
       });
     }
 
-    const [companies, departments, customers, parts] = await Promise.all([
+    const isAdmin = req.user?.role === 'ADMIN';
+    const [companies, departments, customers, parts, reviewers] = await Promise.all([
       query(`SELECT * FROM dbo.Companies WHERE active = 1 ORDER BY name ASC`),
       query(`SELECT * FROM dbo.Departments ORDER BY name ASC`),
       query(`SELECT * FROM dbo.Customers ORDER BY name ASC`),
       query(`SELECT * FROM dbo.Parts ORDER BY partNumber ASC`),
+      isAdmin
+        ? query(`SELECT id, name, email, processArea, createdAt FROM dbo.Reviewers ORDER BY processArea ASC, name ASC`)
+        : Promise.resolve({ recordset: [] }),
     ]);
 
     return res.json({
@@ -73,6 +78,7 @@ exports.getMasterData = async (req, res) => {
       departments: departments.recordset,
       customers: customers.recordset,
       parts: parts.recordset.map(normalizeMasterPart).filter(Boolean),
+      reviewers: reviewers.recordset,
     });
   } catch (err) {
     console.error('workflowController.getMasterData error:', err);

@@ -33,12 +33,18 @@ const SHORT_ROLE_LABELS: Record<UserRole, string> = {
 
 function curatePortalAccounts(accounts: PortalAccountOption[]): PortalAccountOption[] {
   const admins = accounts.filter((a) => a.role === 'ADMIN');
-  const castingInitiators = accounts
-    .filter((a) => a.role === 'EMPLOYEE' && a.facility === 'Foundry')
+  const allInitiators = accounts.filter((a) => a.role === 'EMPLOYEE');
+  const castingInitiators = allInitiators
+    .filter((a) => a.facility === 'Foundry')
     .slice(0, 2);
-  const machiningInitiators = accounts
-    .filter((a) => a.role === 'EMPLOYEE' && a.facility === 'Machine Shop')
+  const machiningInitiators = allInitiators
+    .filter((a) => a.facility === 'Machine Shop')
     .slice(0, 2);
+  const selectedInitIds = new Set([...castingInitiators, ...machiningInitiators].map((a) => a.id));
+  const extraInitiators =
+    selectedInitIds.size < 4
+      ? allInitiators.filter((a) => !selectedInitIds.has(a.id)).slice(0, 4 - selectedInitIds.size)
+      : [];
 
   const sortNamedReviewersFirst = (a: PortalAccountOption, b: PortalAccountOption) => {
     const aNamed = a.employeeId.includes('_REV_') ? 0 : 1;
@@ -47,14 +53,18 @@ function curatePortalAccounts(accounts: PortalAccountOption[]): PortalAccountOpt
     return a.employeeId.localeCompare(b.employeeId);
   };
 
-  const castingReviewers = accounts
-    .filter((a) => a.role === 'CFT' && a.facility === 'Foundry')
-    .sort(sortNamedReviewersFirst)
+  const allReviewers = [...accounts.filter((a) => a.role === 'CFT')].sort(sortNamedReviewersFirst);
+  const castingReviewers = allReviewers
+    .filter((a) => a.facility === 'Foundry')
     .slice(0, 2);
-  const machiningReviewers = accounts
-    .filter((a) => a.role === 'CFT' && a.facility === 'Machine Shop')
-    .sort(sortNamedReviewersFirst)
+  const machiningReviewers = allReviewers
+    .filter((a) => a.facility === 'Machine Shop')
     .slice(0, 2);
+  const selectedRevIds = new Set([...castingReviewers, ...machiningReviewers].map((a) => a.id));
+  const extraReviewers =
+    selectedRevIds.size < 4
+      ? allReviewers.filter((a) => !selectedRevIds.has(a.id)).slice(0, 4 - selectedRevIds.size)
+      : [];
 
   const leaders = accounts.filter((a) =>
     ['CFT_LEADER', 'HOD', 'HOF', 'COF'].includes(a.role),
@@ -66,8 +76,10 @@ function curatePortalAccounts(accounts: PortalAccountOption[]): PortalAccountOpt
     ...admins,
     ...castingInitiators,
     ...machiningInitiators,
+    ...extraInitiators,
     ...castingReviewers,
     ...machiningReviewers,
+    ...extraReviewers,
     ...leaders,
     ...plantHead,
     ...companies,
@@ -347,7 +359,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                   <div
                     role="list"
                     aria-label="Database portal accounts"
-                    className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[296px] overflow-y-auto no-scrollbar pr-0.5"
+                    className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[320px] overflow-y-auto pr-1"
                   >
                     {portalAccounts.map((acc) => {
                       const loginCode = acc.username || acc.employeeId;
