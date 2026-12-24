@@ -275,23 +275,6 @@ export function CreatePCRFPage({
       if (allowedFacilityScopes.includes(found.facility)) {
         applyFacilityScope(found.facility);
       }
-      const autoDetails = [
-        found.materialGrade ? `Material: ${found.materialGrade}` : '',
-        found.processType ? `Process: ${found.processType}` : '',
-        found.drawingNumber
-          ? `Drg: ${found.drawingNumber} (${found.currentRevision})`
-          : `Rev: ${found.currentRevision}`,
-        found.specifications ? `Specs: ${found.specifications}` : '',
-      ]
-        .filter(Boolean)
-        .join(' | ');
-      if (autoDetails) {
-        setParticularsRows((prev) =>
-          prev.map((row, idx) =>
-            idx === 0 && !row.currentStatus.trim() ? { ...row, currentStatus: autoDetails } : row,
-          ),
-        );
-      }
     }
   }
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -22,6 +22,7 @@ import {
 } from '../../utils/workflow';
 import { Select } from '../ui/Select';
 import { OptionPickerModal, type PickerModalOption } from '../ui/OptionPickerModal';
+import { useSilentFormAutoSave } from '../../utils/useSilentFormAutoSave';
 
 interface RiskAnalysisCheckSheetProps {
   data: Form3RiskAnalysis;
@@ -29,6 +30,8 @@ interface RiskAnalysisCheckSheetProps {
   saving: boolean;
   readOnly?: boolean;
   onSave: (updated: Form3RiskAnalysis) => Promise<void>;
+  onSilentSave?: (updated: Form3RiskAnalysis) => Promise<void>;
+  onDraftChange?: (draft: Form3RiskAnalysis) => void;
   onPrintOfficial?: () => void;
 }
 
@@ -84,18 +87,28 @@ export function RiskAnalysisCheckSheet({
   saving,
   readOnly = false,
   onSave,
+  onSilentSave,
+  onDraftChange,
 }: RiskAnalysisCheckSheetProps) {
-  const [form, setForm] = useState<Form3RiskAnalysis>(() => normalizeFormData(data));
+  const normalizedData = useMemo(() => normalizeFormData(data), [data]);
+  const [form, setForm] = useState<Form3RiskAnalysis>(normalizedData);
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | RiskCategoryName>('ALL');
   const [modalCategory, setModalCategory] = useState<RiskCategoryName | null>(null);
   const [missingRiskRowId, setMissingRiskRowId] = useState<string | null>(null);
 
   const rowRefs = useRef<Map<string, HTMLTableRowElement>>(new Map());
 
-  useEffect(() => {
-    setForm(normalizeFormData(data));
-    setMissingRiskRowId(null);
-  }, [data]);
+  useSilentFormAutoSave({
+    form,
+    externalData: normalizedData,
+    readOnly,
+    onSyncExternal: (next) => {
+      setForm(next);
+      setMissingRiskRowId(null);
+    },
+    onSilentSave,
+    onDraftChange,
+  });
 
   const stats = useMemo(() => computeOverallRisk(form.riskRows), [form.riskRows]);
 

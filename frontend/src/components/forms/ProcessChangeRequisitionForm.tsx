@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { CheckCircle2, Clock, Plus, Save, Trash2 } from 'lucide-react';
 import type {
   ChangeCategoryType,
@@ -9,6 +9,7 @@ import type {
   WorkflowStageKey,
 } from '../../types/pcms';
 import { Select } from '../ui/Select';
+import { useSilentFormAutoSave } from '../../utils/useSilentFormAutoSave';
 
 interface ProcessChangeRequisitionFormProps {
   data: Form1PCRF;
@@ -18,6 +19,8 @@ interface ProcessChangeRequisitionFormProps {
   saving: boolean;
   readOnly?: boolean;
   onSave: (updated: Form1PCRF) => Promise<void>;
+  onSilentSave?: (updated: Form1PCRF) => Promise<void>;
+  onDraftChange?: (draft: Form1PCRF) => void;
   onPrintOfficial?: () => void;
 }
 
@@ -67,6 +70,8 @@ export function ProcessChangeRequisitionForm({
   saving,
   readOnly = false,
   onSave,
+  onSilentSave,
+  onDraftChange,
 }: ProcessChangeRequisitionFormProps) {
   const normalizeForm1 = (raw: Form1PCRF): Form1PCRF => ({
     ...raw,
@@ -84,11 +89,17 @@ export function ProcessChangeRequisitionForm({
           },
         ],
   });
-  const [form, setForm] = useState<Form1PCRF>(() => normalizeForm1(data));
+  const normalizedData = useMemo(() => normalizeForm1(data), [data]);
+  const [form, setForm] = useState<Form1PCRF>(normalizedData);
 
-  useEffect(() => {
-    setForm(normalizeForm1(data));
-  }, [data]);
+  useSilentFormAutoSave({
+    form,
+    externalData: normalizedData,
+    readOnly,
+    onSyncExternal: setForm,
+    onSilentSave,
+    onDraftChange,
+  });
 
   function updateField<K extends keyof Form1PCRF>(key: K, val: Form1PCRF[K]) {
     if (readOnly) return;

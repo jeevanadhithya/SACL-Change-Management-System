@@ -228,7 +228,7 @@ export function RoleDashboard({
   return (
     <div className="space-y-6">
       {/* Compact Sakthi Auto Hero Banner */}
-      <section className="relative rounded-xl overflow-hidden bg-[#121417] border border-[#262626] shadow-sm ux-img-zoom">
+      <section className="relative rounded-lg overflow-hidden bg-[#111113] border border-[#27272A] ux-img-zoom">
         <IndustrialImage
           src="/assets/images/sakthi-hero-parts.jpg"
           alt="Precision machined ductile iron automotive components by Sakthi Auto"
@@ -244,7 +244,7 @@ export function RoleDashboard({
               'linear-gradient(96deg, rgba(16, 18, 22, 0.90) 0%, rgba(16, 18, 22, 0.72) 55%, rgba(16, 18, 22, 0.50) 100%)',
           }}
         />
-        <div className="relative z-10 px-6 sm:px-7 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="relative z-10 px-6 py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1 max-w-2xl min-w-0">
             <h2 className="text-[22px] sm:text-[24px] leading-tight font-bold text-white tracking-[-0.02em]">
               Welcome, {user.name}.
@@ -259,7 +259,7 @@ export function RoleDashboard({
                 onClick={() => onNavigate('approvals')}
                 className="h-10 px-4 rounded-lg bg-white/10 hover:bg-white/20 text-white border border-white/20 text-[13px] font-semibold inline-flex items-center gap-2 transition-all duration-150 cursor-pointer whitespace-nowrap backdrop-blur-[2px] active:scale-[0.98]"
               >
-                <CheckCircle2 className="w-4 h-4 text-[#F28C00]" />
+                <CheckCircle2 className="w-4 h-4 text-white" />
                 <span>Approvals ({pendingApproval})</span>
               </button>
             )}
@@ -274,14 +274,14 @@ export function RoleDashboard({
       </section>
 
       {/* 2-Card KPI Summary Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 ux-stagger">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 ux-stagger">
         <button
           type="button"
           onClick={() => onNavigate('pcrfs')}
-          className="group surface-card-interactive p-5 text-left cursor-pointer"
+          className="group surface-card-interactive p-6 text-left cursor-pointer"
         >
-          <div className="flex items-start justify-between gap-3">
-            <span className="text-xs font-semibold text-[#606770] leading-4">
+          <div className="flex items-start justify-between gap-4">
+            <span className="text-xs font-semibold text-[#52525B] leading-4">
               {user.role === 'COMPANY'
                 ? 'Company Requests'
                 : user.role === 'EMPLOYEE'
@@ -290,22 +290,22 @@ export function RoleDashboard({
             </span>
             <IconTile icon={FileText} tone="neutral" size="sm" />
           </div>
-          <p className="kpi-value text-[#222222] mt-3 tabular-nums">
+          <p className="kpi-value text-[#111113] mt-4 tabular-nums">
             {user.role === 'EMPLOYEE' ? myRequests.length : total}
           </p>
-          <p className="text-xs text-[#606770] mt-1.5 tabular-nums flex items-center justify-between gap-2">
+          <p className="text-xs text-[#52525B] mt-2 tabular-nums flex items-center justify-between gap-2">
             <span>{openCount} active in workflow</span>
-            <ArrowUpRight className="w-3.5 h-3.5 text-[#9CA3AF] group-hover:text-[#F28C00] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
+            <ArrowUpRight className="w-3.5 h-3.5 text-[#52525B] group-hover:text-[#111113] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
           </p>
         </button>
 
         <button
           type="button"
           onClick={() => onNavigate(isRequisitionerOnly ? 'tasks' : 'approvals')}
-          className="group surface-card-interactive p-5 text-left cursor-pointer"
+          className="group surface-card-interactive p-6 text-left cursor-pointer"
         >
-          <div className="flex items-start justify-between gap-3">
-            <span className="text-xs font-semibold text-[#606770] leading-4">
+          <div className="flex items-start justify-between gap-4">
+            <span className="text-xs font-semibold text-[#52525B] leading-4">
               {user.role === 'EMPLOYEE'
                 ? 'Actions Required'
                 : user.role === 'COMPANY'
@@ -314,16 +314,16 @@ export function RoleDashboard({
                     ? 'Pending CFT Member Review'
                     : 'Pending My Approval'}
             </span>
-            <IconTile icon={Clock} tone="orange" size="sm" />
+            <IconTile icon={Clock} tone="neutral" size="sm" />
           </div>
-          <p className="kpi-value text-[#D97706] mt-3 tabular-nums">
+          <p className="kpi-value text-[#111113] mt-4 tabular-nums">
             {user.role === 'COMPANY'
               ? pcrfs.filter((r) => r.overallStatus !== 'Closed').length
               : user.role === 'EMPLOYEE'
                 ? myPendingForms.length
                 : pendingApproval}
           </p>
-          <p className="text-xs text-[#606770] mt-1.5 tabular-nums flex items-center justify-between gap-2">
+          <p className="text-xs text-[#52525B] mt-2 tabular-nums flex items-center justify-between gap-2">
             <span>
               {user.role === 'EMPLOYEE'
                 ? `${myRequests.filter((r) => r.overallStatus !== 'Closed').length} open requests`
@@ -333,7 +333,7 @@ export function RoleDashboard({
                     : 'Unlocks after Forms 1–7 completion'
                   : 'Submitted & awaiting decision'}
             </span>
-            <ArrowUpRight className="w-3.5 h-3.5 text-[#9CA3AF] group-hover:text-[#F28C00] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
+            <ArrowUpRight className="w-3.5 h-3.5 text-[#52525B] group-hover:text-[#111113] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
           </p>
         </button>
 
@@ -343,22 +343,22 @@ export function RoleDashboard({
       <section className="surface-card overflow-hidden">
         <div className="surface-header flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
-            <ClipboardList className="w-4 h-4 text-[#F28C00]" />
-            <h3 className="text-[15px] font-bold text-[#222222]">
+            <ClipboardList className="w-4 h-4 text-[#111113]" />
+            <h3 className="text-[15px] font-bold text-[#111113]">
               {user.role === 'COMPANY'
                 ? 'Company Change Requests'
                 : user.role === 'EMPLOYEE'
                   ? 'Active Requests'
                   : 'Action Queue'}
             </h3>
-            <span className="text-xs font-mono font-semibold text-[#606770] tabular-nums">
+            <span className="text-xs font-mono font-semibold text-[#52525B] tabular-nums">
               ({tableRows.length})
             </span>
           </div>
           <button
             type="button"
             onClick={() => onNavigate('pcrfs')}
-            className="text-xs font-semibold text-[#D97706] hover:underline cursor-pointer whitespace-nowrap"
+            className="text-xs font-semibold text-[#111113] hover:text-[#F28C00] hover:underline cursor-pointer whitespace-nowrap transition-colors"
           >
             View All
           </button>
@@ -367,7 +367,7 @@ export function RoleDashboard({
         <div className="overflow-x-auto no-scrollbar">
           <table className="w-full text-left border-collapse text-sm">
             <thead>
-              <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-[0.06em]">
+              <tr className="bg-[#FAFAFA] border-b border-[#E4E4E7] text-[11px] font-semibold text-[#52525B] uppercase tracking-[0.06em]">
                 <th className="h-10 px-6">PCRF No.</th>
                 <th className="h-10 px-4">Part &amp; Customer</th>
                 <th className="h-10 px-4">Current Stage</th>

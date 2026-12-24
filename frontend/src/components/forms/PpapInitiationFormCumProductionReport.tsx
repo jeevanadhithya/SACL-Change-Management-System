@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { CheckCircle2, Clock, Save } from 'lucide-react';
 import type { Form7PPAP, UserAccount } from '../../types/pcms';
 import { Select } from '../ui/Select';
+import { useSilentFormAutoSave } from '../../utils/useSilentFormAutoSave';
 
 interface PpapInitiationFormCumProductionReportProps {
   data: Form7PPAP;
@@ -9,6 +10,8 @@ interface PpapInitiationFormCumProductionReportProps {
   saving: boolean;
   readOnly?: boolean;
   onSave: (updated: Form7PPAP) => Promise<void>;
+  onSilentSave?: (updated: Form7PPAP) => Promise<void>;
+  onDraftChange?: (draft: Form7PPAP) => void;
   onPrintOfficial?: () => void;
 }
 
@@ -17,6 +20,8 @@ export function PpapInitiationFormCumProductionReport({
   saving,
   readOnly = false,
   onSave,
+  onSilentSave,
+  onDraftChange,
 }: PpapInitiationFormCumProductionReportProps) {
   const normalizePpap = (raw: Form7PPAP): Form7PPAP => ({
     ...raw,
@@ -29,11 +34,17 @@ export function PpapInitiationFormCumProductionReport({
             { sign: '', name: '', date: '' },
           ],
   });
-  const [form, setForm] = useState<Form7PPAP>(() => normalizePpap(data));
+  const normalizedData = useMemo(() => normalizePpap(data), [data]);
+  const [form, setForm] = useState<Form7PPAP>(normalizedData);
 
-  useEffect(() => {
-    setForm(normalizePpap(data));
-  }, [data]);
+  useSilentFormAutoSave({
+    form,
+    externalData: normalizedData,
+    readOnly,
+    onSyncExternal: setForm,
+    onSilentSave,
+    onDraftChange,
+  });
 
   const today = new Date().toISOString().slice(0, 10);
 

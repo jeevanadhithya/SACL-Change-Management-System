@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { CheckCircle2, Clock, Lock, Save } from 'lucide-react';
 import type {
   Form6PTR,
@@ -8,6 +8,7 @@ import type {
 } from '../../types/pcms';
 import { canAdvancePTRStage } from '../../utils/workflow';
 import { Select } from '../ui/Select';
+import { useSilentFormAutoSave } from '../../utils/useSilentFormAutoSave';
 
 interface PtrInitiationFormProps {
   data: Form6PTR;
@@ -15,6 +16,8 @@ interface PtrInitiationFormProps {
   saving: boolean;
   readOnly?: boolean;
   onSave: (updated: Form6PTR) => Promise<void>;
+  onSilentSave?: (updated: Form6PTR) => Promise<void>;
+  onDraftChange?: (draft: Form6PTR) => void;
   onPrintOfficial?: () => void;
 }
 
@@ -66,12 +69,20 @@ export function PtrInitiationForm({
   saving,
   readOnly = false,
   onSave,
+  onSilentSave,
+  onDraftChange,
 }: PtrInitiationFormProps) {
-  const [form, setForm] = useState<Form6PTR>(() => normalizePtrForm(data));
+  const normalizedData = useMemo(() => normalizePtrForm(data), [data]);
+  const [form, setForm] = useState<Form6PTR>(normalizedData);
 
-  useEffect(() => {
-    setForm(normalizePtrForm(data));
-  }, [data]);
+  useSilentFormAutoSave({
+    form,
+    externalData: normalizedData,
+    readOnly,
+    onSyncExternal: setForm,
+    onSilentSave,
+    onDraftChange,
+  });
 
   const ptr2Gate = canAdvancePTRStage(form, 'ptr2');
   const ptr3Gate = canAdvancePTRStage(form, 'ptr3');

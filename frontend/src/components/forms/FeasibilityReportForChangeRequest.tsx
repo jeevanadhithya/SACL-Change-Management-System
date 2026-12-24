@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { CheckCheck, CheckCircle2, Clock, Plus, Save, Trash2 } from 'lucide-react';
 import type {
   FeasibilityRequirementItem,
@@ -7,6 +7,7 @@ import type {
   UserAccount,
 } from '../../types/pcms';
 import { Select } from '../ui/Select';
+import { useSilentFormAutoSave } from '../../utils/useSilentFormAutoSave';
 
 interface FeasibilityReportForChangeRequestProps {
   data: Form2Feasibility;
@@ -16,6 +17,8 @@ interface FeasibilityReportForChangeRequestProps {
   saving: boolean;
   readOnly?: boolean;
   onSave: (updated: Form2Feasibility) => Promise<void>;
+  onSilentSave?: (updated: Form2Feasibility) => Promise<void>;
+  onDraftChange?: (draft: Form2Feasibility) => void;
   onPrintOfficial?: () => void;
 }
 
@@ -41,17 +44,25 @@ export function FeasibilityReportForChangeRequest({
   saving,
   readOnly = false,
   onSave,
+  onSilentSave,
+  onDraftChange,
 }: FeasibilityReportForChangeRequestProps) {
   const normalize = (raw: Form2Feasibility): Form2Feasibility => ({
     ...raw,
     requirements: Array.isArray(raw?.requirements) ? raw.requirements : [],
     cftSignatures: Array.isArray(raw?.cftSignatures) ? raw.cftSignatures : [],
   });
-  const [form, setForm] = useState<Form2Feasibility>(() => normalize(data));
+  const normalizedData = useMemo(() => normalize(data), [data]);
+  const [form, setForm] = useState<Form2Feasibility>(normalizedData);
 
-  useEffect(() => {
-    setForm(normalize(data));
-  }, [data]);
+  useSilentFormAutoSave({
+    form,
+    externalData: normalizedData,
+    readOnly,
+    onSyncExternal: setForm,
+    onSilentSave,
+    onDraftChange,
+  });
 
   const today = new Date().toISOString().slice(0, 10);
   const feasibleCount = (form.requirements || []).filter((r) => r.decision === 'Feasible').length;

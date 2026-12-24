@@ -18,10 +18,10 @@
   --space-12: 48px;
   --space-16: 64px;
 
-  /* Sakthi Auto Brand Palette: Black · White · Orange */
-  --color-sakthi-black: #171717;
-  --color-sakthi-charcoal: #262626;
-  --color-sakthi-ink: #222222;
+  /* 60-30-10 Industrial Palette: Off-White · Carbon Black · Signal Orange */
+  --color-sakthi-black: #111113;
+  --color-sakthi-charcoal: #18181B;
+  --color-sakthi-ink: #111113;
   --color-sakthi-orange: #F28C00;
   --color-sakthi-orange-hover: #D97706;
   --color-sakthi-orange-soft: #FFF7ED;
@@ -30,11 +30,11 @@
   --color-sakthi-warning: #D97706;
   --color-sakthi-error: #DC2626;
   --color-sakthi-info: #2563EB;
-  --color-sakthi-bg: #F5F6F7;
-  --color-sakthi-subtle: #F8F9FA;
-  --color-sakthi-border: #E5E7EB;
-  --color-sakthi-input: #D1D5DB;
-  --color-sakthi-muted: #606770;
+  --color-sakthi-bg: #FAFAFA;
+  --color-sakthi-subtle: #F4F4F5;
+  --color-sakthi-border: #E4E4E7;
+  --color-sakthi-input: #D4D4D8;
+  --color-sakthi-muted: #52525B;
 }
 
 :root {
@@ -76,8 +76,9 @@
   h4 {
     font-family: var(--font-secondary);
     font-weight: 700;
+    color: #111113;
     text-wrap: balance;
-    letter-spacing: -0.015em;
+    letter-spacing: -0.02em;
   }
 
   /* Body and tables: body copy, descriptions, table content */
@@ -181,29 +182,25 @@
   .surface-card {
     background-color: #FFFFFF;
     border: 1px solid var(--color-sakthi-border);
-    border-radius: 10px;
-    box-shadow: 0 1px 2px rgba(17, 24, 39, 0.03);
+    border-radius: 8px;
   }
 
   .surface-card-interactive {
     background-color: #FFFFFF;
     border: 1px solid var(--color-sakthi-border);
-    border-radius: 10px;
-    box-shadow: 0 1px 2px rgba(17, 24, 39, 0.03);
+    border-radius: 8px;
     transition:
-      border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
-      box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
-      transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+      border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+      background-color 160ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .surface-card-interactive:hover {
-    border-color: #F28C00;
-    box-shadow: 0 8px 20px -6px rgba(17, 24, 39, 0.1), 0 2px 6px rgba(242, 140, 0, 0.08);
-    transform: translateY(-2px);
+    border-color: #111113;
+    background-color: #FFFFFF;
   }
 
   .surface-card-interactive:active {
-    transform: translateY(0px) scale(0.995);
+    transform: scale(0.995);
   }
 
   .surface-header {
@@ -327,21 +324,17 @@
     white-space: nowrap;
     flex-shrink: 0;
     cursor: pointer;
-    box-shadow: 0 1px 2px rgba(242, 140, 0, 0.25);
     transition:
       background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-      box-shadow 160ms cubic-bezier(0.16, 1, 0.3, 1),
       transform 140ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .btn-primary:hover:not(:disabled) {
     background-color: var(--color-sakthi-orange-hover);
-    box-shadow: 0 4px 12px rgba(242, 140, 0, 0.28);
-    transform: translateY(-1px);
   }
 
   .btn-primary:active:not(:disabled) {
-    transform: translateY(0px) scale(0.98);
+    transform: scale(0.98);
   }
 
   .btn-primary:disabled {
@@ -386,7 +379,7 @@
     padding: 0 16px;
     border-radius: 8px;
     background-color: #FFFFFF;
-    border: 1px solid var(--color-sakthi-input);
+    border: 1px solid var(--color-sakthi-black);
     color: var(--color-sakthi-ink);
     font-size: 13px;
     line-height: 18px;
@@ -401,13 +394,11 @@
   }
 
   .btn-secondary:hover:not(:disabled) {
-    border-color: var(--color-sakthi-black);
-    background-color: #F8F9FA;
-    transform: translateY(-1px);
+    background-color: #F4F4F5;
   }
 
   .btn-secondary:active:not(:disabled) {
-    transform: translateY(0px) scale(0.98);
+    transform: scale(0.98);
   }
 
   .btn-secondary:disabled {

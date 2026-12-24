@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Clock,
@@ -14,6 +14,7 @@ import type {
 import { computeChecklistProgress, createDefaultChecklistItems } from '../../utils/workflow';
 import { Select } from '../ui/Select';
 import { OptionPickerModal, type PickerModalOption } from '../ui/OptionPickerModal';
+import { useSilentFormAutoSave } from '../../utils/useSilentFormAutoSave';
 
 interface ChecklistForManagingAndTrackingChangeProps {
   data: Form5ChangeChecklist;
@@ -21,6 +22,8 @@ interface ChecklistForManagingAndTrackingChangeProps {
   saving: boolean;
   readOnly?: boolean;
   onSave: (updated: Form5ChangeChecklist) => Promise<void>;
+  onSilentSave?: (updated: Form5ChangeChecklist) => Promise<void>;
+  onDraftChange?: (draft: Form5ChangeChecklist) => void;
   onPrintOfficial?: () => void;
 }
 
@@ -95,14 +98,22 @@ export function ChecklistForManagingAndTrackingChange({
   saving,
   readOnly = false,
   onSave,
+  onSilentSave,
+  onDraftChange,
 }: ChecklistForManagingAndTrackingChangeProps) {
-  const [form, setForm] = useState<Form5ChangeChecklist>(() => normalizeChecklist(data));
+  const normalizedData = useMemo(() => normalizeChecklist(data), [data]);
+  const [form, setForm] = useState<Form5ChangeChecklist>(normalizedData);
   const [activeStageFilter, setActiveStageFilter] = useState<0 | 1 | 2 | 3 | 4>(0);
   const [modalStage, setModalStage] = useState<1 | 2 | 3 | 4 | null>(null);
 
-  useEffect(() => {
-    setForm(normalizeChecklist(data));
-  }, [data]);
+  useSilentFormAutoSave({
+    form,
+    externalData: normalizedData,
+    readOnly,
+    onSyncExternal: setForm,
+    onSilentSave,
+    onDraftChange,
+  });
 
   const progress = computeChecklistProgress(form.items);
 

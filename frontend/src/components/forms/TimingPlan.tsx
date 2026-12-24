@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { CheckCircle2, Clock, Save } from 'lucide-react';
 import type { Form4TimingPlan, UserAccount, WorkflowStageKey } from '../../types/pcms';
+import { useSilentFormAutoSave } from '../../utils/useSilentFormAutoSave';
 
 interface TimingPlanProps {
   data: Form4TimingPlan;
@@ -10,6 +11,8 @@ interface TimingPlanProps {
   saving: boolean;
   readOnly?: boolean;
   onSave: (updated: Form4TimingPlan) => Promise<void>;
+  onSilentSave?: (updated: Form4TimingPlan) => Promise<void>;
+  onDraftChange?: (draft: Form4TimingPlan) => void;
   onPrintOfficial?: () => void;
 }
 
@@ -79,12 +82,20 @@ export function TimingPlan({
   saving,
   readOnly = false,
   onSave,
+  onSilentSave,
+  onDraftChange,
 }: TimingPlanProps) {
-  const [form, setForm] = useState<Form4TimingPlan>(() => normalizeTimingPlan(data));
+  const normalizedData = useMemo(() => normalizeTimingPlan(data), [data]);
+  const [form, setForm] = useState<Form4TimingPlan>(normalizedData);
 
-  useEffect(() => {
-    setForm(normalizeTimingPlan(data));
-  }, [data]);
+  useSilentFormAutoSave({
+    form,
+    externalData: normalizedData,
+    readOnly,
+    onSyncExternal: setForm,
+    onSilentSave,
+    onDraftChange,
+  });
 
   function updateActivityWeekCount(
     actId: string,

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -117,6 +117,14 @@ export function ChangeRequestDetails({
 }: ChangeRequestDetailsProps) {
   const [activeTab, setActiveTab] = useState<DetailsTabKey>(initialTab);
   const [formViewMode, setFormViewMode] = useState<'entry' | 'print'>('entry');
+  const [formDrafts, setFormDrafts] = useState<Partial<Pick<ChangeRequestRecord, FormIdentifier>>>({});
+  useEffect(() => {
+    setFormDrafts({});
+  }, [record.id]);
+  const recordWithDrafts = useMemo(
+    () => ({ ...record, ...formDrafts }),
+    [record, formDrafts],
+  );
   const [saving, setSaving] = useState(false);
   const [submittingStage, setSubmittingStage] = useState(false);
   const [decisionComments, setDecisionComments] = useState('');
@@ -395,6 +403,20 @@ export function ChangeRequestDetails({
   ).filter((fk) => isFormVisible(fk));
   const currentFormIdx = FORM_SEQUENCE.indexOf(activeTab);
 
+  // Open directly on the active form when filling or reviewing a stage
+  useEffect(() => {
+    if (
+      recommendedTab !== 'approval' &&
+      ((effectivePhase === 'FILLING' && canSubmitStage) ||
+        (isUnderReview && roleCanApproveStage))
+    ) {
+      setActiveTab(recommendedTab);
+    } else {
+      setActiveTab('overview');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [record.id]);
+
   // Auto-focus the next stage's form when approval advances the workflow to FILLING
   useEffect(() => {
     if (prevStageKeyRef.current !== record.currentStage) {
@@ -492,6 +514,11 @@ export function ChangeRequestDetails({
     } finally {
       setSaving(false);
     }
+  }
+
+  async function handleSilentSave<K extends FormIdentifier>(key: K, val: ChangeRequestRecord[K]) {
+    if (!isFormEditable(key)) return;
+    await onSaveForm(record.id, key, val);
   }
 
   async function handleStageSubmit() {
@@ -1682,7 +1709,7 @@ export function ChangeRequestDetails({
         <div className="surface-card p-4 sm:p-6 bg-[#F1F5F9] official-inline-preview overflow-x-auto">
           <div className="flex justify-center min-w-fit">
             <OfficialFormRenderer
-              record={record}
+              record={recordWithDrafts}
               formKey={activeTab as FormIdentifier}
             />
           </div>
@@ -1691,83 +1718,97 @@ export function ChangeRequestDetails({
 
       {activeTab === 'form1' && formViewMode === 'entry' && (
         <ProcessChangeRequisitionForm
-          data={record.form1}
+          data={recordWithDrafts.form1}
           currentUser={user}
           currentStage={record.currentStage}
           overallStatus={record.overallStatus}
           saving={saving}
           readOnly={!isFormEditable('form1')}
           onSave={(val) => handleSave('form1', val)}
+          onSilentSave={(val) => handleSilentSave('form1', val)}
+          onDraftChange={(val) => setFormDrafts((prev) => ({ ...prev, form1: val }))}
           onPrintOfficial={() => onOpenPrintModal('form1')}
         />
       )}
 
       {activeTab === 'form2' && formViewMode === 'entry' && (
         <FeasibilityReportForChangeRequest
-          data={record.form2}
+          data={recordWithDrafts.form2}
           currentUser={user}
           stagePhase={effectivePhase}
           initiatorName={record.createdBy}
           saving={saving}
           readOnly={!isFormEditable('form2')}
           onSave={(val) => handleSave('form2', val)}
+          onSilentSave={(val) => handleSilentSave('form2', val)}
+          onDraftChange={(val) => setFormDrafts((prev) => ({ ...prev, form2: val }))}
           onPrintOfficial={() => onOpenPrintModal('form2')}
         />
       )}
 
       {activeTab === 'form3' && formViewMode === 'entry' && (
         <RiskAnalysisCheckSheet
-          data={record.form3}
+          data={recordWithDrafts.form3}
           currentUser={user}
           saving={saving}
           readOnly={!isFormEditable('form3')}
           onSave={(val) => handleSave('form3', val)}
+          onSilentSave={(val) => handleSilentSave('form3', val)}
+          onDraftChange={(val) => setFormDrafts((prev) => ({ ...prev, form3: val }))}
           onPrintOfficial={() => onOpenPrintModal('form3')}
         />
       )}
 
       {activeTab === 'form4' && formViewMode === 'entry' && (
         <TimingPlan
-          data={record.form4}
+          data={recordWithDrafts.form4}
           currentUser={user}
           currentStage={record.currentStage}
           overallStatus={record.overallStatus}
           saving={saving}
           readOnly={!isFormEditable('form4')}
           onSave={(val) => handleSave('form4', val)}
+          onSilentSave={(val) => handleSilentSave('form4', val)}
+          onDraftChange={(val) => setFormDrafts((prev) => ({ ...prev, form4: val }))}
           onPrintOfficial={() => onOpenPrintModal('form4')}
         />
       )}
 
       {activeTab === 'form5' && formViewMode === 'entry' && (
         <ChecklistForManagingAndTrackingChange
-          data={record.form5}
+          data={recordWithDrafts.form5}
           currentUser={user}
           saving={saving}
           readOnly={!isFormEditable('form5')}
           onSave={(val) => handleSave('form5', val)}
+          onSilentSave={(val) => handleSilentSave('form5', val)}
+          onDraftChange={(val) => setFormDrafts((prev) => ({ ...prev, form5: val }))}
           onPrintOfficial={() => onOpenPrintModal('form5')}
         />
       )}
 
       {activeTab === 'form6' && formViewMode === 'entry' && (
         <PtrInitiationForm
-          data={record.form6}
+          data={recordWithDrafts.form6}
           currentUser={user}
           saving={saving}
           readOnly={!isFormEditable('form6')}
           onSave={(val) => handleSave('form6', val)}
+          onSilentSave={(val) => handleSilentSave('form6', val)}
+          onDraftChange={(val) => setFormDrafts((prev) => ({ ...prev, form6: val }))}
           onPrintOfficial={() => onOpenPrintModal('form6')}
         />
       )}
 
       {activeTab === 'form7' && formViewMode === 'entry' && (
         <PpapInitiationFormCumProductionReport
-          data={record.form7}
+          data={recordWithDrafts.form7}
           currentUser={user}
           saving={saving}
           readOnly={!isFormEditable('form7')}
           onSave={(val) => handleSave('form7', val)}
+          onSilentSave={(val) => handleSilentSave('form7', val)}
+          onDraftChange={(val) => setFormDrafts((prev) => ({ ...prev, form7: val }))}
           onPrintOfficial={() => onOpenPrintModal('form7')}
         />
       )}
