@@ -273,8 +273,8 @@ export function RoleDashboard({
         </div>
       </section>
 
-      {/* 4-Card KPI Summary Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 ux-stagger">
+      {/* 2-Card KPI Summary Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 ux-stagger">
         <button
           type="button"
           onClick={() => onNavigate('pcrfs')}
@@ -285,7 +285,7 @@ export function RoleDashboard({
               {user.role === 'COMPANY'
                 ? 'Company Requests'
                 : user.role === 'EMPLOYEE'
-                  ? 'My Total Requests'
+                  ? 'My Change Requests'
                   : 'Total Change Requests'}
             </span>
             <IconTile icon={FileText} tone="neutral" size="sm" />
@@ -307,7 +307,7 @@ export function RoleDashboard({
           <div className="flex items-start justify-between gap-3">
             <span className="text-xs font-semibold text-[#606770] leading-4">
               {user.role === 'EMPLOYEE'
-                ? 'Ready for My Form Entry'
+                ? 'Actions Required'
                 : user.role === 'COMPANY'
                   ? 'In Review / Trial'
                   : user.role === 'CFT'
@@ -337,174 +337,6 @@ export function RoleDashboard({
           </p>
         </button>
 
-        <button
-          type="button"
-          onClick={() =>
-            onNavigateFilteredPcrfs
-              ? onNavigateFilteredPcrfs({ status: 'ALL' })
-              : onNavigate('pcrfs')
-          }
-          className="group surface-card-interactive p-5 text-left cursor-pointer"
-        >
-          <div className="flex items-start justify-between gap-3">
-            <span className="text-xs font-semibold text-[#606770] leading-4">
-              Critical Priority Open
-            </span>
-            <IconTile icon={AlertTriangle} tone="red" size="sm" />
-          </div>
-          <p className="kpi-value text-[#222222] mt-3 tabular-nums">{criticalCount}</p>
-          <p className="text-xs text-[#606770] mt-1.5 tabular-nums flex items-center justify-between gap-2">
-            <span>
-              {processCount} Process · {productCount} Product · {bothCount} Both
-            </span>
-            <ArrowUpRight className="w-3.5 h-3.5 text-[#9CA3AF] group-hover:text-[#DC2626] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
-          </p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() =>
-            onNavigateFilteredPcrfs
-              ? onNavigateFilteredPcrfs({ status: 'Closed' })
-              : onNavigate('pcrfs')
-          }
-          className="group surface-card-interactive p-5 text-left cursor-pointer"
-        >
-          <div className="flex items-start justify-between gap-3">
-            <span className="text-xs font-semibold text-[#606770] leading-4">
-              Completed &amp; Closed
-            </span>
-            <IconTile icon={CheckCircle2} tone="green" size="sm" />
-          </div>
-          <p className="kpi-value text-[#16A34A] mt-3 tabular-nums">{closedCount}</p>
-          <p className="text-xs text-[#606770] mt-1.5 flex items-center justify-between gap-2">
-            <span>PPAP &amp; Plant Head signed off</span>
-            <ArrowUpRight className="w-3.5 h-3.5 text-[#9CA3AF] group-hover:text-[#16A34A] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
-          </p>
-        </button>
-      </div>
-
-      {/* Interactive Analytics Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Workflow Stage Distribution */}
-        <div className="lg:col-span-2 surface-card p-6 space-y-4">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <h3 className="text-[15px] font-bold text-[#222222]">Active Requests by Stage</h3>
-              <p className="text-xs text-[#606770] mt-0.5">
-                Select any stage to filter matching change requests
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('pcrfs')}
-              className="text-xs font-semibold text-[#D97706] hover:underline cursor-pointer whitespace-nowrap"
-            >
-              View All
-            </button>
-          </div>
-
-          <div className="space-y-1.5">
-            {stageCounts.map((item) => {
-              const pct = total === 0 ? 0 : Math.round((item.count / total) * 100);
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => {
-                    if (onNavigateFilteredPcrfs) {
-                      onNavigateFilteredPcrfs({ stage: item.key });
-                    } else {
-                      onNavigate('pcrfs');
-                    }
-                  }}
-                  className="w-full grid grid-cols-[36px_minmax(120px,176px)_1fr_36px] items-center gap-3 px-2 py-1.5 rounded-md text-xs text-left hover:bg-[#F8F9FA] transition-colors cursor-pointer group"
-                >
-                  <span className="font-mono text-[11px] font-semibold text-[#606770] tabular-nums">
-                    {item.stageNumber}
-                  </span>
-                  <span className="font-medium text-[#222222] group-hover:text-[#D97706] truncate transition-colors">
-                    {item.label}
-                  </span>
-                  <div className="h-2 bg-[#F5F6F7] border border-[#E5E7EB]/60 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-[#F28C00] rounded-full transition-all duration-300"
-                      style={{ width: `${Math.max(pct, item.count > 0 ? 6 : 0)}%` }}
-                    />
-                  </div>
-                  <span
-                    className={`text-right font-mono tabular-nums ${
-                      item.count > 0 ? 'font-bold text-[#222222]' : 'font-medium text-[#9CA3AF]'
-                    }`}
-                  >
-                    {item.count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Department & Change Split */}
-        <div className="surface-card p-6 flex flex-col justify-between gap-6">
-          <div className="space-y-4">
-            <div>
-              <h3 className="text-[15px] font-bold text-[#222222]">Requests by Department</h3>
-              <p className="text-xs text-[#606770] mt-0.5">Distribution across process owners</p>
-            </div>
-            <div className="space-y-2.5">
-              {deptEntries.length === 0 ? (
-                <EmptyState
-                  compact
-                  title="No department records"
-                  description="Department distribution appears once change requests are raised."
-                />
-              ) : (
-                deptEntries.slice(0, 6).map(([dept, cnt]) => {
-                  const pct = total === 0 ? 0 : Math.round((cnt / total) * 100);
-                  return (
-                    <button
-                      key={dept}
-                      type="button"
-                      onClick={() => {
-                        if (onNavigateFilteredPcrfs) {
-                          onNavigateFilteredPcrfs({ department: dept });
-                        } else {
-                          onNavigate('pcrfs');
-                        }
-                      }}
-                      className="w-full text-left space-y-1.5 p-1.5 -mx-1.5 rounded-md hover:bg-[#F8F9FA] transition-colors text-xs cursor-pointer group"
-                    >
-                      <div className="flex justify-between items-baseline gap-2">
-                        <span className="font-semibold text-[#222222] group-hover:text-[#D97706] truncate transition-colors">
-                          {dept}
-                        </span>
-                        <span className="font-mono font-medium tabular-nums text-[#606770] shrink-0">
-                          {cnt} ({pct}%)
-                        </span>
-                      </div>
-                      <div className="h-2 bg-[#F5F6F7] rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-[#171717] rounded-full transition-all duration-300"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          </div>
-
-          <div className="pt-4 border-t border-[#E5E7EB] space-y-1.5 text-xs">
-            <span className="text-[#606770] flex items-center gap-2 font-medium">
-              <Layers className="w-3.5 h-3.5 text-[#F28C00] shrink-0" /> Change Category Split
-            </span>
-            <p className="font-mono font-semibold text-[#222222] tabular-nums">
-              {processCount} Process · {productCount} Product · {bothCount} Both
-            </p>
-          </div>
-        </div>
       </div>
 
       {/* Role Action Queue Table */}
@@ -516,7 +348,7 @@ export function RoleDashboard({
               {user.role === 'COMPANY'
                 ? 'Company Change Requests'
                 : user.role === 'EMPLOYEE'
-                  ? 'My Change Requests'
+                  ? 'Active Requests'
                   : 'Action Queue'}
             </h3>
             <span className="text-xs font-mono font-semibold text-[#606770] tabular-nums">
