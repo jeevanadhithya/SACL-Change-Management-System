@@ -449,124 +449,126 @@ GO
 
 -- ============================================================================
 -- SECTION 3: PERFORMANCE & INTEGRITY INDEXES
+-- (Dynamic SQL inside IF NOT EXISTS prevents SSMS/SSDT IntelliSense collision
+--  errors when [SACL] already exists on the server before script execution.)
 -- ============================================================================
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UQ_Users_OneAccountPerCompany' AND object_id = OBJECT_ID(N'dbo.Users'))
 BEGIN
-  CREATE UNIQUE NONCLUSTERED INDEX UQ_Users_OneAccountPerCompany
+  EXEC (N'CREATE UNIQUE NONCLUSTERED INDEX UQ_Users_OneAccountPerCompany
     ON dbo.Users (companyId)
-    WHERE companyId IS NOT NULL;
+    WHERE companyId IS NOT NULL;');
 END;
 GO
 
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Users_Role_Active' AND object_id = OBJECT_ID(N'dbo.Users'))
 BEGIN
-  CREATE NONCLUSTERED INDEX IX_Users_Role_Active
+  EXEC (N'CREATE NONCLUSTERED INDEX IX_Users_Role_Active
     ON dbo.Users (role, active)
-    INCLUDE (employeeId, username, name, department, facility, changeAccess);
+    INCLUDE (employeeId, username, name, department, facility, changeAccess);');
 END;
 GO
 
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Users_Username' AND object_id = OBJECT_ID(N'dbo.Users'))
 BEGIN
-  CREATE NONCLUSTERED INDEX IX_Users_Username
+  EXEC (N'CREATE NONCLUSTERED INDEX IX_Users_Username
     ON dbo.Users (username, active)
-    INCLUDE (employeeId, name, role, facility, changeAccess);
+    INCLUDE (employeeId, name, role, facility, changeAccess);');
 END;
 GO
 
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Users_CompanyId' AND object_id = OBJECT_ID(N'dbo.Users'))
 BEGIN
-  CREATE NONCLUSTERED INDEX IX_Users_CompanyId
+  EXEC (N'CREATE NONCLUSTERED INDEX IX_Users_CompanyId
     ON dbo.Users (companyId, active)
-    INCLUDE (employeeId, username, name, role);
+    INCLUDE (employeeId, username, name, role);');
 END;
 GO
 
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Reviewers_ProcessArea' AND object_id = OBJECT_ID(N'dbo.Reviewers'))
 BEGIN
-  CREATE NONCLUSTERED INDEX IX_Reviewers_ProcessArea
+  EXEC (N'CREATE NONCLUSTERED INDEX IX_Reviewers_ProcessArea
     ON dbo.Reviewers (processArea, name)
-    INCLUDE (email);
+    INCLUDE (email);');
 END;
 GO
 
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Customers_CompanyId' AND object_id = OBJECT_ID(N'dbo.Customers'))
 BEGIN
-  CREATE NONCLUSTERED INDEX IX_Customers_CompanyId
-    ON dbo.Customers (companyId, code);
+  EXEC (N'CREATE NONCLUSTERED INDEX IX_Customers_CompanyId
+    ON dbo.Customers (companyId, code);');
 END;
 GO
 
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Parts_CompanyId' AND object_id = OBJECT_ID(N'dbo.Parts'))
 BEGIN
-  CREATE NONCLUSTERED INDEX IX_Parts_CompanyId
-    ON dbo.Parts (companyId, partNumber);
+  EXEC (N'CREATE NONCLUSTERED INDEX IX_Parts_CompanyId
+    ON dbo.Parts (companyId, partNumber);');
 END;
 GO
 
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ChangeRequests_Stage_Phase_Status' AND object_id = OBJECT_ID(N'dbo.ChangeRequests'))
 BEGIN
-  CREATE NONCLUSTERED INDEX IX_ChangeRequests_Stage_Phase_Status
-    ON dbo.ChangeRequests (currentStage, stagePhase, overallStatus, updatedAt DESC);
+  EXEC (N'CREATE NONCLUSTERED INDEX IX_ChangeRequests_Stage_Phase_Status
+    ON dbo.ChangeRequests (currentStage, stagePhase, overallStatus, updatedAt DESC);');
 END;
 GO
 
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ChangeRequests_CompanyId' AND object_id = OBJECT_ID(N'dbo.ChangeRequests'))
 BEGIN
-  CREATE NONCLUSTERED INDEX IX_ChangeRequests_CompanyId
-    ON dbo.ChangeRequests (companyId, createdAt DESC);
+  EXEC (N'CREATE NONCLUSTERED INDEX IX_ChangeRequests_CompanyId
+    ON dbo.ChangeRequests (companyId, createdAt DESC);');
 END;
 GO
 
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Form3_RiskLevel' AND object_id = OBJECT_ID(N'dbo.Form3_RiskAnalysis'))
 BEGIN
-  CREATE NONCLUSTERED INDEX IX_Form3_RiskLevel
+  EXEC (N'CREATE NONCLUSTERED INDEX IX_Form3_RiskLevel
     ON dbo.Form3_RiskAnalysis (overallRiskLevel, conclusion)
-    INCLUDE (selectedRiskCount);
+    INCLUDE (selectedRiskCount);');
 END;
 GO
 
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Form3_RiskAnalysisItems_PcrfId' AND object_id = OBJECT_ID(N'dbo.Form3_RiskAnalysisItems'))
 BEGIN
-  CREATE NONCLUSTERED INDEX IX_Form3_RiskAnalysisItems_PcrfId
+  EXEC (N'CREATE NONCLUSTERED INDEX IX_Form3_RiskAnalysisItems_PcrfId
     ON dbo.Form3_RiskAnalysisItems (pcrfId, category, sortOrder)
-    INCLUDE (riskPoint, riskLevel, effectOnQCD);
+    INCLUDE (riskPoint, riskLevel, effectOnQCD);');
 END;
 GO
 
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Form3_RiskAnalysisItems_RiskLevel' AND object_id = OBJECT_ID(N'dbo.Form3_RiskAnalysisItems'))
 BEGIN
-  CREATE NONCLUSTERED INDEX IX_Form3_RiskAnalysisItems_RiskLevel
-    ON dbo.Form3_RiskAnalysisItems (riskLevel, category);
+  EXEC (N'CREATE NONCLUSTERED INDEX IX_Form3_RiskAnalysisItems_RiskLevel
+    ON dbo.Form3_RiskAnalysisItems (riskLevel, category);');
 END;
 GO
 
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Form7_SubmissionStatus' AND object_id = OBJECT_ID(N'dbo.Form7_PPAP'))
 BEGIN
-  CREATE NONCLUSTERED INDEX IX_Form7_SubmissionStatus
-    ON dbo.Form7_PPAP (submissionStatus);
+  EXEC (N'CREATE NONCLUSTERED INDEX IX_Form7_SubmissionStatus
+    ON dbo.Form7_PPAP (submissionStatus);');
 END;
 GO
 
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Notifications_CreatedAt' AND object_id = OBJECT_ID(N'dbo.Notifications'))
 BEGIN
-  CREATE NONCLUSTERED INDEX IX_Notifications_CreatedAt
-    ON dbo.Notifications (createdAt DESC, isRead);
+  EXEC (N'CREATE NONCLUSTERED INDEX IX_Notifications_CreatedAt
+    ON dbo.Notifications (createdAt DESC, isRead);');
 END;
 GO
 
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Notifications_PcrfId' AND object_id = OBJECT_ID(N'dbo.Notifications'))
 BEGIN
-  CREATE NONCLUSTERED INDEX IX_Notifications_PcrfId
-    ON dbo.Notifications (pcrfId, createdAt DESC);
+  EXEC (N'CREATE NONCLUSTERED INDEX IX_Notifications_PcrfId
+    ON dbo.Notifications (pcrfId, createdAt DESC);');
 END;
 GO
 
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AuditLogs_Timestamp' AND object_id = OBJECT_ID(N'dbo.AuditLogs'))
 BEGIN
-  CREATE NONCLUSTERED INDEX IX_AuditLogs_Timestamp
+  EXEC (N'CREATE NONCLUSTERED INDEX IX_AuditLogs_Timestamp
     ON dbo.AuditLogs (timestamp DESC)
-    INCLUDE (actorId, actorName, actorRole, entityType, action, entityId);
+    INCLUDE (actorId, actorName, actorRole, entityType, action, entityId);');
 END;
 GO
 

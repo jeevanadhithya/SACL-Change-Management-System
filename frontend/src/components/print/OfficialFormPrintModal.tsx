@@ -160,6 +160,14 @@ export function OfficialFormPrintModal({
     >
       <style>{`
         @media print {
+          @page a4-portrait {
+            size: A4 portrait;
+            margin: 0;
+          }
+          @page a4-landscape {
+            size: A4 landscape;
+            margin: 0;
+          }
           @page {
             size: ${isLandscape ? 'A4 landscape' : 'A4 portrait'};
             margin: 0;

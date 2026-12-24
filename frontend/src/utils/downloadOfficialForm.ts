@@ -158,19 +158,27 @@ html, body {
   align-items: center;
   padding: 24px 16px;
   gap: 24px;
+  min-width: fit-content;
 }
 
 .official-paper-sheet {
   box-shadow: 0 8px 28px rgba(15, 23, 42, 0.14);
 }
 
-.official-paper-sheet.official-sheet-dynamic {
-  min-height: 0 !important;
-  height: auto !important;
+.official-page-portrait {
+  width: 210mm !important;
+  min-height: 297mm !important;
+  padding: 8mm !important;
 }
 
-.official-form-frame.official-form-frame-dynamic {
-  flex: 0 0 auto !important;
+.official-page-landscape {
+  width: 297mm !important;
+  min-height: 210mm !important;
+  padding: 8mm !important;
+}
+
+.official-form-frame {
+  flex: 1 1 auto !important;
 }
 
 @media print {
@@ -185,17 +193,27 @@ html, body {
   .official-paper-sheet {
     box-shadow: none !important;
     margin: 0 !important;
+    height: auto !important;
     break-after: page;
     page-break-after: always;
+    break-inside: avoid-page;
+  }
+  .official-page-portrait {
+    page: a4-portrait;
+    width: 210mm !important;
+    min-height: 295.5mm !important;
+    padding: 8mm !important;
+  }
+  .official-page-landscape {
+    page: a4-landscape;
+    width: 297mm !important;
+    min-height: 208.5mm !important;
+    padding: 8mm !important;
   }
   .official-sheets-stack > .official-paper-sheet:last-child,
   .official-paper-sheet:last-child {
     break-after: auto !important;
     page-break-after: auto !important;
-  }
-  .official-paper-sheet.official-sheet-dynamic {
-    min-height: 0 !important;
-    height: auto !important;
   }
 }
   </style>

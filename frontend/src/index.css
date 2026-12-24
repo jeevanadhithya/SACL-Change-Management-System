@@ -550,11 +550,6 @@
     padding: 8mm !important;
   }
 
-  .official-paper-sheet.official-sheet-dynamic {
-    min-height: 0 !important;
-    height: auto !important;
-  }
-
   .official-paper-table tr {
     break-inside: avoid;
     page-break-inside: avoid;
@@ -617,20 +612,12 @@
     padding: 8mm;
   }
 
-  .official-paper-sheet.official-sheet-dynamic {
-    min-height: auto;
-  }
-
   .official-form-frame {
     flex: 1 1 auto;
     display: flex;
     flex-direction: column;
     border: 1.5px solid #000000;
     background: #ffffff;
-  }
-
-  .official-form-frame.official-form-frame-dynamic {
-    flex: 0 0 auto;
   }
 
   .official-form-frame > .official-paper-table {
@@ -648,6 +635,33 @@
 
   .official-form-frame > .official-paper-table.official-table-fill {
     flex: 1 1 auto;
+  }
+
+  .official-form-frame > .official-grid-filler-wrap {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .official-grid-filler-wrap > .official-paper-table.official-filler-table {
+    flex: 1 1 auto;
+    width: 100%;
+    height: 100%;
+    border-collapse: collapse;
+    border: hidden;
+  }
+
+  .official-paper-table.official-filler-table td {
+    border-top: hidden !important;
+    border-bottom: hidden !important;
+    border-right: hidden !important;
+    border-left: 1px solid #1a1a1a;
+    padding: 0 !important;
+  }
+
+  .official-paper-table.official-filler-table td:first-child {
+    border-left: hidden !important;
   }
 
   .official-form-frame > .official-paper-table.official-table-fixed-footer {

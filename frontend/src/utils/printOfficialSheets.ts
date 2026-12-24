@@ -126,13 +126,6 @@ export async function printOfficialSheets({
       min-height: 208.5mm !important;
       padding: 8mm !important;
     }
-    .official-paper-sheet.official-sheet-dynamic {
-      min-height: 0 !important;
-      height: auto !important;
-    }
-    .official-form-frame.official-form-frame-dynamic {
-      flex: 0 0 auto !important;
-    }
     .official-paper-table tr {
       break-inside: avoid;
       page-break-inside: avoid;

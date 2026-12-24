@@ -101,6 +101,27 @@ function OfficialHeader({
   );
 }
 
+function OfficialGridFiller({ colWidths }: { colWidths: string[] }) {
+  return (
+    <div className="official-grid-filler-wrap" aria-hidden="true">
+      <table className="official-paper-table official-filler-table table-fixed">
+        <colgroup>
+          {colWidths.map((w, idx) => (
+            <col key={idx} style={{ width: w }} />
+          ))}
+        </colgroup>
+        <tbody>
+          <tr style={{ height: '100%' }}>
+            {colWidths.map((_, idx) => (
+              <td key={idx} className="bg-white" />
+            ))}
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function PrintForm1PCRF({
   record,
   isBlankTemplate = false,
@@ -113,21 +134,53 @@ export function PrintForm1PCRF({
   const showMachineShopOnly = !isBlankTemplate && f.facilityScope === 'Machine Shop';
   const showBoth = isBlankTemplate || (!showFoundryOnly && !showMachineShopOnly);
 
+  const partRows = f.particularsRows || [];
+  const rowCount = partRows.length;
+  const totalChars =
+    partRows.reduce(
+      (sum, r) =>
+        sum +
+        (r.particulars?.length || 0) +
+        (r.customParticular?.length || 0) +
+        (r.currentStatus?.length || 0) +
+        (r.changeRequired?.length || 0),
+      0,
+    ) +
+    (f.reasonForChange?.length || 0) +
+    (f.cftCommentsFoundry?.length || 0) +
+    (f.cftCommentsMachineShop?.length || 0) +
+    (f.customerCommunicationDetail?.length || 0);
+
+  const isDense = rowCount >= 8 || totalChars >= 1500;
+  const densityClass = isDense ? ' official-table-compact' : '';
+  const rowMinHeightClass = isBlankTemplate
+    ? 'min-h-[58px]'
+    : rowCount <= 2 && totalChars < 700
+      ? 'min-h-[54px]'
+      : rowCount <= 4 && totalChars < 1000
+        ? 'min-h-[36px]'
+        : '';
+  const boxMinHeightClass = isBlankTemplate
+    ? 'min-h-[68px]'
+    : rowCount <= 4 && totalChars < 750
+      ? 'min-h-[52px]'
+      : '';
+
   return (
-    <div className={`official-paper-sheet official-page-portrait${!isBlankTemplate ? ' official-sheet-dynamic' : ''}`}>
-      <div className={`official-form-frame${!isBlankTemplate ? ' official-form-frame-dynamic' : ''}`}>
+    <div className="official-paper-sheet official-page-portrait">
+      <div className="official-form-frame">
         {/* PDF Page 1 Header: Logo left, Title vertically & horizontally centered */}
         <OfficialHeader title="PROCESS CHANGE REQUISITION FORM" leftWidth="26%" />
 
         {/* Requisition Metadata Table */}
-        <table className="official-paper-table table-fixed">
+        <table className={`official-paper-table${densityClass} table-fixed`}>
           <colgroup>
-            <col style={{ width: '15%' }} />
+            <col style={{ width: '14%' }} />
             <col style={{ width: '18%' }} />
-            <col style={{ width: '20%' }} />
-            <col style={{ width: '20%' }} />
-            <col style={{ width: '10%' }} />
-            <col style={{ width: '17%' }} />
+            <col style={{ width: '21%' }} />
+            <col style={{ width: '19%' }} />
+            <col style={{ width: '12%' }} />
+            <col style={{ width: '16%' }} />
           </colgroup>
           <tbody>
             <tr>
@@ -178,7 +231,7 @@ export function PrintForm1PCRF({
         </table>
 
         {/* Details of Change Required + Reason */}
-        <table className="official-paper-table table-fixed">
+        <table className={`official-paper-table${densityClass} table-fixed`}>
           <colgroup>
             <col style={{ width: '30%' }} />
             <col style={{ width: '35%' }} />
@@ -192,23 +245,31 @@ export function PrintForm1PCRF({
             </tr>
           </thead>
           <tbody>
-            {(f.particularsRows || []).map((row) => (
-              <tr key={row.id}>
-                <td className="align-top whitespace-pre-wrap break-words leading-snug py-1.5">
-                  <div className={isBlankTemplate ? 'min-h-[58px]' : ''}>
-                    {row.particulars === 'Any Other' && row.customParticular
-                      ? `Any Other: ${row.customParticular}`
-                      : row.particulars}
-                  </div>
-                </td>
-                <td className="align-top whitespace-pre-wrap break-words leading-snug py-1.5">
-                  <div className={isBlankTemplate ? 'min-h-[58px]' : ''}>{row.currentStatus}</div>
-                </td>
-                <td className="align-top whitespace-pre-wrap break-words leading-snug py-1.5">
-                  <div className={isBlankTemplate ? 'min-h-[58px]' : ''}>{row.changeRequired}</div>
+            {partRows.length === 0 ? (
+              <tr>
+                <td colSpan={3} className="text-center py-6 italic text-[#444444] bg-white align-middle">
+                  No change details entered.
                 </td>
               </tr>
-            ))}
+            ) : (
+              partRows.map((row) => (
+                <tr key={row.id}>
+                  <td className="align-top whitespace-pre-wrap break-words leading-snug py-1.5">
+                    <div className={rowMinHeightClass}>
+                      {row.particulars === 'Any Other' && row.customParticular
+                        ? `Any Other: ${row.customParticular}`
+                        : row.particulars}
+                    </div>
+                  </td>
+                  <td className="align-top whitespace-pre-wrap break-words leading-snug py-1.5">
+                    <div className={rowMinHeightClass}>{row.currentStatus}</div>
+                  </td>
+                  <td className="align-top whitespace-pre-wrap break-words leading-snug py-1.5">
+                    <div className={rowMinHeightClass}>{row.changeRequired}</div>
+                  </td>
+                </tr>
+              ))
+            )}
             <tr className="official-shade-bar">
               <td colSpan={3} className="text-center font-bold uppercase align-middle">
                 REASON FOR CHANGE REQUIRED
@@ -216,7 +277,7 @@ export function PrintForm1PCRF({
             </tr>
             <tr>
               <td colSpan={3} className="align-top py-1.5">
-                <div className={isBlankTemplate ? 'min-h-[68px]' : ''}>
+                <div className={boxMinHeightClass}>
                   <div className="mb-1.5 flex flex-wrap items-center gap-6 text-[10px] font-semibold">
                     <span className="inline-flex items-center">
                       <Box checked={!isBlankTemplate && f.changeType === 'Product'} /> Product
@@ -238,7 +299,7 @@ export function PrintForm1PCRF({
         </table>
 
         {/* CFT Comments Section (Own Table for Exact Alignment) */}
-        <table className="official-paper-table table-fixed">
+        <table className={`official-paper-table${densityClass} table-fixed`}>
           {showBoth ? (
             <colgroup>
               <col style={{ width: '34%' }} />
@@ -279,7 +340,7 @@ export function PrintForm1PCRF({
               <>
                 <tr>
                   <td colSpan={2} className="align-top py-1.5">
-                    <div className={isBlankTemplate ? 'min-h-[68px]' : ''}>
+                    <div className={boxMinHeightClass}>
                       <div className="font-semibold text-[10px] mb-1">
                         Feasibility: {isBlankTemplate ? '' : f.cftFoundryFeasibility}
                       </div>
@@ -289,7 +350,7 @@ export function PrintForm1PCRF({
                     </div>
                   </td>
                   <td colSpan={2} className="align-top py-1.5">
-                    <div className={isBlankTemplate ? 'min-h-[68px]' : ''}>
+                    <div className={boxMinHeightClass}>
                       <div className="font-semibold text-[10px] mb-1">
                         Feasibility: {isBlankTemplate ? '' : f.cftMachineShopFeasibility}
                       </div>
@@ -314,7 +375,7 @@ export function PrintForm1PCRF({
               <>
                 <tr>
                   <td colSpan={2} className="align-top py-1.5">
-                    <div className={isBlankTemplate ? 'min-h-[68px]' : ''}>
+                    <div className={boxMinHeightClass}>
                       <div className="font-semibold text-[10px] mb-1">
                         Feasibility: {f.cftFoundryFeasibility}
                       </div>
@@ -335,7 +396,7 @@ export function PrintForm1PCRF({
               <>
                 <tr>
                   <td colSpan={2} className="align-top py-1.5">
-                    <div className={isBlankTemplate ? 'min-h-[68px]' : ''}>
+                    <div className={boxMinHeightClass}>
                       <div className="font-semibold text-[10px] mb-1">
                         Feasibility: {f.cftMachineShopFeasibility}
                       </div>
@@ -356,10 +417,10 @@ export function PrintForm1PCRF({
           </tbody>
         </table>
 
-        {isBlankTemplate && <div className="flex-1 bg-white" />}
+        <div className="flex-1 bg-white min-h-0" />
 
-        {/* INTERNAL APPROVAL & CUSTOMER COMMUNICATION DETAIL (Two True Table Rows — Zero Crossed Lines!) */}
-        <table className={`official-paper-table ${isBlankTemplate ? 'official-table-footer-separated ' : ''}table-fixed`}>
+        {/* INTERNAL APPROVAL & CUSTOMER COMMUNICATION DETAIL (Anchored to bottom of A4 sheet) */}
+        <table className={`official-paper-table${densityClass} official-table-footer-separated table-fixed`}>
           <colgroup>
             <col style={{ width: '50%' }} />
             <col style={{ width: '25%' }} />
@@ -432,7 +493,7 @@ export function PrintForm1PCRF({
             </tr>
             <tr>
               <td colSpan={3} className="bg-white align-top py-1.5">
-                <div className={`flex flex-col justify-between ${isBlankTemplate ? 'min-h-[76px]' : ''}`}>
+                <div className={`flex flex-col justify-between ${isBlankTemplate ? 'min-h-[76px]' : boxMinHeightClass}`}>
                   <div className="whitespace-pre-wrap break-words leading-snug">
                     {f.customerCommunicationDetail}
                   </div>
@@ -486,9 +547,30 @@ export function PrintForm2Feasibility({
           date: '',
         }));
 
+  const totalReqRows = sections.reduce((sum, sec) => {
+    const actualCount = f.requirements.filter((r) => r.section === sec.name).length;
+    return sum + Math.max(actualCount, isBlankTemplate ? sec.minRows : 1);
+  }, 0);
+  const totalChars =
+    f.requirements.reduce((sum, r) => sum + (r.description?.length || 0), 0) +
+    (f.additionalResourceRequirement?.length || 0) +
+    (f.comments?.length || 0);
+  const reqTableDensity =
+    totalReqRows >= 19 || totalChars >= 1400
+      ? 'official-table-dense'
+      : totalReqRows <= 6 && totalChars < 550
+        ? ''
+        : 'official-table-compact';
+  const reqRowPy =
+    totalReqRows <= 6 && totalChars < 550
+      ? 'py-2.5'
+      : totalReqRows >= 19 || totalChars >= 1400
+        ? 'py-1'
+        : 'py-1.5';
+
   return (
-    <div className={`official-paper-sheet official-page-portrait${!isBlankTemplate ? ' official-sheet-dynamic' : ''}`}>
-      <div className={`official-form-frame${!isBlankTemplate ? ' official-form-frame-dynamic' : ''}`}>
+    <div className="official-paper-sheet official-page-portrait">
+      <div className="official-form-frame">
         {/* PDF Page 2 Header: Top Row Logo + SL. No / Date; Second Row Centered Title */}
         <table className="official-paper-table table-fixed">
           <colgroup>
@@ -584,7 +666,7 @@ export function PrintForm2Feasibility({
         </table>
 
         {/* Requirements Grid */}
-        <table className="official-paper-table official-table-compact table-fixed">
+        <table className={`official-paper-table ${reqTableDensity} table-fixed`.trim()}>
           <colgroup>
             <col style={{ width: '26%' }} />
             <col style={{ width: '54%' }} />
@@ -621,10 +703,10 @@ export function PrintForm2Feasibility({
                             {sec.name}
                           </td>
                         )}
-                        <td className="align-middle text-left whitespace-pre-wrap break-words bg-white py-1.5">
+                        <td className={`align-middle text-left whitespace-pre-wrap break-words bg-white ${reqRowPy}`}>
                           {item ? item.description : isBlankTemplate ? '\u00A0' : '—'}
                         </td>
-                        <td className="text-center align-middle font-semibold bg-white py-1.5">
+                        <td className={`text-center align-middle font-semibold bg-white ${reqRowPy}`}>
                           {isBlankTemplate || !item || item.decision === 'Pending'
                             ? isBlankTemplate
                               ? ''
@@ -639,9 +721,22 @@ export function PrintForm2Feasibility({
                 </React.Fragment>
               );
             })}
+          </tbody>
+        </table>
+
+        {/* Continuous vertical column dividers filling remaining space before footer block */}
+        <OfficialGridFiller colWidths={['26%', '54%', '20%']} />
+
+        {/* Additional Resource, Conclusion, Signatures & Comments anchored to bottom of A4 sheet */}
+        <table className="official-paper-table official-table-compact official-table-footer-separated table-fixed">
+          <colgroup>
+            <col style={{ width: '25%' }} />
+            <col style={{ width: '75%' }} />
+          </colgroup>
+          <tbody>
             <tr>
-              <td colSpan={3} className="bg-white align-top py-1.5">
-                <div className={isBlankTemplate ? 'min-h-[56px]' : ''}>
+              <td colSpan={2} className="bg-white align-top py-1.5">
+                <div className={isBlankTemplate || totalReqRows <= 6 ? 'min-h-[48px]' : ''}>
                   <div className="font-semibold leading-snug">
                     Additional Manufacturing or Inspection or other Resource requirement at Foundry / Machine Shop
                   </div>
@@ -654,7 +749,7 @@ export function PrintForm2Feasibility({
               </td>
             </tr>
             <tr>
-              <td colSpan={3} className="py-2 bg-white align-middle">
+              <td colSpan={2} className="py-2 bg-white align-middle">
                 <div className="flex items-center justify-between gap-4">
                   <div className="font-bold">CONCLUSION :</div>
                   <div className="w-[28%] space-y-1 font-semibold">
@@ -668,18 +763,6 @@ export function PrintForm2Feasibility({
                 </div>
               </td>
             </tr>
-          </tbody>
-        </table>
-
-        {isBlankTemplate && <div className="flex-1 bg-white" />}
-
-        {/* Signatures & Comments */}
-        <table className={`official-paper-table ${isBlankTemplate ? 'official-table-footer-separated ' : ''}table-fixed`}>
-          <colgroup>
-            <col style={{ width: '25%' }} />
-            <col style={{ width: '75%' }} />
-          </colgroup>
-          <tbody>
             <tr>
               <td className="font-bold align-middle text-center bg-white">
                 CFT MEMBERS SIGN /
@@ -707,7 +790,7 @@ export function PrintForm2Feasibility({
             </tr>
             <tr>
               <td colSpan={2} className="bg-white align-top py-1.5">
-                <div className={`grid grid-cols-12 gap-4 ${isBlankTemplate ? 'min-h-[64px]' : ''}`}>
+                <div className={`grid grid-cols-12 gap-4 ${isBlankTemplate || totalReqRows <= 6 ? 'min-h-[58px]' : ''}`}>
                   <div className="col-span-7">
                     <strong>COMMENTS :-</strong>
                     <div className="mt-1 whitespace-pre-wrap break-words leading-relaxed">
@@ -770,9 +853,33 @@ export function PrintForm3RiskAnalysis({
           date: '',
         }));
 
+  const riskRowCount = displayedRows.length;
+  const riskChars = displayedRows.reduce(
+    (sum, r) =>
+      sum +
+      (r.riskPoint?.length || 0) +
+      (r.controlMethod?.length || 0) +
+      (r.effectOnQCD?.length || 0) +
+      (r.actions?.length || 0),
+    0,
+  );
+  const riskTableDensity =
+    riskRowCount >= 11 || riskChars >= 1400
+      ? 'official-table-dense'
+      : riskRowCount <= 5 && riskChars < 750
+        ? ''
+        : 'official-table-compact';
+  const riskCellPy =
+    riskRowCount <= 5 && riskChars < 750
+      ? 'py-3'
+      : riskRowCount >= 11 || riskChars >= 1400
+        ? 'py-1'
+        : 'py-2';
+  const riskColWidths = ['11%', '19.5%', '15%', '6.5%', '6.5%', '6.5%', '14%', '21%'];
+
   return (
-    <div className={`official-paper-sheet official-page-portrait${!isBlankTemplate ? ' official-sheet-dynamic' : ''}`}>
-      <div className={`official-form-frame${!isBlankTemplate ? ' official-form-frame-dynamic' : ''}`}>
+    <div className="official-paper-sheet official-page-portrait">
+      <div className="official-form-frame">
         {/* PDF Page 3 Header: Pure white, Logo left, centered bold RISK ANALYSIS CHECK SHEET */}
         <OfficialHeader title="RISK ANALYSIS CHECK SHEET" leftWidth="27%" />
 
@@ -801,16 +908,11 @@ export function PrintForm3RiskAnalysis({
           </tbody>
         </table>
 
-        <table className="official-paper-table official-table-compact table-fixed">
+        <table className={`official-paper-table ${riskTableDensity} table-fixed`.trim()}>
           <colgroup>
-            <col style={{ width: '11%' }} />
-            <col style={{ width: '19%' }} />
-            <col style={{ width: '15%' }} />
-            <col style={{ width: '6%' }} />
-            <col style={{ width: '6%' }} />
-            <col style={{ width: '7%' }} />
-            <col style={{ width: '14%' }} />
-            <col style={{ width: '22%' }} />
+            {riskColWidths.map((w, idx) => (
+              <col key={idx} style={{ width: w }} />
+            ))}
           </colgroup>
           <thead>
             <tr className="text-center bg-white">
@@ -834,16 +936,16 @@ export function PrintForm3RiskAnalysis({
               </th>
             </tr>
             <tr className="text-center bg-white">
-              <th className="text-[9px] align-middle px-1">HIGH</th>
-              <th className="text-[9px] align-middle px-1">LOW</th>
-              <th className="text-[9px] align-middle px-1">MEDIUM</th>
-              <th className="text-[9px] align-middle">QCD</th>
+              <th className="text-[8.5px] align-middle px-0.5">HIGH</th>
+              <th className="text-[8.5px] align-middle px-0.5">LOW</th>
+              <th className="text-[8.5px] align-middle px-0.5">MEDIUM</th>
+              <th className="text-[8.5px] align-middle">QCD</th>
             </tr>
           </thead>
           <tbody>
             {groupedMeta.length === 0 ? (
               <tr>
-                <td colSpan={8} className="py-6 text-center text-[10px] text-[#444444] bg-white">
+                <td colSpan={8} className="py-8 text-center text-[10px] text-[#444444] bg-white">
                   No applicable risk points added for this change request.
                 </td>
               </tr>
@@ -855,28 +957,29 @@ export function PrintForm3RiskAnalysis({
                       {row.category}
                     </td>
                   )}
-                  <td className="bg-white align-top whitespace-pre-wrap break-words py-1.5">{row.riskPoint}</td>
-                  <td className="bg-white align-top whitespace-pre-wrap break-words py-1.5">{row.controlMethod}</td>
-                  <td className="text-center align-middle font-bold bg-white">
+                  <td className={`bg-white align-top whitespace-pre-wrap break-words ${riskCellPy}`}>{row.riskPoint}</td>
+                  <td className={`bg-white align-top whitespace-pre-wrap break-words ${riskCellPy}`}>{row.controlMethod}</td>
+                  <td className="text-center align-middle font-bold text-[12px] bg-white">
                     {!isBlankTemplate && row.riskLevel === 'HIGH' ? '✓' : ''}
                   </td>
-                  <td className="text-center align-middle font-bold bg-white">
+                  <td className="text-center align-middle font-bold text-[12px] bg-white">
                     {!isBlankTemplate && row.riskLevel === 'LOW' ? '✓' : ''}
                   </td>
-                  <td className="text-center align-middle font-bold bg-white">
+                  <td className="text-center align-middle font-bold text-[12px] bg-white">
                     {!isBlankTemplate && row.riskLevel === 'MEDIUM' ? '✓' : ''}
                   </td>
-                  <td className="bg-white align-top whitespace-pre-wrap break-words py-1.5">{row.effectOnQCD}</td>
-                  <td className="bg-white align-top whitespace-pre-wrap break-words py-1.5">{row.actions}</td>
+                  <td className={`bg-white align-top whitespace-pre-wrap break-words ${riskCellPy}`}>{row.effectOnQCD}</td>
+                  <td className={`bg-white align-top whitespace-pre-wrap break-words ${riskCellPy}`}>{row.actions}</td>
                 </tr>
               ))
             )}
           </tbody>
         </table>
 
-        {isBlankTemplate && <div className="flex-1 bg-white" />}
+        {/* Extend risk table column grid seamlessly down to footer block */}
+        <OfficialGridFiller colWidths={riskColWidths} />
 
-        <table className={`official-paper-table official-table-compact ${isBlankTemplate ? 'official-table-footer-separated ' : ''}table-fixed`}>
+        <table className="official-paper-table official-table-compact official-table-footer-separated table-fixed">
           <colgroup>
             <col style={{ width: '48%' }} />
             <col style={{ width: '52%' }} />
@@ -884,14 +987,14 @@ export function PrintForm3RiskAnalysis({
           <tbody>
             {/* Conclusion — pure white matching PDF Page 3 */}
             <tr>
-              <td colSpan={2} className="bg-white align-top py-1.5">
-                <div className={isBlankTemplate ? 'min-h-[34px]' : ''}>
+              <td colSpan={2} className="bg-white align-top py-2">
+                <div className="min-h-[28px]">
                   <span className="font-semibold underline">Conclusion</span>
                 </div>
               </td>
             </tr>
             <tr>
-              <td className="align-middle py-2 bg-white">
+              <td className="align-middle py-2.5 bg-white">
                 <div className="flex items-center gap-6 px-2">
                   <span className="inline-flex items-center">
                     <Box checked={!isBlankTemplate && f.conclusion === 'Acceptable'} /> Acceptable
@@ -901,7 +1004,7 @@ export function PrintForm3RiskAnalysis({
                   </span>
                 </div>
               </td>
-              <td className="align-middle py-2 bg-white">
+              <td className="align-middle py-2.5 bg-white">
                 <div className="flex items-center gap-3 px-1">
                   <span className="font-bold">Overall Risk level -</span>
                   <div className="inline-flex border border-black bg-white">
@@ -913,6 +1016,15 @@ export function PrintForm3RiskAnalysis({
                           className={`inline-flex items-center justify-center w-10 h-5 text-[11px] font-bold ${
                             i > 0 ? 'border-l border-black' : ''
                           } ${active ? 'bg-black text-white' : 'bg-white text-black'}`}
+                          style={
+                            active
+                              ? {
+                                  backgroundColor: '#111111',
+                                  color: '#ffffff',
+                                  boxShadow: 'inset 0 0 0 999px #111111',
+                                }
+                              : undefined
+                          }
                         >
                           {lvl}
                         </span>
@@ -925,19 +1037,19 @@ export function PrintForm3RiskAnalysis({
 
             {/* CFT Members Signature — pure white matching PDF Page 3 */}
             <tr className="bg-white">
-              <td colSpan={2} className="bg-white align-middle py-2">
-                <div className={`grid grid-cols-12 gap-2 ${isBlankTemplate ? 'min-h-[68px]' : ''}`}>
+              <td colSpan={2} className="bg-white align-middle py-2.5">
+                <div className="grid grid-cols-12 gap-2 min-h-[68px]">
                   <div className="col-span-4 font-semibold self-start">
                     CFT Members Signature :
                   </div>
-                  <div className="col-span-4 space-y-2">
+                  <div className="col-span-4 space-y-2.5">
                     {sigSlots.slice(0, 3).map((s) => (
                       <div key={s.slot} className="break-words">
                         {s.slot}) {s.name}
                       </div>
                     ))}
                   </div>
-                  <div className="col-span-4 space-y-2">
+                  <div className="col-span-4 space-y-2.5">
                     {sigSlots.slice(3, 6).map((s) => (
                       <div key={s.slot} className="break-words">
                         {s.slot}) {s.name}
@@ -994,9 +1106,12 @@ export function PrintForm4TimingPlan({
     reviewMode,
     cftMembers,
   };
+  const isSparseTiming = f.activities.length <= 6;
+  const timingDensityClass = isSparseTiming ? 'official-table-compact' : 'official-table-dense';
+
   return (
-    <div className={`official-paper-sheet official-page-landscape${!isBlankTemplate ? ' official-sheet-dynamic' : ''}`}>
-      <div className={`official-form-frame${!isBlankTemplate ? ' official-form-frame-dynamic' : ''}`}>
+    <div className="official-paper-sheet official-page-landscape">
+      <div className="official-form-frame">
         {/* PDF Page 4 Header: Pure white, SAKTHI AUTO left, TIMING PLAN center, AA/A & B/C right */}
         <OfficialHeader
           title="TIMING PLAN"
@@ -1074,7 +1189,7 @@ export function PrintForm4TimingPlan({
                   </span>
                 </div>
                 <div className="mt-1">
-                  <strong>Page :</strong> {isBlankTemplate ? '    of' : '1 of 15'}
+                  <strong>Page :</strong> {isBlankTemplate ? '    of' : '1 of 1'}
                 </div>
               </td>
             </tr>
@@ -1082,16 +1197,16 @@ export function PrintForm4TimingPlan({
         </table>
 
         {/* Timing Grid — fixed A4 Landscape column proportions so all 24 weeks fit cleanly */}
-        <table className="official-paper-table official-table-dense table-fixed">
+        <table className={`official-paper-table ${timingDensityClass} table-fixed`}>
           <colgroup>
             <col style={{ width: '5.5%' }} />
-            <col style={{ width: '15.5%' }} />
-            <col style={{ width: '5%' }} />
+            <col style={{ width: '15%' }} />
+            <col style={{ width: '6%' }} />
             <col style={{ width: '2%' }} />
             {Array.from({ length: 24 }).map((_, idx) => (
-              <col key={`wk-col-${idx}`} style={{ width: '2.5%' }} />
+              <col key={`wk-col-${idx}`} style={{ width: '2.4%' }} />
             ))}
-            <col style={{ width: '12%' }} />
+            <col style={{ width: '13.9%' }} />
           </colgroup>
           <thead>
             <tr className="text-center bg-white">
@@ -1141,10 +1256,10 @@ export function PrintForm4TimingPlan({
                 {wks.map((on, i) => (
                   <td
                     key={i}
-                    className={!isBlankTemplate && on ? 'bg-black' : 'bg-white'}
+                    className={!isBlankTemplate && on ? 'bg-[#334155]' : 'bg-white'}
                     style={
                       !isBlankTemplate && on
-                        ? { backgroundColor: '#111111', boxShadow: 'inset 0 0 0 999px #111111' }
+                        ? { backgroundColor: '#334155', boxShadow: 'inset 0 0 0 999px #334155' }
                         : undefined
                     }
                   />
@@ -1162,8 +1277,8 @@ export function PrintForm4TimingPlan({
               <th rowSpan={2} className="align-middle">
                 Activity
               </th>
-              <th rowSpan={2} colSpan={2} className="align-middle leading-tight">
-                Applica
+              <th rowSpan={2} colSpan={2} className="align-middle leading-tight text-[7.5px] px-0.5">
+                Applica-
                 <br />
                 bility
               </th>
@@ -1229,10 +1344,10 @@ export function PrintForm4TimingPlan({
                   {act.actualWeeks.map((on, i) => (
                     <td
                       key={i}
-                      className={!isBlankTemplate && on ? 'bg-black' : 'bg-white'}
+                      className={!isBlankTemplate && on ? 'bg-[#334155]' : 'bg-white'}
                       style={
                         !isBlankTemplate && on
-                          ? { backgroundColor: '#111111', boxShadow: 'inset 0 0 0 999px #111111' }
+                          ? { backgroundColor: '#334155', boxShadow: 'inset 0 0 0 999px #334155' }
                           : undefined
                       }
                     />
@@ -1243,10 +1358,10 @@ export function PrintForm4TimingPlan({
           </tbody>
         </table>
 
-        {isBlankTemplate && <div className="flex-1 bg-white" />}
+        <div className="flex-1 bg-white min-h-0" />
 
-        {/* Footer — pure white matching PDF Page 4 */}
-        <table className={`official-paper-table official-table-compact ${isBlankTemplate ? 'official-table-footer-separated ' : ''}table-fixed`}>
+        {/* Footer — anchored to bottom of A4 Landscape frame */}
+        <table className="official-paper-table official-table-compact official-table-footer-separated table-fixed">
           <colgroup>
             <col style={{ width: '34%' }} />
             <col style={{ width: '34%' }} />
@@ -1338,7 +1453,7 @@ export function PrintForm4TimingPlan({
       </div>
       <OfficialDocFooter
         line1="QF/07/MKT-08, Rev.No : 05 dt : 01.12.2024"
-        rightText="Page 1 of 15"
+        rightText="Page 1 of 1"
         indentClass="ml-3"
       />
     </div>
@@ -1364,7 +1479,7 @@ export function PrintForm5Checklist({
     4: 'Stage 04',
   };
 
-  // Paginate onto exact A4 Landscape sheets so rows & footer never overflow a page
+  // Paginate onto exact A4 Landscape sheets with text-aware height estimation
   const pages: Array<{ items: typeof displayedItems; showFooter: boolean }> = (() => {
     if (isBlankTemplate) {
       // Official 4-page blank format matching PDF Pages 5-8 (1 stage per A4 Landscape sheet)
@@ -1374,30 +1489,68 @@ export function PrintForm5Checklist({
       }));
     }
 
-    if (displayedItems.length <= 8) {
-      return [{ items: displayedItems, showFooter: true }];
+    if (displayedItems.length === 0) {
+      return [{ items: [], showFooter: true }];
     }
 
-    const result: Array<{ items: typeof displayedItems; showFooter: boolean }> = [];
-    const remaining = [...displayedItems];
-    while (remaining.length > 7) {
-      const take = remaining.length > 11 ? 11 : remaining.length - 5;
-      result.push({ items: remaining.splice(0, take), showFooter: false });
+    const estimateLines = (item: (typeof displayedItems)[number]) =>
+      Math.max(
+        1,
+        Math.ceil((item.impactArea?.length || 0) / 34),
+        Math.ceil((item.actionComments?.length || 0) / 28),
+        Math.ceil((item.responsibility?.length || 0) / 18),
+        Math.ceil((item.remarks?.length || 0) / 16),
+      );
+
+    const pagesResult: Array<{ items: typeof displayedItems; showFooter: boolean }> = [];
+    let currentItems: typeof displayedItems = [];
+    let currentLines = 0;
+
+    for (let idx = 0; idx < displayedItems.length; idx++) {
+      const item = displayedItems[idx];
+      const itemWeight = estimateLines(item) + 1;
+      if (currentItems.length > 0 && currentLines + itemWeight > 22) {
+        pagesResult.push({ items: currentItems, showFooter: false });
+        currentItems = [item];
+        currentLines = itemWeight;
+      } else {
+        currentItems.push(item);
+        currentLines += itemWeight;
+      }
     }
-    result.push({ items: remaining, showFooter: true });
-    return result;
+
+    if (currentItems.length > 0) {
+      // Ensure final page has room for the footer block (~10 lines equivalent)
+      if (currentLines > 13 && currentItems.length > 1) {
+        const carryCount = Math.min(2, currentItems.length - 1);
+        const splitIdx = currentItems.length - carryCount;
+        pagesResult.push({ items: currentItems.slice(0, splitIdx), showFooter: false });
+        pagesResult.push({ items: currentItems.slice(splitIdx), showFooter: true });
+      } else {
+        pagesResult.push({ items: currentItems, showFooter: true });
+      }
+    }
+
+    return pagesResult;
   })();
 
   const totalPages = pages.length;
+  const checklistColWidths = ['8%', '24%', '20%', '12%', '7%', '7%', '6%', '6%', '10%'];
 
   return (
     <>
       {pages.map((pg, pageIdx) => {
         const pageNumStr = String(pageIdx + 1).padStart(2, '0');
         const totalPagesStr = String(totalPages).padStart(2, '0');
+        const checklistPadY =
+          !isBlankTemplate && pg.items.length > 0 && pg.items.length <= 4
+            ? 'py-2.5'
+            : !isBlankTemplate && pg.items.length > 8
+              ? 'py-1'
+              : 'py-1.5';
         return (
-          <div key={`checklist-page-${pageIdx}`} className={`official-paper-sheet official-page-landscape${!isBlankTemplate ? ' official-sheet-dynamic' : ''}`}>
-            <div className={`official-form-frame${!isBlankTemplate ? ' official-form-frame-dynamic' : ''}`}>
+          <div key={`checklist-page-${pageIdx}`} className="official-paper-sheet official-page-landscape">
+            <div className="official-form-frame">
               {/* PDF Pages 5-8 Header: Pure white, Logo + SAKTHI AUTO COMPONENT LIMITED left, centered title */}
               <OfficialHeader
                 title="CHECKLIST FOR MANAGING AND TRACKING CHANGE"
@@ -1488,27 +1641,27 @@ export function PrintForm5Checklist({
                   ) : (
                     pg.items.map((item) => (
                       <tr key={item.id}>
-                        <td className="text-center font-bold bg-white align-middle py-1.5">
+                        <td className={`text-center font-bold bg-white align-middle ${checklistPadY}`}>
                           {stageShortLabel[item.page] || `Stage 0${item.page}`}
                         </td>
-                        <td className="bg-white align-top whitespace-pre-wrap break-words py-1.5">
+                        <td className={`bg-white align-top whitespace-pre-wrap break-words ${checklistPadY}`}>
                           {item.impactArea}
                         </td>
-                        <td className="bg-white align-top whitespace-pre-wrap break-words py-1.5">
+                        <td className={`bg-white align-top whitespace-pre-wrap break-words ${checklistPadY}`}>
                           {item.actionComments}
                         </td>
-                        <td className="bg-white align-top whitespace-pre-wrap break-words py-1.5">
+                        <td className={`bg-white align-top whitespace-pre-wrap break-words ${checklistPadY}`}>
                           {item.responsibility}
                         </td>
-                        <td className="text-center bg-white align-middle py-1.5">{item.reqdDate}</td>
-                        <td className="text-center bg-white align-middle py-1.5">{item.actualDate}</td>
-                        <td className="text-center bg-white align-middle break-words py-1.5">
+                        <td className={`text-center bg-white align-middle ${checklistPadY}`}>{item.reqdDate}</td>
+                        <td className={`text-center bg-white align-middle ${checklistPadY}`}>{item.actualDate}</td>
+                        <td className={`text-center bg-white align-middle break-words ${checklistPadY}`}>
                           {item.docNo}
                         </td>
-                        <td className="text-center bg-white align-middle break-words py-1.5">
+                        <td className={`text-center bg-white align-middle break-words ${checklistPadY}`}>
                           {item.curRev}
                         </td>
-                        <td className="bg-white align-top whitespace-pre-wrap break-words py-1.5">
+                        <td className={`bg-white align-top whitespace-pre-wrap break-words ${checklistPadY}`}>
                           {item.remarks}
                         </td>
                       </tr>
@@ -1517,11 +1670,11 @@ export function PrintForm5Checklist({
                 </tbody>
               </table>
 
-              {isBlankTemplate && <div className="flex-1 bg-white" />}
+              <OfficialGridFiller colWidths={checklistColWidths} />
 
-              {/* Final Page Footer Block — pure white matching PDF Page 8 */}
+              {/* Final Page Footer Block — anchored to bottom of A4 Landscape sheet */}
               {pg.showFooter && (
-                <table className={`official-paper-table official-table-compact ${isBlankTemplate ? 'official-table-footer-separated ' : ''}table-fixed`}>
+                <table className="official-paper-table official-table-compact official-table-footer-separated table-fixed">
                   <colgroup>
                     <col style={{ width: '25%' }} />
                     <col style={{ width: '25%' }} />
@@ -1660,9 +1813,25 @@ export function PrintForm6PTR({
           ptr3Sign: '',
         }));
 
+  const ptrChars =
+    (f.reason?.length || 0) +
+    (f.ptr1?.actionPlanComments?.length || 0) +
+    (f.ptr2?.actionPlanComments?.length || 0) +
+    (f.ptr3?.actionPlanComments?.length || 0) +
+    (f.cftComments?.length || 0) +
+    coreTeamRows.reduce(
+      (sum, r) =>
+        sum +
+        (r.ptr1Comment?.length || 0) +
+        (r.ptr2Comment?.length || 0) +
+        (r.ptr3Comment?.length || 0),
+      0,
+    );
+  const ptrTableDensity = ptrChars > 900 ? 'official-table-dense' : 'official-table-compact';
+
   return (
-    <div className={`official-paper-sheet official-page-portrait${!isBlankTemplate ? ' official-sheet-dynamic' : ''}`}>
-      <div className={`official-form-frame${!isBlankTemplate ? ' official-form-frame-dynamic' : ''}`}>
+    <div className="official-paper-sheet official-page-portrait">
+      <div className="official-form-frame">
         {/* PDF Page 9 Header: Pure white, Logo left, PTR INITIATION FORM centered, Date & Page No. right */}
         <OfficialHeader
           title="PTR INITIATION FORM"
@@ -1682,7 +1851,7 @@ export function PrintForm6PTR({
           }
         />
 
-        <table className="official-paper-table official-table-compact table-fixed">
+        <table className={`official-paper-table ${ptrTableDensity} table-fixed`}>
           <colgroup>
             <col style={{ width: '25%' }} />
             <col style={{ width: '43%' }} />
@@ -1740,7 +1909,7 @@ export function PrintForm6PTR({
         </table>
 
         {/* PTR 1 / 2 / 3 Table — pure white matching PDF Page 9 */}
-        <table className="official-paper-table official-table-compact table-fixed">
+        <table className={`official-paper-table ${ptrTableDensity} table-fixed`}>
           <colgroup>
             <col style={{ width: '7%' }} />
             <col style={{ width: '45%' }} />
@@ -1877,9 +2046,9 @@ export function PrintForm6PTR({
           </tbody>
         </table>
 
-        {isBlankTemplate && <div className="flex-1 bg-white" />}
+        <div className="flex-1 bg-white min-h-0" />
 
-        <table className={`official-paper-table official-table-compact ${isBlankTemplate ? 'official-table-footer-separated ' : ''}table-fixed`}>
+        <table className={`official-paper-table ${ptrTableDensity} official-table-footer-separated table-fixed`}>
           <colgroup>
             <col style={{ width: '26%' }} />
             <col style={{ width: '26%' }} />
@@ -1976,9 +2145,16 @@ export function PrintForm7PPAP({
           { sign: '', name: '', date: '' },
         ];
 
+  const ppapChars =
+    (f.reason?.length || 0) +
+    (f.processFlowDeviationNature?.length || 0) +
+    (f.controlPlanDeviationNature?.length || 0) +
+    (f.productDispatchAuthBy?.length || 0);
+  const ppapTableDensity = ppapChars > 500 ? ' official-table-compact' : '';
+
   return (
-    <div className={`official-paper-sheet official-page-portrait${!isBlankTemplate ? ' official-sheet-dynamic' : ''}`}>
-      <div className={`official-form-frame${!isBlankTemplate ? ' official-form-frame-dynamic' : ''}`}>
+    <div className="official-paper-sheet official-page-portrait">
+      <div className="official-form-frame">
         {/* PDF Page 10 Header: Pure white, Logo left, 2-line title centered, Date / Page No. right */}
         <OfficialHeader
           title={
@@ -2004,7 +2180,7 @@ export function PrintForm7PPAP({
           }
         />
 
-        <table className="official-paper-table table-fixed">
+        <table className={`official-paper-table${ppapTableDensity} table-fixed`}>
           <colgroup>
             <col style={{ width: '24%' }} />
             <col style={{ width: '40%' }} />
@@ -2198,10 +2374,10 @@ export function PrintForm7PPAP({
           </tbody>
         </table>
 
-        {isBlankTemplate && <div className="flex-1 bg-white" />}
+        <div className="flex-1 bg-white min-h-0" />
 
-        {/* Approved By Core Team — PURE WHITE 4-column box matching PDF Page 10 */}
-        <table className={`official-paper-table ${isBlankTemplate ? 'official-table-footer-separated ' : ''}table-fixed`}>
+        {/* Approved By Core Team — PURE WHITE 4-column box anchored at bottom of A4 sheet */}
+        <table className={`official-paper-table${ppapTableDensity} official-table-footer-separated table-fixed`}>
           <colgroup>
             <col style={{ width: '19%' }} />
             <col style={{ width: '27%' }} />
@@ -2210,16 +2386,16 @@ export function PrintForm7PPAP({
           </colgroup>
           <tbody>
             <tr className="bg-white">
-              <td className="font-semibold text-center align-middle bg-white py-1.5">
-                <div className={`flex flex-col justify-center ${isBlankTemplate ? 'min-h-[82px]' : ''}`}>
+              <td className="font-semibold text-center align-middle bg-white py-2">
+                <div className="flex flex-col justify-center min-h-[82px]">
                   Approved By
                   <br />
                   Core Team
                 </div>
               </td>
               {signOffCols.map((s, idx) => (
-                <td key={idx} className="bg-white align-middle break-words py-1.5">
-                  <div className={`flex flex-col justify-center ${isBlankTemplate ? 'min-h-[82px]' : ''}`}>
+                <td key={idx} className="bg-white align-middle break-words py-2">
+                  <div className="flex flex-col justify-center min-h-[82px]">
                     <div className="py-0.5">Sign : {s.sign}</div>
                     <div className="py-0.5">Name : {s.name}</div>
                     <div className="py-0.5">Date : {s.date}</div>
