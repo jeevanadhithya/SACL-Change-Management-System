@@ -429,7 +429,7 @@ export interface ActivityLogEntry {
   comments?: string;
 }
 
-export type StagePhase = 'FILLING' | 'CFT_MEMBER_REVIEW' | 'AWAITING_APPROVAL';
+export type StagePhase = 'FILLING' | 'AWAITING_APPROVAL' | 'CFT_MEMBER_REVIEW';
 
 export interface CftMemberApprovalEntry {
   reviewerId?: string;

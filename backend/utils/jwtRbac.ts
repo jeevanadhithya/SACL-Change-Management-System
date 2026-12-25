@@ -44,7 +44,8 @@ export const RBAC_ROLES = {
   AUDIT_VIEWERS: ['ADMIN', 'PLANT_HEAD', 'CFT_LEADER'] as UserRole[],
   MASTER_MANAGERS: ['ADMIN', 'COF', 'CFT_LEADER'] as UserRole[],
   APPROVERS: ['ADMIN', 'HOD', 'HOF', 'COF', 'CFT_LEADER', 'PLANT_HEAD'] as UserRole[],
-  CFT_REVIEWERS: ['ADMIN', 'CFT'] as UserRole[],
+  CFT_TEAM_FILLERS: ['ADMIN', 'CFT'] as UserRole[],
+  CFT_REVIEWERS: ['ADMIN'] as UserRole[],
 };
 
 export function normalizeUserRole(role?: string | null): UserRole {

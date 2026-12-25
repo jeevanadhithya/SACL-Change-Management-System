@@ -12,7 +12,6 @@ import type {
   UserRole,
 } from '../frontend/src/types/pcms.ts';
 import {
-  applyCftMemberReview,
   applyWorkflowDecision,
   canAdvancePTRStage,
   canUserApproveFacilityTrack,
@@ -20,25 +19,18 @@ import {
   canUserEditStageForm,
   canUserRaiseChangeType,
   canUserRaiseFacilityScope,
-  canUserReviewCftTrack,
   canUserSubmitStageForApproval,
-  doesStageRequireCftMemberReview,
+  doesStageRequireFormInput,
   generateChangeRequestNumber,
   getActiveRiskRows,
   getAllowedFacilityScopes,
-  getDivisionCftMembersLabel,
   getEffectiveStagePhase,
   getPartCompanyIds,
-  getPendingCftReviewTracks,
   getStageApproverLabel,
-  getStageCftReviewProgress,
-  getTrackCftMemberApprovals,
-  hasUserApprovedCftEntries,
+  getStageFillerRole,
   normalizeChangeAccess,
   partBelongsToCompany,
-  REQUIRED_CFT_MEMBER_APPROVALS,
   submitStageForApproval,
-  syncInterconnectedFields,
   WORKFLOW_STAGE_ORDER,
 } from '../frontend/src/utils/workflow.ts';
 import {
@@ -110,6 +102,21 @@ function loadDatabase(): DatabaseSchema {
       'u-mach-maint',
       'u-gen-marketing',
       'u-gen-vae',
+      'u-cft-cast-1',
+      'u-cft-cast-2',
+      'u-cft-cast-3',
+      'u-cft-cast-4',
+      'u-cft-cast-5',
+      'u-cft-casting',
+      'u-cft-mach-1',
+      'u-cft-mach-2',
+      'u-cft-mach-3',
+      'u-cft-mach-4',
+      'u-cft-mach-5',
+      'u-cft-mach-6',
+      'u-cft-mach-7',
+      'u-cft-mach-8',
+      'u-cft-machining',
     ]);
     const existingUsers =
       Array.isArray(parsed.users) && parsed.users.length > 0 ? parsed.users : initial.users;
@@ -218,12 +225,14 @@ function loadDatabase(): DatabaseSchema {
         reqs.every((r) => DEFAULT_BOILERPLATE_REQ_IDS.has(r.id) && r.decision === 'Pending') &&
         feasibilityStep?.status !== 'COMPLETED' &&
         (rec.form2?.conclusion || 'PENDING') === 'PENDING';
-      if (isUntouchedBoilerplate) {
+      if (isUntouchedBoilerplate || rec.stagePhase === 'CFT_MEMBER_REVIEW') {
         migrated = true;
       }
       return {
         ...rec,
         currentStage: normalizedCurrentStage,
+        stagePhase:
+          rec.stagePhase === 'CFT_MEMBER_REVIEW' ? ('AWAITING_APPROVAL' as const) : rec.stagePhase,
         workflow: syncedWorkflow,
         form2: isUntouchedBoilerplate
           ? {
@@ -481,6 +490,7 @@ function handleSaveForm(
       return;
     }
   }
+  const liveSaveActor = db.users.find((u) => u.id === req.authUser?.id);
   if (
     req.authUser &&
     !canUserEditStageForm(
@@ -489,6 +499,7 @@ function handleSaveForm(
         employeeId: req.authUser.employeeId,
         name: req.authUser.name,
         companyId: req.authUser.companyId,
+        facility: liveSaveActor?.facility ?? req.authUser.facility,
       },
       existing,
       formKey,
@@ -496,9 +507,11 @@ function handleSaveForm(
   ) {
     res.status(403).json({
       error:
-        req.authUser.role === 'EMPLOYEE'
-          ? 'Only the initiating owner can edit this stage form while it is in form-entry phase.'
-          : 'Only the initiating owner or an administrator can edit form contents.',
+        req.authUser.role === 'EMPLOYEE' || req.authUser.role === 'COMPANY'
+          ? 'Initiators can only edit Form 1 during form-entry/revision phase; Forms 2–7 are filled by the CFT Team.'
+          : req.authUser.role === 'CFT'
+          ? 'CFT Team can only edit Forms 2–7 while the active stage is open for CFT form entry.'
+          : 'You do not have permission to edit form contents in the current stage.',
     });
     return;
   }
@@ -1848,19 +1861,32 @@ async function startServer() {
         forwardedTo: body.forwardedTo,
       });
 
-      const cftLabel = getDivisionCftMembersLabel(newRecord.form1.facilityScope);
+      const approverLabel = getStageApproverLabel('PCRF', newRecord.form1.facilityScope);
       db.pcrfs.unshift(newRecord);
-      db.notifications.unshift({
-        id: `notif-${Date.now()}`,
-        type: 'Approval Required',
-        title: `CFT Member Review Required (0/${REQUIRED_CFT_MEMBER_APPROVALS})`,
-        message: `${actorName} raised ${newRecord.title} (${resolvedChangeType} · ${newRecord.form1.facilityScope}) for ${newRecord.form1.customer}. Routed to 2 ${cftLabel} for review before CFT Leader approval.`,
-        pcrfId: newRecord.id,
-        pcrfNo,
-        targetRoles: ['CFT', 'ADMIN'],
-        createdAt: new Date().toISOString(),
-        read: false,
-      });
+      db.notifications.unshift(
+        {
+          id: `notif-${Date.now()}`,
+          type: 'Approval Required',
+          title: `Form 1 Ready for ${approverLabel} Approval`,
+          message: `${actorName} initiated ${newRecord.title} (${resolvedChangeType} · ${newRecord.form1.facilityScope}) for ${newRecord.form1.customer}. Sent directly to ${approverLabel} for approval.`,
+          pcrfId: newRecord.id,
+          pcrfNo,
+          targetRoles: ['CFT_LEADER', 'HOD', 'HOF', 'COF', 'ADMIN'],
+          createdAt: new Date().toISOString(),
+          read: false,
+        },
+        {
+          id: `notif-${Date.now() + 1}`,
+          type: 'New Change Request',
+          title: `New Change Request Initiated (${pcrfNo})`,
+          message: `${actorName} raised ${newRecord.title} (${resolvedChangeType} · ${newRecord.form1.facilityScope}) for ${newRecord.form1.customer}. Awaiting ${approverLabel} approval before Forms 2–7 CFT meeting entry.`,
+          pcrfId: newRecord.id,
+          pcrfNo,
+          targetRoles: ['CFT'],
+          createdAt: new Date().toISOString(),
+          read: false,
+        },
+      );
       db.auditLogs.unshift({
         id: `al-${Date.now()}`,
         timestamp: new Date().toISOString(),
@@ -1962,8 +1988,10 @@ async function startServer() {
       res.status(400).json({
         error:
           getEffectiveStagePhase(existing) !== 'FILLING'
-            ? 'This stage has already been submitted and is currently under review.'
-            : 'Only the initiating owner or an administrator can submit this stage.',
+            ? 'This stage has already been submitted and is currently awaiting approval.'
+            : getStageFillerRole(existing.currentStage) === 'CFT'
+            ? 'Only the CFT Team login or an administrator can submit Forms 2–7 for approval.'
+            : 'Only the initiating owner or an administrator can submit Form 1 for approval.',
       });
       return;
     }
@@ -1972,24 +2000,17 @@ async function startServer() {
     const submitted = submitStageForApproval(existing, auth.name, auth.role, comments);
     const stageMeta = WORKFLOW_STAGE_ORDER.find((s) => s.key === existing.currentStage);
     const stageLabel = stageMeta ? stageMeta.label : existing.currentStage;
-    const needsCft = doesStageRequireCftMemberReview(existing.currentStage);
-    const targetLabel = needsCft
-      ? getDivisionCftMembersLabel(existing.form1.facilityScope)
-      : getStageApproverLabel(existing.currentStage, existing.form1.facilityScope);
+    const approverLabel = getStageApproverLabel(existing.currentStage, existing.form1.facilityScope);
 
     db.pcrfs[idx] = submitted;
     db.notifications.unshift({
       id: `notif-${Date.now()}`,
       type: 'Approval Required',
-      title: needsCft
-        ? `${stageLabel} — CFT Review Required (0/${REQUIRED_CFT_MEMBER_APPROVALS})`
-        : `${stageLabel} Ready for Approval`,
-      message: needsCft
-        ? `${auth.name} submitted ${stageLabel} to ${targetLabel}. 2 CFT reviewer approvals required before CFT Leader review.`
-        : `${auth.name} submitted ${stageLabel} to ${targetLabel}.`,
+      title: `${stageLabel} Ready for Approval`,
+      message: `${auth.name} submitted ${stageLabel} to ${approverLabel} for approval.`,
       pcrfId: existing.id,
       pcrfNo: existing.pcrfNo,
-      targetRoles: needsCft ? ['CFT', 'ADMIN'] : ['HOD', 'HOF', 'COF', 'CFT_LEADER', 'PLANT_HEAD', 'ADMIN'],
+      targetRoles: ['CFT_LEADER', 'HOD', 'HOF', 'COF', 'PLANT_HEAD', 'ADMIN'],
       createdAt: new Date().toISOString(),
       read: false,
     });
@@ -2001,170 +2022,19 @@ async function startServer() {
       actorRole: auth.role,
       entityType: 'Workflow',
       entityId: existing.pcrfNo,
-      action: needsCft ? 'STAGE_SUBMITTED_TO_CFT' : 'STAGE_SUBMITTED_FOR_APPROVAL',
-      details: `Submitted ${stageLabel} to ${targetLabel}.${comments ? ` ${comments}` : ''}`,
+      action: 'STAGE_SUBMITTED_FOR_APPROVAL',
+      details: `Submitted ${stageLabel} to ${approverLabel}.${comments ? ` ${comments}` : ''}`,
     });
 
     saveDatabase(db);
     res.json({ pcrf: submitted });
   });
 
-  // Division CFT Members Review (CFT_MEMBER_REVIEW -> AWAITING_APPROVAL or RETURN to FILLING)
-  app.post('/api/pcrfs/:id/cft-review', requireJwtAuth, (req: AuthenticatedRequest, res) => {
-    const db = loadDatabase();
-    const idx = db.pcrfs.findIndex((p) => p.id === req.params.id);
-    if (idx === -1) {
-      res.status(404).json({ error: 'Change request not found.' });
-      return;
-    }
-
-    const { decision, comments, facilityTrack } = req.body as {
-      decision: 'RECOMMEND' | 'RETURN';
-      comments?: string;
-      facilityTrack?: 'Foundry' | 'Machine Shop';
-    };
-
-    if (decision !== 'RECOMMEND' && decision !== 'RETURN') {
-      res.status(400).json({ error: 'Decision must be RECOMMEND or RETURN.' });
-      return;
-    }
-
-    const trimmedComments = String(comments || '').trim();
-    if (!trimmedComments) {
-      res.status(400).json({ error: 'Review remarks are required before submitting CFT member review.' });
-      return;
-    }
-
-    const actor = req.authUser!;
-    if (actor.role !== 'CFT' && actor.role !== 'ADMIN') {
-      res.status(403).json({
-        error: 'Only division CFT members or administrators can record a CFT member review.',
-      });
-      return;
-    }
-
-    const existing = db.pcrfs[idx];
-    if (getEffectiveStagePhase(existing) !== 'CFT_MEMBER_REVIEW') {
-      res.status(400).json({
-        error: 'This stage is not currently awaiting CFT member review.',
-      });
-      return;
-    }
-
-    const liveActor = db.users.find((u) => u.id === actor.id);
-    const actorFacility = liveActor?.facility ?? actor.facility;
-
-    let targetTrackForReview: 'Foundry' | 'Machine Shop' | undefined = undefined;
-    if (existing.currentStage === 'PCRF') {
-      const pendingTracks = getPendingCftReviewTracks(existing.form1);
-      targetTrackForReview = facilityTrack || pendingTracks[0];
-      if (
-        targetTrackForReview &&
-        !canUserReviewCftTrack({ role: actor.role, facility: actorFacility }, targetTrackForReview)
-      ) {
-        res.status(403).json({
-          error: `Your account is not authorized to review the ${targetTrackForReview} division.`,
-        });
-        return;
-      }
-    } else if (actor.role === 'CFT') {
-      const scope = existing.form1.facilityScope;
-      const matchesScope =
-        scope === 'Foundry & Machine Shop' ||
-        actorFacility === scope ||
-        actorFacility === 'Corporate' ||
-        actorFacility === 'Quality';
-      if (!matchesScope) {
-        res.status(403).json({
-          error: `Your account is restricted to ${actorFacility} division reviews.`,
-        });
-        return;
-      }
-    }
-
-    if (decision === 'RECOMMEND' && actor.role !== 'ADMIN') {
-      const existingEntries =
-        existing.currentStage === 'PCRF' && targetTrackForReview
-          ? getTrackCftMemberApprovals(existing.form1, targetTrackForReview)
-          : Array.isArray(existing.cftMemberReview?.approvals)
-            ? existing.cftMemberReview.approvals
-            : [];
-      if (
-        hasUserApprovedCftEntries(
-          { id: actor.id, employeeId: actor.employeeId, name: actor.name },
-          existingEntries,
-        )
-      ) {
-        res.status(409).json({
-          error: `You have already submitted CFT Review (1/${REQUIRED_CFT_MEMBER_APPROVALS}). A second distinct CFT reviewer must complete review (2/${REQUIRED_CFT_MEMBER_APPROVALS}).`,
-        });
-        return;
-      }
-    }
-
-    const updated = applyCftMemberReview(
-      existing,
-      decision,
-      actor.name,
-      actor.role,
-      trimmedComments,
-      facilityTrack,
-      actor.employeeId || actor.id,
-    );
-    const stageMeta = WORKFLOW_STAGE_ORDER.find((s) => s.key === existing.currentStage);
-    const stageLabel = stageMeta ? stageMeta.label : existing.currentStage;
-    const forwardedToLeader = getEffectiveStagePhase(updated) === 'AWAITING_APPROVAL';
-    const progress = getStageCftReviewProgress(
-      updated,
-      existing.currentStage === 'PCRF' ? targetTrackForReview : undefined,
-    );
-
-    db.pcrfs[idx] = updated;
-    db.notifications.unshift({
-      id: `notif-${Date.now()}`,
-      type: decision === 'RECOMMEND' ? 'Approval Required' : 'Returned for Correction',
-      title:
-        decision === 'RECOMMEND'
-          ? forwardedToLeader
-            ? `${stageLabel} — ${REQUIRED_CFT_MEMBER_APPROVALS}/${REQUIRED_CFT_MEMBER_APPROVALS} CFT Authorised (Ready for CFT Leader)`
-            : `${stageLabel} — CFT Review ${progress.count}/${progress.required} Recorded`
-          : `${stageLabel} — Returned for Revision by CFT Reviewer`,
-      message:
-        decision === 'RECOMMEND'
-          ? forwardedToLeader
-            ? `${actor.name} completed CFT Review (${progress.count}/${progress.required}). Forwarded in printable format to CFT Leader. Remarks: ${trimmedComments}`
-            : `${actor.name} recorded CFT Review (${progress.count}/${progress.required}). Awaiting second CFT reviewer. Remarks: ${trimmedComments}`
-          : `${actor.name} returned ${stageLabel} to initiator for revision: ${trimmedComments}`,
-      pcrfId: existing.id,
-      pcrfNo: existing.pcrfNo,
-      targetRoles:
-        decision === 'RECOMMEND'
-          ? forwardedToLeader
-            ? ['CFT_LEADER', 'HOD', 'HOF', 'COF', 'PLANT_HEAD', 'ADMIN']
-            : ['CFT', 'ADMIN']
-          : ['EMPLOYEE', 'COMPANY', 'ADMIN'],
-      createdAt: new Date().toISOString(),
-      read: false,
+  // Legacy 2-member CFT review endpoint removed in favor of direct CFT Leader approval
+  app.post('/api/pcrfs/:id/cft-review', requireJwtAuth, (_req: AuthenticatedRequest, res) => {
+    res.status(410).json({
+      error: 'CFT Member pre-review has been retired. Submissions route directly to the CFT Leader for approval.',
     });
-    db.auditLogs.unshift({
-      id: `al-${Date.now()}`,
-      timestamp: new Date().toISOString(),
-      actorId: actor.employeeId,
-      actorName: actor.name,
-      actorRole: actor.role,
-      entityType: 'Workflow',
-      entityId: existing.pcrfNo,
-      action:
-        decision === 'RECOMMEND'
-          ? forwardedToLeader
-            ? 'CFT_QUORUM_COMPLETED'
-            : 'CFT_MEMBER_REVIEW_1_OF_2'
-          : 'CFT_MEMBER_RETURNED',
-      details: `${decision} (${progress.count}/${progress.required}) by ${actor.name} at ${existing.currentStage}. ${trimmedComments}`,
-    });
-
-    saveDatabase(db);
-    res.json({ pcrf: updated });
   });
 
   // Workflow decision — strictly verified from JWT role and stagePhase!
@@ -2200,9 +2070,7 @@ async function startServer() {
     if (currentPhase !== 'AWAITING_APPROVAL') {
       res.status(400).json({
         error:
-          currentPhase === 'CFT_MEMBER_REVIEW'
-            ? 'This stage is awaiting division CFT Members review before CFT Leader approval.'
-            : 'This stage is currently with the initiator for form entry and has not been submitted yet.',
+          'This stage is currently in form entry phase and has not been submitted for approval yet.',
       });
       return;
     }
@@ -2238,20 +2106,27 @@ async function startServer() {
     );
 
     const nextStageMeta = WORKFLOW_STAGE_ORDER.find((s) => s.key === transitioned.currentStage);
-    const returnedToInitiator =
+    const assignedToFiller =
       decision === 'APPROVE' &&
       transitioned.overallStatus !== 'Closed' &&
-      getEffectiveStagePhase(transitioned) === 'FILLING';
+      getEffectiveStagePhase(transitioned) === 'FILLING' &&
+      doesStageRequireFormInput(transitioned.currentStage);
     const awaitingPlantHeadFinal =
       decision === 'APPROVE' &&
       transitioned.overallStatus !== 'Closed' &&
       transitioned.currentStage === 'CLOSURE';
 
+    const fillerRoleOnReturn = getStageFillerRole(transitioned.currentStage);
+    const returnTargetRoles =
+      fillerRoleOnReturn === 'INITIATOR'
+        ? ['EMPLOYEE', 'COMPANY', 'ADMIN']
+        : ['CFT', 'CFT_LEADER', 'ADMIN'];
+
     db.pcrfs[idx] = transitioned;
     db.notifications.unshift({
       id: `notif-${Date.now()}`,
       type:
-        returnedToInitiator || awaitingPlantHeadFinal
+        assignedToFiller || awaitingPlantHeadFinal
           ? awaitingPlantHeadFinal
             ? 'Approval Required'
             : 'New Task Assigned'
@@ -2260,8 +2135,8 @@ async function startServer() {
             : decision === 'REJECT'
               ? 'Request Rejected'
               : 'Returned for Correction',
-      title: returnedToInitiator
-        ? `Next Stage Ready: ${nextStageMeta?.label || transitioned.currentStage}`
+      title: assignedToFiller
+        ? `CFT Team Action: ${nextStageMeta?.label || transitioned.currentStage}`
         : awaitingPlantHeadFinal
           ? 'All Forms Completed — Plant Head Final Approval Required'
           : decision === 'APPROVE' && transitioned.overallStatus === 'Closed'
@@ -2270,9 +2145,9 @@ async function startServer() {
               ? 'Stage Approved'
               : decision === 'REJECT'
                 ? 'Request Rejected'
-                : 'Returned for Revision',
-      message: returnedToInitiator
-        ? `${actorName} approved the previous stage. Complete ${nextStageMeta?.label || transitioned.currentStage} and submit for approval.`
+                : `Returned for Revision (${nextStageMeta?.label || transitioned.currentStage})`,
+      message: assignedToFiller
+        ? `${actorName} approved the previous stage. CFT Team can now complete ${nextStageMeta?.label || transitioned.currentStage} and submit to CFT Leader for approval.`
         : awaitingPlantHeadFinal
           ? `All forms (Forms 1–7) and SOP updates are complete for ${existing.pcrfNo}. Routed to Plant Head for final approval & signature.`
           : `${actorName} (${actorRole}): ${comments || 'Decision recorded.'}`,
@@ -2280,7 +2155,11 @@ async function startServer() {
       pcrfNo: existing.pcrfNo,
       targetRoles: awaitingPlantHeadFinal
         ? ['PLANT_HEAD', 'ADMIN']
-        : ['EMPLOYEE', 'HOD', 'CFT', 'CFT_LEADER', 'PLANT_HEAD', 'ADMIN', 'COMPANY'],
+        : assignedToFiller
+          ? ['CFT', 'CFT_LEADER', 'ADMIN']
+          : decision === 'RETURN'
+            ? returnTargetRoles
+            : ['EMPLOYEE', 'HOD', 'CFT', 'CFT_LEADER', 'PLANT_HEAD', 'ADMIN', 'COMPANY'],
       createdAt: new Date().toISOString(),
       read: false,
     });

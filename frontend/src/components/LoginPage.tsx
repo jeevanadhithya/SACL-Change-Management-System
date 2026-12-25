@@ -24,7 +24,7 @@ const SHORT_ROLE_LABELS: Record<UserRole, string> = {
   HOD: 'HOD',
   HOF: 'HOF',
   COF: 'COF',
-  CFT: 'Reviewer (CFT)',
+  CFT: 'CFT Team',
   CFT_LEADER: 'Approver (CFT Leader)',
   PLANT_HEAD: 'Authoriser (Plant Head)',
   ADMIN: 'Admin',
@@ -46,25 +46,7 @@ function curatePortalAccounts(accounts: PortalAccountOption[]): PortalAccountOpt
       ? allInitiators.filter((a) => !selectedInitIds.has(a.id)).slice(0, 4 - selectedInitIds.size)
       : [];
 
-  const sortNamedReviewersFirst = (a: PortalAccountOption, b: PortalAccountOption) => {
-    const aNamed = a.employeeId.includes('_REV_') ? 0 : 1;
-    const bNamed = b.employeeId.includes('_REV_') ? 0 : 1;
-    if (aNamed !== bNamed) return aNamed - bNamed;
-    return a.employeeId.localeCompare(b.employeeId);
-  };
-
-  const allReviewers = [...accounts.filter((a) => a.role === 'CFT')].sort(sortNamedReviewersFirst);
-  const castingReviewers = allReviewers
-    .filter((a) => a.facility === 'Foundry')
-    .slice(0, 2);
-  const machiningReviewers = allReviewers
-    .filter((a) => a.facility === 'Machine Shop')
-    .slice(0, 2);
-  const selectedRevIds = new Set([...castingReviewers, ...machiningReviewers].map((a) => a.id));
-  const extraReviewers =
-    selectedRevIds.size < 4
-      ? allReviewers.filter((a) => !selectedRevIds.has(a.id)).slice(0, 4 - selectedRevIds.size)
-      : [];
+  const cftTeamAccounts = accounts.filter((a) => a.role === 'CFT').slice(0, 1);
 
   const leaders = accounts.filter((a) =>
     ['CFT_LEADER', 'HOD', 'HOF', 'COF'].includes(a.role),
@@ -77,9 +59,7 @@ function curatePortalAccounts(accounts: PortalAccountOption[]): PortalAccountOpt
     ...castingInitiators,
     ...machiningInitiators,
     ...extraInitiators,
-    ...castingReviewers,
-    ...machiningReviewers,
-    ...extraReviewers,
+    ...cftTeamAccounts,
     ...leaders,
     ...plantHead,
     ...companies,
@@ -375,7 +355,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                         : acc.role === 'EMPLOYEE'
                           ? `${initiatorArea ? `${initiatorArea} · ` : ''}${getAllowedProcessLabel(acc)}`
                           : acc.role === 'CFT'
-                            ? `${acc.facility === 'Foundry' ? 'Casting (Foundry)' : acc.facility === 'Machine Shop' ? 'Machining' : acc.facility} · CFT Reviewer`
+                            ? 'Collaborative Forms 2–7 Entry · Notified on Initiation'
                             : acc.department || acc.facility || '';
 
                       return (
@@ -391,9 +371,11 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-xs leading-4 font-bold text-[#111318] truncate">
-                              {acc.role === 'EMPLOYEE' || acc.role === 'CFT'
+                              {acc.role === 'EMPLOYEE'
                                 ? `${roleLabel} · ${acc.name}`
-                                : roleLabel}
+                                : acc.role === 'CFT'
+                                  ? 'CFT Team (CFT Members)'
+                                  : roleLabel}
                             </span>
                             <span className="text-[11px] leading-4 font-mono font-semibold text-[#F28C00] truncate max-w-[48%]">
                               {loginCode}

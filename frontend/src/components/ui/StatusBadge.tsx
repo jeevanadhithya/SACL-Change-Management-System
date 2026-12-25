@@ -74,7 +74,7 @@ export function RoleDisplayLabel(role: string): string {
     case 'COMPANY_USER':
       return 'Company';
     case 'CFT':
-      return 'Reviewer (CFT Team)';
+      return 'CFT Team';
     case 'CFT_LEADER':
       return 'Approver (CFT Leader)';
     case 'PLANT_HEAD':

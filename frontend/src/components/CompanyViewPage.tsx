@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Building2,
   Check,
@@ -34,6 +34,7 @@ import { PageHeader } from './ui/PageHeader';
 import { Select } from './ui/Select';
 import { RoleDisplayLabel, StatusText } from './ui/StatusBadge';
 import { AppTooltip } from './ui/Tooltip';
+import { useJQueryDynamicAlignment } from '../utils/jqueryDynamicAlign';
 
 interface CompanyViewPageProps {
   company: CompanyRecord;
@@ -165,6 +166,14 @@ export function CompanyViewPage({
         (pt.materialGrade || '').toLowerCase().includes(q),
     );
   }, [companyParts, partSearch]);
+
+  const usersTableRef = useRef<HTMLDivElement>(null);
+  const partsTableRef = useRef<HTMLDivElement>(null);
+  const pcrfsTableRef = useRef<HTMLDivElement>(null);
+
+  useJQueryDynamicAlignment(usersTableRef, undefined, [activeTab, companyUsers.length]);
+  useJQueryDynamicAlignment(partsTableRef, undefined, [activeTab, filteredParts.length]);
+  useJQueryDynamicAlignment(pcrfsTableRef, undefined, [activeTab, companyPcrfs.length]);
 
   function toggleNewPartCompany(cid: string) {
     setPartCompanyIds((prev) => {
@@ -807,7 +816,7 @@ export function CompanyViewPage({
             </form>
           )}
 
-          <div className="overflow-x-auto no-scrollbar">
+          <div ref={usersTableRef} className="overflow-x-auto no-scrollbar">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
                 <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
@@ -1312,7 +1321,7 @@ export function CompanyViewPage({
             </form>
           )}
 
-          <div className="overflow-x-auto no-scrollbar">
+          <div ref={partsTableRef} className="overflow-x-auto no-scrollbar">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
                 <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
@@ -1611,7 +1620,7 @@ export function CompanyViewPage({
               Change Requests Linked to {company.code} ({companyPcrfs.length})
             </h3>
           </div>
-          <div className="overflow-x-auto no-scrollbar">
+          <div ref={pcrfsTableRef} className="overflow-x-auto no-scrollbar">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
                 <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">

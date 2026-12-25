@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ArrowUpRight,
   CheckCircle2,
@@ -28,6 +28,7 @@ import { PageHeader } from './ui/PageHeader';
 import { EmptyState } from './ui/EmptyState';
 import { IndustrialImage } from './ui/IndustrialVisual';
 import type { PrintFormSelection } from './print/OfficialFormsPrintTemplates';
+import { useJQueryDynamicAlignment } from '../utils/jqueryDynamicAlign';
 
 interface CompanyDashboardProps {
   user: UserAccount;
@@ -73,6 +74,13 @@ export function CompanyDashboard({
   );
 
   const [activeTab, setActiveTab] = useState<'overview' | 'account' | 'parts' | 'documents'>('overview');
+  const accountTableRef = useRef<HTMLDivElement>(null);
+  const partsTableRef = useRef<HTMLDivElement>(null);
+  const companyPcrfTableRef = useRef<HTMLDivElement>(null);
+
+  useJQueryDynamicAlignment(accountTableRef, undefined, [activeTab, companyUsers.length]);
+  useJQueryDynamicAlignment(partsTableRef, undefined, [activeTab, companyParts.length]);
+  useJQueryDynamicAlignment(companyPcrfTableRef, undefined, [activeTab, companyPcrfs.length]);
 
   // Add Manufactured Part state
   const [showAddPart, setShowAddPart] = useState(false);
@@ -284,7 +292,7 @@ export function CompanyDashboard({
             </div>
           </div>
 
-          <div className="overflow-x-auto no-scrollbar">
+          <div ref={accountTableRef} className="overflow-x-auto no-scrollbar">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
                 <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
@@ -474,7 +482,7 @@ export function CompanyDashboard({
             </form>
           )}
 
-          <div className="overflow-x-auto no-scrollbar">
+          <div ref={partsTableRef} className="overflow-x-auto no-scrollbar">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
                 <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
@@ -565,7 +573,7 @@ export function CompanyDashboard({
               <span>New Request</span>
             </button>
           </div>
-          <div className="overflow-x-auto no-scrollbar">
+          <div ref={companyPcrfTableRef} className="overflow-x-auto no-scrollbar">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
                 <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">

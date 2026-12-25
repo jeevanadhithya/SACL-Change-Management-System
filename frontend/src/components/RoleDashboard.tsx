@@ -19,7 +19,6 @@ import {
   getAllowedProcessLabel,
   getEffectiveStagePhase,
   isRecordPendingApprovalForUser,
-  isRecordPendingCftReviewForUser,
   WORKFLOW_STAGE_ORDER,
 } from '../utils/workflow';
 import { StatusText } from './ui/StatusBadge';
@@ -67,10 +66,8 @@ export function RoleDashboard({
   const openCount = pcrfs.filter(
     (p) => p.overallStatus !== 'Closed' && p.overallStatus !== 'Rejected',
   ).length;
-  const pendingApproval = pcrfs.filter(
-    (p) =>
-      isRecordPendingCftReviewForUser(user, p) ||
-      isRecordPendingApprovalForUser(user, p),
+  const pendingApproval = pcrfs.filter((p) =>
+    isRecordPendingApprovalForUser(user, p),
   ).length;
   const closedCount = pcrfs.filter((p) => p.overallStatus === 'Closed').length;
   const criticalCount = pcrfs.filter(
@@ -90,13 +87,20 @@ export function RoleDashboard({
       getEffectiveStagePhase(p) === 'FILLING' &&
       canUserSubmitStageForApproval(user, p),
   );
+  const cftPendingForms = pcrfs.filter(
+    (p) =>
+      p.overallStatus !== 'Closed' &&
+      p.overallStatus !== 'Rejected' &&
+      getEffectiveStagePhase(p) === 'FILLING' &&
+      canUserSubmitStageForApproval(user, p),
+  );
   const actionQueue = pcrfs.filter((p) => {
     if (p.overallStatus === 'Closed' || p.overallStatus === 'Rejected') return false;
     if (user.role === 'ADMIN') return true;
-    return (
-      isRecordPendingCftReviewForUser(user, p) ||
-      isRecordPendingApprovalForUser(user, p)
-    );
+    if (user.role === 'CFT') {
+      return getEffectiveStagePhase(p) === 'FILLING' && canUserSubmitStageForApproval(user, p);
+    }
+    return isRecordPendingApprovalForUser(user, p);
   });
 
   // Department breakdown from live PCRFs
@@ -179,9 +183,8 @@ export function RoleDashboard({
         }));
     }
     if (cftTeamAccounts.length > 0) {
-      const targetArea = processAreaFilter === 'General' ? 'Casting process' : processAreaFilter;
       return cftTeamAccounts
-        .filter((u) => mapUserArea(u) === targetArea)
+        .filter((u) => mapUserArea(u) === processAreaFilter)
         .filter(
           (u) =>
             !q ||
@@ -192,7 +195,7 @@ export function RoleDashboard({
         .map((u) => ({
           id: u.id,
           name: u.name,
-          subtitle: u.role === 'CFT_LEADER' ? 'CFT Leader (Approver)' : 'CFT Reviewer',
+          subtitle: u.role === 'CFT_LEADER' ? 'CFT Leader (Approver)' : 'CFT Team',
           email: u.email,
         }));
     }
@@ -206,7 +209,7 @@ export function RoleDashboard({
       .map((r) => ({
         id: r.id,
         name: r.name,
-        subtitle: 'CFT Reviewer',
+        subtitle: 'CFT Reference Contact',
         email: r.email,
       }));
   }, [directoryTab, processAreaFilter, directorySearch, initiatorAccounts, cftTeamAccounts, reviewers]);
@@ -223,7 +226,12 @@ export function RoleDashboard({
       : cftTeamAccounts.length > 0
         ? cftTeamAccounts.filter((u) => mapUserArea(u) === 'Machining process').length
         : reviewers.filter((r) => r.processArea === 'Machining process').length;
-  const generalInitiatorCount = initiatorAccounts.filter((u) => mapUserArea(u) === 'General').length;
+  const generalCount =
+    directoryTab === 'initiators'
+      ? initiatorAccounts.filter((u) => mapUserArea(u) === 'General').length
+      : cftTeamAccounts.filter((u) => mapUserArea(u) === 'General').length;
+
+  const isCftTeam = user.role === 'CFT';
 
   return (
     <div className="space-y-6">
@@ -256,11 +264,15 @@ export function RoleDashboard({
             {!isRequisitionerOnly && (
               <button
                 type="button"
-                onClick={() => onNavigate('approvals')}
+                onClick={() => onNavigate(isCftTeam ? 'tasks' : 'approvals')}
                 className="h-10 px-4 rounded-lg bg-white/10 hover:bg-white/20 text-white border border-white/20 text-[13px] font-semibold inline-flex items-center gap-2 transition-all duration-150 cursor-pointer whitespace-nowrap backdrop-blur-[2px] active:scale-[0.98]"
               >
                 <CheckCircle2 className="w-4 h-4 text-white" />
-                <span>Approvals ({pendingApproval})</span>
+                <span>
+                  {isCftTeam
+                    ? `My Tasks (${cftPendingForms.length})`
+                    : `Approvals (${pendingApproval})`}
+                </span>
               </button>
             )}
             {canCreatePCRF && (
@@ -301,18 +313,16 @@ export function RoleDashboard({
 
         <button
           type="button"
-          onClick={() => onNavigate(isRequisitionerOnly ? 'tasks' : 'approvals')}
+          onClick={() => onNavigate(isRequisitionerOnly || isCftTeam ? 'tasks' : 'approvals')}
           className="group surface-card-interactive p-6 text-left cursor-pointer"
         >
           <div className="flex items-start justify-between gap-4">
             <span className="text-xs font-semibold text-[#52525B] leading-4">
-              {user.role === 'EMPLOYEE'
+              {user.role === 'EMPLOYEE' || isCftTeam
                 ? 'Actions Required'
                 : user.role === 'COMPANY'
                   ? 'In Review / Trial'
-                  : user.role === 'CFT'
-                    ? 'Pending CFT Member Review'
-                    : 'Pending My Approval'}
+                  : 'Pending My Approval'}
             </span>
             <IconTile icon={Clock} tone="neutral" size="sm" />
           </div>
@@ -321,17 +331,21 @@ export function RoleDashboard({
               ? pcrfs.filter((r) => r.overallStatus !== 'Closed').length
               : user.role === 'EMPLOYEE'
                 ? myPendingForms.length
-                : pendingApproval}
+                : isCftTeam
+                  ? cftPendingForms.length
+                  : pendingApproval}
           </p>
           <p className="text-xs text-[#52525B] mt-2 tabular-nums flex items-center justify-between gap-2">
             <span>
               {user.role === 'EMPLOYEE'
                 ? `${myRequests.filter((r) => r.overallStatus !== 'Closed').length} open requests`
-                : user.role === 'PLANT_HEAD'
-                  ? pendingApproval > 0
-                    ? 'Forms 1–7 complete · ready for sign-off'
-                    : 'Unlocks after Forms 1–7 completion'
-                  : 'Submitted & awaiting decision'}
+                : isCftTeam
+                  ? 'Open stages awaiting CFT Team form entry'
+                  : user.role === 'PLANT_HEAD'
+                    ? pendingApproval > 0
+                      ? 'Forms 1–7 complete · ready for sign-off'
+                      : 'Unlocks after Forms 1–7 completion'
+                    : 'Submitted & awaiting decision'}
             </span>
             <ArrowUpRight className="w-3.5 h-3.5 text-[#52525B] group-hover:text-[#111113] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
           </p>
@@ -430,9 +444,7 @@ export function RoleDashboard({
                         {isOpen && (
                           <p
                             className={`text-[11px] font-medium mt-0.5 ${
-                              p.currentStage === 'CLOSURE' ||
-                              phase === 'FILLING' ||
-                              phase === 'CFT_MEMBER_REVIEW'
+                              p.currentStage === 'CLOSURE' || phase === 'FILLING'
                                 ? 'text-[#D97706]'
                                 : 'text-[#606770]'
                             }`}
@@ -440,10 +452,10 @@ export function RoleDashboard({
                             {p.currentStage === 'CLOSURE'
                               ? 'Awaiting Plant Head Approval'
                               : phase === 'FILLING'
-                                ? 'Form Filling'
-                                : phase === 'CFT_MEMBER_REVIEW'
-                                  ? 'CFT Member Review'
-                                  : 'Awaiting Approval'}
+                                ? p.currentStage === 'PCRF'
+                                  ? 'Initiator Revision'
+                                  : 'CFT Team Entry'
+                                : 'Awaiting Approval'}
                           </p>
                         )}
                       </td>
@@ -582,12 +594,12 @@ export function RoleDashboard({
                   <div>
                     <h3 className="text-[15px] font-bold text-[#222222]">
                       {directoryTab === 'cft'
-                        ? 'CFT Team Reviewers & Approvers'
+                        ? 'CFT Leaders & CFT Team'
                         : 'Initiators (Process Owners)'}
                     </h3>
                     <p className="text-xs text-[#606770]">
                       {directoryTab === 'cft'
-                        ? `${cftTeamAccounts.length || reviewers.length} active CFT team accounts`
+                        ? `${cftTeamAccounts.length || reviewers.length} active CFT accounts`
                         : `${initiatorAccounts.length} process owner accounts`}
                     </p>
                   </div>
@@ -596,19 +608,14 @@ export function RoleDashboard({
                 <div className="flex items-center gap-1 p-1 bg-[#F8F9FA] border border-[#E5E7EB] rounded-lg">
                   <button
                     type="button"
-                    onClick={() => {
-                      setDirectoryTab('cft');
-                      if (processAreaFilter === 'General') {
-                        setProcessAreaFilter('Casting process');
-                      }
-                    }}
+                    onClick={() => setDirectoryTab('cft')}
                     className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
                       directoryTab === 'cft'
                         ? 'bg-[#171717] text-white'
                         : 'text-[#606770] hover:text-[#222222]'
                     }`}
                   >
-                    CFT Team ({cftTeamAccounts.length || reviewers.length})
+                    CFT ({cftTeamAccounts.length || reviewers.length})
                   </button>
                   <button
                     type="button"
@@ -648,19 +655,19 @@ export function RoleDashboard({
                   >
                     Machining ({machiningCount})
                   </button>
-                  {directoryTab === 'initiators' && (
-                    <button
-                      type="button"
-                      onClick={() => setProcessAreaFilter('General')}
-                      className={`px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                        processAreaFilter === 'General'
-                          ? 'bg-[#171717] text-white'
-                          : 'text-[#606770] hover:text-[#222222]'
-                      }`}
-                    >
-                      General ({generalInitiatorCount})
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => setProcessAreaFilter('General')}
+                    className={`px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                      processAreaFilter === 'General'
+                        ? 'bg-[#171717] text-white'
+                        : 'text-[#606770] hover:text-[#222222]'
+                    }`}
+                  >
+                    {directoryTab === 'cft'
+                      ? `CFT Team (${generalCount})`
+                      : `General (${generalCount})`}
+                  </button>
                 </div>
 
                 <div className="relative flex-1 min-w-[180px] max-w-[240px]">

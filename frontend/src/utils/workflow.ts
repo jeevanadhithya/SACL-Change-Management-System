@@ -18,7 +18,7 @@ import type {
   WorkflowStageState,
 } from '../types/pcms.ts';
 
-export const REQUIRED_CFT_MEMBER_APPROVALS = 2;
+export const REQUIRED_CFT_MEMBER_APPROVALS = 0;
 
 export function isCompanyRole(role?: string | null): boolean {
   return role === 'COMPANY' || role === 'COMPANY_USER';
@@ -465,11 +465,11 @@ export function getStageDecisionCopy(stageKey: WorkflowStageKey): StageDecisionC
   switch (stageKey) {
     case 'PCRF':
       return {
-        gateTitle: '01 Change Initiation — Technical Review',
+        gateTitle: '01 Change Initiation — CFT Leader Approval',
         gateDescription:
-          'Review the requisition for the designated facility. Approval records your Name, Date, and comments on Form 1, then advances to 02 Feasibility Report.',
+          'Review Form 1 (Printable Format or edit form fields directly if adjustments are needed). Approval advances the request to the CFT Team for 02 Feasibility Report; Return or Reject requires remarks.',
         approveLabel: 'Approve Initiation',
-        returnLabel: 'Return for Revision',
+        returnLabel: 'Return to Initiator',
         rejectLabel: 'Reject Request',
         allowReturn: true,
         allowReject: true,
@@ -478,20 +478,20 @@ export function getStageDecisionCopy(stageKey: WorkflowStageKey): StageDecisionC
       return {
         gateTitle: 'CFT Gate 1 — Feasible?',
         gateDescription:
-          'Approving releases the request to 03 Risk Analysis. Rejecting closes the request with documented reasons.',
+          'Review the CFT Team feasibility findings (you may edit entries directly if required). Approving releases the request to 03 Risk Analysis; Returning sends it back to the CFT Team.',
         approveLabel: 'Yes — Feasible',
-        returnLabel: 'Return for Revision',
+        returnLabel: 'Return to CFT Team',
         rejectLabel: 'No — Reject Request',
         allowReturn: true,
         allowReject: true,
       };
     case 'RISK_ANALYSIS':
       return {
-        gateTitle: '03 Risk Analysis — CFT Review',
+        gateTitle: '03 Risk Analysis — CFT Leader Approval',
         gateDescription:
-          'Confirm risk mitigation controls are satisfactory and advance to 04 Change Tracking.',
+          'Confirm risk mitigation controls are satisfactory and advance to 04 Change Tracking for the CFT Team.',
         approveLabel: 'Approve Risk Analysis',
-        returnLabel: 'Return for Mitigation',
+        returnLabel: 'Return to CFT Team',
         allowReturn: true,
         allowReject: false,
       };
@@ -501,7 +501,7 @@ export function getStageDecisionCopy(stageKey: WorkflowStageKey): StageDecisionC
         gateDescription:
           'Verify the affected impact items and responsibilities in Change Tracking before releasing to 05 Timing Plan.',
         approveLabel: 'Approve Change Tracking',
-        returnLabel: 'Return for Revision',
+        returnLabel: 'Return to CFT Team',
         allowReturn: true,
         allowReject: false,
       };
@@ -509,9 +509,9 @@ export function getStageDecisionCopy(stageKey: WorkflowStageKey): StageDecisionC
       return {
         gateTitle: '05 Timing Plan — Schedule Approval',
         gateDescription:
-          'Approve the APQP milestone schedule and release control to the initiator for 06 PTR Initiation.',
+          'Approve the APQP milestone schedule and release control to the CFT Team for 06 PTR Initiation.',
         approveLabel: 'Approve Timing Plan',
-        returnLabel: 'Return for Revision',
+        returnLabel: 'Return to CFT Team',
         allowReturn: true,
         allowReject: false,
       };
@@ -519,9 +519,9 @@ export function getStageDecisionCopy(stageKey: WorkflowStageKey): StageDecisionC
       return {
         gateTitle: 'CFT Gate 2 — PTR OK?',
         gateDescription:
-          'Ok advances to 07 PPAP Initiation. Returning loops back to 06 PTR Initiation to revise & re-trial.',
+          'Ok advances to 07 PPAP Initiation. Returning loops back to the CFT Team on 06 PTR Initiation to revise & re-trial.',
         approveLabel: 'Ok — Proceed to PPAP',
-        returnLabel: 'No — Revise & Re-Trial',
+        returnLabel: 'No — Return to CFT Team',
         allowReturn: true,
         allowReject: false,
       };
@@ -529,9 +529,9 @@ export function getStageDecisionCopy(stageKey: WorkflowStageKey): StageDecisionC
       return {
         gateTitle: 'CFT Gate 3 — PPAP OK?',
         gateDescription:
-          'Yes advances to Close-Out (Update SOPs & controls). Returning sends it back to revise and resubmit PPAP.',
+          'Yes advances to Close-Out (Update SOPs & controls). Returning sends it back to the CFT Team to revise and resubmit PPAP.',
         approveLabel: 'Yes — PPAP OK',
-        returnLabel: 'No — Revise & Resubmit PPAP',
+        returnLabel: 'No — Return to CFT Team',
         allowReturn: true,
         allowReject: false,
       };
@@ -541,7 +541,7 @@ export function getStageDecisionCopy(stageKey: WorkflowStageKey): StageDecisionC
         gateDescription:
           'Document updates should be tracked through the Change Tracking sheet before Plant Head close-out approval.',
         approveLabel: 'Verify SOPs & Controls',
-        returnLabel: 'Return for Update',
+        returnLabel: 'Return to CFT Team',
         allowReturn: true,
         allowReject: false,
       };
@@ -550,10 +550,12 @@ export function getStageDecisionCopy(stageKey: WorkflowStageKey): StageDecisionC
       return {
         gateTitle: 'Close-Out — Close & Record Impact (Plant Head Approval)',
         gateDescription:
-          'Plant Head approval records final authorization on 01 Change Initiation, records impact, and closes the change request.',
+          'Plant Head approval records final authorization on 01 Change Initiation, records impact, and closes the change request. Returning sends it back to Update SOPs & Controls.',
         approveLabel: 'Plant Head Approve & Close',
-        allowReturn: false,
-        allowReject: false,
+        returnLabel: 'Return for Revision',
+        rejectLabel: 'Reject Request',
+        allowReturn: true,
+        allowReject: true,
       };
   }
 }
@@ -1025,12 +1027,10 @@ export function canUserApproveStage(role: UserRole, stageKey: WorkflowStageKey):
   }
 }
 
-/**
- * Stages where control returns to the Initiator / Employee to complete and submit the stage form
- * before CFT Members review and the approving authority approves.
- */
-export function doesStageRequireInitiatorInput(stageKey: WorkflowStageKey): boolean {
+export function getStageFillerRole(stageKey: WorkflowStageKey): 'INITIATOR' | 'CFT' | null {
   switch (stageKey) {
+    case 'PCRF':
+      return 'INITIATOR';
     case 'FEASIBILITY':
     case 'RISK_ANALYSIS':
     case 'CHANGE_CHECKLIST':
@@ -1038,28 +1038,52 @@ export function doesStageRequireInitiatorInput(stageKey: WorkflowStageKey): bool
     case 'PTR':
     case 'PPAP':
     case 'CLOSEOUT_SOPS':
-      return true;
-    case 'PCRF':
+      return 'CFT';
     case 'CLOSURE':
     default:
-      return false;
+      return null;
   }
 }
 
 /**
- * Stages that go through division CFT Members review before CFT Leader / approving authority decision.
+ * Stages where control belongs to the single CFT Team login (collaborative meeting entry)
+ * to complete and submit Forms 2–7 & SOP Closeout to the CFT Leader for approval.
  */
-export function doesStageRequireCftMemberReview(stageKey: WorkflowStageKey): boolean {
-  return stageKey !== 'CLOSURE';
+export function doesStageRequireCftInput(stageKey: WorkflowStageKey): boolean {
+  return getStageFillerRole(stageKey) === 'CFT';
+}
+
+/**
+ * Only Stage 1 (PCRF / Change Initiation) is filled/revised by the Initiator.
+ */
+export function doesStageRequireInitiatorInput(stageKey: WorkflowStageKey): boolean {
+  return getStageFillerRole(stageKey) === 'INITIATOR';
+}
+
+/**
+ * Stages unlocked upon advancing to the next stage that start in FILLING phase
+ * (Forms 2–7 & SOP Closeout -> CFT Team FILLING; CLOSURE -> AWAITING_APPROVAL for Plant Head).
+ */
+export function doesStageRequireFormInput(stageKey: WorkflowStageKey): boolean {
+  return getStageFillerRole(stageKey) === 'CFT';
+}
+
+/**
+ * The 2-member CFT pre-review gate has been removed: submissions route directly to the CFT Leader.
+ */
+export function doesStageRequireCftMemberReview(_stageKey: WorkflowStageKey): boolean {
+  return false;
 }
 
 export function getEffectiveStagePhase(record: Pick<ChangeRequestRecord, 'stagePhase' | 'overallStatus'>): StagePhase {
   if (
     record.stagePhase === 'FILLING' ||
-    record.stagePhase === 'CFT_MEMBER_REVIEW' ||
     record.stagePhase === 'AWAITING_APPROVAL'
   ) {
     return record.stagePhase;
+  }
+  if (record.stagePhase === 'CFT_MEMBER_REVIEW') {
+    return 'AWAITING_APPROVAL';
   }
   if (record.overallStatus === 'Returned' || record.overallStatus === 'Draft') {
     return 'FILLING';
@@ -1104,7 +1128,7 @@ export function getStageApproverLabel(
     case 'RISK_ANALYSIS':
       return 'CFT Leader (Risk Review)';
     case 'CHANGE_CHECKLIST':
-      return 'CFT Leader / HOD';
+      return 'CFT Leader';
     case 'TIMING_PLAN':
       return 'CFT Leader';
     case 'PTR':
@@ -1112,7 +1136,7 @@ export function getStageApproverLabel(
     case 'PPAP':
       return 'CFT Leader (PPAP Gate)';
     case 'CLOSEOUT_SOPS':
-      return 'CFT Leader / HOD Verification';
+      return 'CFT Leader Verification';
     case 'CLOSURE':
       return 'Plant Head (Final Approval)';
     default:
@@ -1120,10 +1144,8 @@ export function getStageApproverLabel(
   }
 }
 
-export function getDivisionCftMembersLabel(facilityScope?: FacilityScope | string | null): string {
-  if (facilityScope === 'Foundry') return 'Foundry CFT Members';
-  if (facilityScope === 'Machine Shop') return 'Machine Shop CFT Members';
-  return 'Foundry & Machine Shop CFT Members';
+export function getDivisionCftMembersLabel(_facilityScope?: FacilityScope | string | null): string {
+  return 'CFT Team';
 }
 
 export function canUserSubmitStageForApproval(
@@ -1137,14 +1159,24 @@ export function canUserSubmitStageForApproval(
     return false;
   }
   if (user.role === 'ADMIN') return true;
-  if (user.role === 'COMPANY' || user.role === 'EMPLOYEE') {
-    return isInitiatorOwner(user, record);
+  const fillerRole = getStageFillerRole(record.currentStage);
+  if (fillerRole === 'INITIATOR') {
+    return (user.role === 'COMPANY' || user.role === 'EMPLOYEE') && isInitiatorOwner(user, record);
+  }
+  if (fillerRole === 'CFT') {
+    return user.role === 'CFT';
   }
   return false;
 }
 
 export function canUserEditStageForm(
-  user: { role: UserRole; employeeId?: string; name?: string; companyId?: string | null },
+  user: {
+    role: UserRole;
+    employeeId?: string;
+    name?: string;
+    companyId?: string | null;
+    facility?: string | null;
+  },
   record: ChangeRequestRecord,
   formKey: FormIdentifier,
 ): boolean {
@@ -1154,51 +1186,54 @@ export function canUserEditStageForm(
   if (user.role === 'ADMIN') return true;
   const phase = getEffectiveStagePhase(record);
   const activeFormKey = getStageFormKey(record.currentStage);
-
-  if (user.role === 'EMPLOYEE' || user.role === 'COMPANY') {
-    return isInitiatorOwner(user, record) && phase === 'FILLING' && activeFormKey === formKey;
+  if (!activeFormKey || activeFormKey !== formKey) {
+    return false;
   }
-  // Approvers and CFT members review and approve/recommend/return; only initiator and admin edit form contents
+
+  if (phase === 'FILLING') {
+    const fillerRole = getStageFillerRole(record.currentStage);
+    if (fillerRole === 'INITIATOR') {
+      return (
+        (user.role === 'EMPLOYEE' || user.role === 'COMPANY') && isInitiatorOwner(user, record)
+      );
+    }
+    if (fillerRole === 'CFT') {
+      return user.role === 'CFT';
+    }
+    return false;
+  }
+
+  if (phase === 'AWAITING_APPROVAL') {
+    if (!canUserApproveStage(user.role, record.currentStage)) {
+      return false;
+    }
+    if (record.currentStage === 'PCRF') {
+      const pendingTracks = getPendingFacilityTracks(record.form1);
+      if (pendingTracks.length === 0) {
+        return (
+          canUserApproveFacilityTrack(user, 'Foundry') ||
+          canUserApproveFacilityTrack(user, 'Machine Shop')
+        );
+      }
+      return pendingTracks.some((track) => canUserApproveFacilityTrack(user, track));
+    }
+    return true;
+  }
+
   return false;
 }
 
 export function isRecordPendingCftReviewForUser(
-  user: {
+  _user: {
     role: UserRole;
     facility?: string | null;
     id?: string;
     employeeId?: string | null;
     name?: string | null;
   },
-  record: ChangeRequestRecord,
+  _record: ChangeRequestRecord,
 ): boolean {
-  if (record.overallStatus === 'Closed' || record.overallStatus === 'Rejected') {
-    return false;
-  }
-  if (getEffectiveStagePhase(record) !== 'CFT_MEMBER_REVIEW') {
-    return false;
-  }
-  if (user.role !== 'CFT' && user.role !== 'ADMIN') {
-    return false;
-  }
-  if (record.currentStage === 'PCRF') {
-    const pendingTracks = getPendingCftReviewTracks(record.form1);
-    return pendingTracks.some(
-      (track) =>
-        canUserReviewCftTrack(user, track) &&
-        (user.role === 'ADMIN' ||
-          !hasUserApprovedCftEntries(user, getTrackCftMemberApprovals(record.form1, track))),
-    );
-  }
-  const required = getRequiredFacilityTracks(record.form1?.facilityScope);
-  const canAccessStage =
-    user.role === 'ADMIN' || required.some((track) => canUserReviewCftTrack(user, track));
-  if (!canAccessStage) return false;
-  if (user.role === 'ADMIN') return true;
-  const stageApprovals = Array.isArray(record.cftMemberReview?.approvals)
-    ? record.cftMemberReview.approvals
-    : [];
-  return !hasUserApprovedCftEntries(user, stageApprovals);
+  return false;
 }
 
 export function isRecordPendingApprovalForUser(
@@ -1208,7 +1243,6 @@ export function isRecordPendingApprovalForUser(
   if (record.overallStatus === 'Closed' || record.overallStatus === 'Rejected') {
     return false;
   }
-  // Approvers ONLY see records after Initiator submits AND division CFT Members recommend
   if (getEffectiveStagePhase(record) !== 'AWAITING_APPROVAL') {
     return false;
   }
@@ -1231,35 +1265,8 @@ export function submitStageForApproval(
   const now = new Date().toISOString().slice(0, 10);
   const stageMeta = WORKFLOW_STAGE_ORDER.find((s) => s.key === record.currentStage);
   const stageLabel = stageMeta ? stageMeta.label : record.currentStage;
-  const needsCftMember = doesStageRequireCftMemberReview(record.currentStage);
-  const cftMembersLabel = getDivisionCftMembersLabel(record.form1?.facilityScope);
   const approverLabel = getStageApproverLabel(record.currentStage, record.form1?.facilityScope);
-  const targetLabel = needsCftMember ? cftMembersLabel : approverLabel;
-  const nextPhase: StagePhase = needsCftMember ? 'CFT_MEMBER_REVIEW' : 'AWAITING_APPROVAL';
   const trimmedComments = (comments || '').trim();
-
-  const updatedForm1: Form1PCRF =
-    record.currentStage === 'PCRF'
-      ? {
-          ...record.form1,
-          foundryCftMemberStatus:
-            getFacilityApprovalStatus(record.form1, 'Foundry') === 'Approved'
-              ? 'Recommended'
-              : 'Pending',
-          foundryCftMemberApprovals:
-            getFacilityApprovalStatus(record.form1, 'Foundry') === 'Approved'
-              ? record.form1.foundryCftMemberApprovals || []
-              : [],
-          machineShopCftMemberStatus:
-            getFacilityApprovalStatus(record.form1, 'Machine Shop') === 'Approved'
-              ? 'Recommended'
-              : 'Pending',
-          machineShopCftMemberApprovals:
-            getFacilityApprovalStatus(record.form1, 'Machine Shop') === 'Approved'
-              ? record.form1.machineShopCftMemberApprovals || []
-              : [],
-        }
-      : record.form1;
 
   const updatedWorkflow = (record.workflow || createInitialWorkflow()).map((st) =>
     st.key === record.currentStage
@@ -1268,7 +1275,7 @@ export function submitStageForApproval(
           status: 'IN_PROGRESS' as const,
           updatedAt: now,
           updatedBy: actorName,
-          comments: trimmedComments || `Submitted to ${targetLabel} for 2-member CFT review`,
+          comments: trimmedComments || `Submitted to ${approverLabel} for approval`,
         }
       : st,
   );
@@ -1283,16 +1290,7 @@ export function submitStageForApproval(
 
   return {
     ...record,
-    form1: updatedForm1,
-    stagePhase: nextPhase,
-    cftMemberReview: needsCftMember
-      ? {
-          status: 'Pending',
-          comments: '',
-          approvals: [],
-          requiredCount: REQUIRED_CFT_MEMBER_APPROVALS,
-        }
-      : record.cftMemberReview,
+    stagePhase: 'AWAITING_APPROVAL',
     overallStatus: nextOverallStatus,
     updatedAt: now,
     workflow: updatedWorkflow,
@@ -1302,11 +1300,9 @@ export function submitStageForApproval(
         timestamp: new Date().toISOString(),
         actorName,
         actorRole,
-        action: needsCftMember
-          ? `Submitted ${stageLabel} to ${cftMembersLabel} (0/${REQUIRED_CFT_MEMBER_APPROVALS} CFT Review)`
-          : `Submitted ${stageLabel} for ${approverLabel} approval`,
+        action: `Submitted ${stageLabel} for ${approverLabel} approval`,
         stage: stageLabel,
-        comments: trimmedComments || `${stageLabel} completed and submitted for review.`,
+        comments: trimmedComments || `${stageLabel} completed and submitted for CFT Leader approval.`,
       },
       ...(record.activityHistory || []),
     ],
@@ -1832,7 +1828,7 @@ export function applyWorkflowDecision(
         updatedBy: actorName,
         comments,
       };
-      actionLabel = 'CFT Gate 2 (PTR OK? = No: revise & re-trial) — Returned to 06 PTR Initiation';
+      actionLabel = 'CFT Gate 2 (PTR OK? = No: revise & re-trial) — Returned to CFT Team on 06 PTR Initiation';
     } else if (record.currentStage === 'PPAP') {
       nextStage = 'PPAP';
       updatedWorkflow[currentIdx] = {
@@ -1842,9 +1838,28 @@ export function applyWorkflowDecision(
         updatedBy: actorName,
         comments,
       };
-      actionLabel = 'CFT Gate 3 (PPAP OK? = No) — Revise and resubmit PPAP (07 PPAP Initiation)';
+      actionLabel = 'CFT Gate 3 (PPAP OK? = No) — Returned to CFT Team to revise PPAP (07 PPAP Initiation)';
+    } else if (record.currentStage === 'CLOSURE') {
+      nextStage = 'CLOSEOUT_SOPS';
+      if (updatedWorkflow[currentIdx - 1]) {
+        updatedWorkflow[currentIdx - 1] = {
+          ...updatedWorkflow[currentIdx - 1],
+          status: 'IN_PROGRESS',
+          updatedAt: now,
+          updatedBy: actorName,
+          comments,
+        };
+      }
+      updatedWorkflow[currentIdx] = {
+        ...updatedWorkflow[currentIdx],
+        status: 'PENDING',
+        updatedAt: now,
+        updatedBy: actorName,
+        comments,
+      };
+      actionLabel = 'Plant Head returned request to CFT Team for SOPs & Controls revision';
     } else {
-      actionLabel = `Returned ${WORKFLOW_STAGE_ORDER[currentIdx].label} for correction`;
+      actionLabel = `Returned ${WORKFLOW_STAGE_ORDER[currentIdx].label} for revision`;
     }
   }
 
@@ -1969,20 +1984,12 @@ export function applyWorkflowDecision(
     decision === 'RETURN'
       ? 'FILLING'
       : decision === 'APPROVE' && nextOverallStatus !== 'Closed'
-        ? doesStageRequireInitiatorInput(nextStage)
+        ? doesStageRequireFormInput(nextStage)
           ? 'FILLING'
           : 'AWAITING_APPROVAL'
         : 'AWAITING_APPROVAL';
 
-  const nextCftMemberReview: ChangeRequestRecord['cftMemberReview'] =
-    decision === 'RETURN' || (decision === 'APPROVE' && nextOverallStatus !== 'Closed')
-      ? {
-          status: 'Pending',
-          comments: '',
-          approvals: [],
-          requiredCount: REQUIRED_CFT_MEMBER_APPROVALS,
-        }
-      : record.cftMemberReview;
+  const nextCftMemberReview: ChangeRequestRecord['cftMemberReview'] = record.cftMemberReview;
 
   return {
     ...record,
@@ -2053,9 +2060,15 @@ export function normalizeChangeRequestRecord(raw: ChangeRequestRecord): ChangeRe
     );
   });
 
+  const normalizedStagePhase: StagePhase =
+    raw?.stagePhase === 'CFT_MEMBER_REVIEW'
+      ? 'AWAITING_APPROVAL'
+      : raw?.stagePhase || 'AWAITING_APPROVAL';
+
   const normalized: ChangeRequestRecord = {
     ...base,
     ...raw,
+    stagePhase: normalizedStagePhase,
     workflow: mergedWorkflow,
     documents: Array.isArray(raw?.documents) ? raw.documents : [],
     activityHistory: Array.isArray(raw?.activityHistory) ? raw.activityHistory : [],

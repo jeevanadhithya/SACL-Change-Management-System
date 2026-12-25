@@ -12,12 +12,12 @@
 --   SECTION 5 : Operational Stored Procedures
 --   SECTION 6 : Complete Seed Data (Idempotent MERGE)
 --                 - 4 OEM Customer Companies (TML-PV, MM-AUTO, MSIL-01, ALL-CV)
---                 - 43 Portal Login Accounts (Default password: password123):
+--                 - 29 Portal Login Accounts (Default password: password123):
 --                     * 1 System Administrator (ADM001)
 --                     * 2 Approvers / CFT Leaders (Casting & Machining)
 --                     * 1 Authoriser / Plant Head (Mr.G.Thirunavukkarasu)
 --                     * 20 Initiators (12 Casting, 6 Machining, 2 General)
---                     * 15 CFT Reviewers (6 Casting Foundry, 9 Machining Shop)
+--                     * 1 Collaborative CFT Team Account (CFT_TEAM — Forms 2–7 Entry)
 --                     * 4 OEM Customer Portal Accounts (Strictly 1 per Company)
 --                 - 26 Reviewers (CFT Team) Directory (11 Casting, 15 Machining)
 --                 - 3 Process Departments (Casting Process, Machining Process, General)
@@ -98,8 +98,8 @@ END;
 GO
 
 -- 2.2 Portal Users, JWT RBAC Roles & Self-Service Profile Customization
--- Note: CFT Reviewers (role = 'CFT') perform 2-member technical quorum reviews
---       before forms route to division CFT Leaders; notification directory is in dbo.Reviewers.
+-- Note: Single CFT Team account (role = 'CFT', employeeId = 'CFT_TEAM') fills Forms 2–7
+--       in CFT meetings and receives initiation notifications; directory is in dbo.Reviewers.
 IF OBJECT_ID(N'dbo.Users', N'U') IS NULL
 BEGIN
   CREATE TABLE dbo.Users (
@@ -238,8 +238,8 @@ BEGIN
     createdByEmployeeId  NVARCHAR(32)  NOT NULL,
     dueDate              NVARCHAR(32)  NOT NULL,
     currentStage         NVARCHAR(40)  NOT NULL CONSTRAINT DF_ChangeRequests_Stage DEFAULT (N'PCRF'),
-    stagePhase           NVARCHAR(32)  NOT NULL CONSTRAINT DF_ChangeRequests_StagePhase DEFAULT (N'CFT_MEMBER_REVIEW'),
-    cftMemberReviewJson  NVARCHAR(MAX) NULL CONSTRAINT DF_ChangeRequests_CftReviewJson DEFAULT (N'{"status":"Pending","comments":"","approvals":[],"requiredCount":2}'),
+    stagePhase           NVARCHAR(32)  NOT NULL CONSTRAINT DF_ChangeRequests_StagePhase DEFAULT (N'AWAITING_APPROVAL'),
+    cftMemberReviewJson  NVARCHAR(MAX) NULL CONSTRAINT DF_ChangeRequests_CftReviewJson DEFAULT (N'{"status":"Pending","comments":"","approvals":[],"requiredCount":0}'),
     overallStatus        NVARCHAR(40)  NOT NULL CONSTRAINT DF_ChangeRequests_Status DEFAULT (N'In Review'),
     workflowJson         NVARCHAR(MAX) NOT NULL,
     documentsJson        NVARCHAR(MAX) NOT NULL,
@@ -263,7 +263,7 @@ BEGIN
       )
     ),
     CONSTRAINT CK_ChangeRequests_StagePhase CHECK (
-      stagePhase IN (N'FILLING', N'CFT_MEMBER_REVIEW', N'AWAITING_APPROVAL')
+      stagePhase IN (N'FILLING', N'AWAITING_APPROVAL')
     ),
     CONSTRAINT CK_ChangeRequests_Status CHECK (
       overallStatus IN (
@@ -858,9 +858,9 @@ BEGIN
   SELECT
     COUNT(*) AS totalRequests,
     SUM(CASE WHEN overallStatus NOT IN (N'Closed', N'Rejected') THEN 1 ELSE 0 END) AS openRequests,
-    SUM(CASE WHEN overallStatus NOT IN (N'Closed', N'Rejected') AND stagePhase = N'CFT_MEMBER_REVIEW' THEN 1 ELSE 0 END) AS awaitingCftReviewCount,
+    SUM(CASE WHEN overallStatus NOT IN (N'Closed', N'Rejected') AND stagePhase = N'FILLING' AND currentStage <> N'PCRF' THEN 1 ELSE 0 END) AS awaitingCftEntryCount,
     SUM(CASE WHEN overallStatus NOT IN (N'Closed', N'Rejected') AND stagePhase = N'AWAITING_APPROVAL' THEN 1 ELSE 0 END) AS awaitingApprovalCount,
-    SUM(CASE WHEN overallStatus NOT IN (N'Closed', N'Rejected') AND stagePhase = N'FILLING' THEN 1 ELSE 0 END) AS awaitingInitiatorInputCount,
+    SUM(CASE WHEN overallStatus NOT IN (N'Closed', N'Rejected') AND stagePhase = N'FILLING' AND currentStage = N'PCRF' THEN 1 ELSE 0 END) AS awaitingInitiatorInputCount,
     SUM(CASE WHEN overallStatus = N'Closed' THEN 1 ELSE 0 END) AS closedRequests,
     SUM(CASE WHEN priority = N'Critical' THEN 1 ELSE 0 END) AS criticalPriorityCount,
     (SELECT COUNT(*) FROM dbo.Form3_RiskAnalysis WHERE overallRiskLevel = N'H') AS highRiskCount,
@@ -1076,86 +1076,41 @@ BEGIN
 END;
 GO
 
--- 5.7 Record CFT Member Review (2-Member Quorum Gate Before CFT Leader Approval)
-IF OBJECT_ID(N'dbo.sp_RecordCftMemberReview', N'P') IS NOT NULL
-  DROP PROCEDURE dbo.sp_RecordCftMemberReview;
+-- 5.7 Submit Completed Stage (Form 1 Revision by Initiator or Forms 2–7 by CFT Team) to CFT Leader
+IF OBJECT_ID(N'dbo.sp_SubmitStageToLeader', N'P') IS NOT NULL
+  DROP PROCEDURE dbo.sp_SubmitStageToLeader;
 GO
-CREATE PROCEDURE dbo.sp_RecordCftMemberReview
-  @pcrfId               NVARCHAR(64),
-  @decision             NVARCHAR(16),
-  @comments             NVARCHAR(MAX),
-  @actorId              NVARCHAR(64),
-  @actorName            NVARCHAR(150),
-  @actorRole            NVARCHAR(32),
-  @nextStagePhase       NVARCHAR(32),
-  @nextStatus           NVARCHAR(40),
-  @cftMemberReviewJson  NVARCHAR(MAX),
-  @workflowJson         NVARCHAR(MAX),
-  @historyJson          NVARCHAR(MAX),
-  @form1Json            NVARCHAR(MAX) = NULL
+CREATE PROCEDURE dbo.sp_SubmitStageToLeader
+  @pcrfId         NVARCHAR(64),
+  @comments       NVARCHAR(MAX) = N'',
+  @actorId        NVARCHAR(64),
+  @actorName      NVARCHAR(150),
+  @actorRole      NVARCHAR(32),
+  @nextStatus     NVARCHAR(40),
+  @workflowJson   NVARCHAR(MAX),
+  @historyJson    NVARCHAR(MAX)
 AS
 BEGIN
   SET NOCOUNT ON;
 
-  IF NULLIF(LTRIM(RTRIM(@comments)), N'') IS NULL
+  IF ISJSON(@workflowJson) <> 1 OR ISJSON(@historyJson) <> 1
   BEGIN
-    RAISERROR(N'CFT review comments are required.', 16, 1);
-    RETURN;
-  END
-
-  IF UPPER(LTRIM(RTRIM(@decision))) NOT IN (N'RECOMMEND', N'RETURN')
-  BEGIN
-    RAISERROR(N'CFT review decision must be RECOMMEND or RETURN.', 16, 1);
-    RETURN;
-  END
-
-  IF @nextStagePhase NOT IN (N'FILLING', N'CFT_MEMBER_REVIEW', N'AWAITING_APPROVAL')
-  BEGIN
-    RAISERROR(N'Invalid stage phase transition.', 16, 1);
-    RETURN;
-  END
-
-  IF ISJSON(@cftMemberReviewJson) <> 1 OR ISJSON(@workflowJson) <> 1 OR ISJSON(@historyJson) <> 1
-  BEGIN
-    RAISERROR(N'Invalid CFT review, workflow, or activity history JSON payload.', 16, 1);
-    RETURN;
-  END
-
-  IF @form1Json IS NOT NULL AND ISJSON(@form1Json) <> 1
-  BEGIN
-    RAISERROR(N'Invalid Form 1 JSON payload.', 16, 1);
+    RAISERROR(N'Invalid workflow or activity history JSON payload.', 16, 1);
     RETURN;
   END
 
   UPDATE dbo.ChangeRequests
   SET
-    stagePhase          = @nextStagePhase,
+    stagePhase          = N'AWAITING_APPROVAL',
     overallStatus       = @nextStatus,
-    cftMemberReviewJson = @cftMemberReviewJson,
     workflowJson        = @workflowJson,
     activityHistoryJson = @historyJson,
     updatedAt           = SYSUTCDATETIME()
   WHERE id = @pcrfId;
 
-  IF @form1Json IS NOT NULL
-  BEGIN
-    UPDATE dbo.Form1_PCRF
-    SET
-      formDataJson = @form1Json,
-      updatedAt    = SYSUTCDATETIME()
-    WHERE pcrfId = @pcrfId;
-  END
-
-  DECLARE @auditAction NVARCHAR(64) = CASE
-    WHEN UPPER(LTRIM(RTRIM(@decision))) = N'RETURN' THEN N'CFT_MEMBER_RETURNED'
-    WHEN @nextStagePhase = N'AWAITING_APPROVAL' THEN N'CFT_QUORUM_COMPLETED'
-    ELSE N'CFT_MEMBER_REVIEW_1_OF_2'
-  END;
-
   DECLARE @auditDetails NVARCHAR(MAX) = CONCAT(
-    N'CFT Review: ', UPPER(LTRIM(RTRIM(@decision))),
-    N' | Next Phase: ', @nextStagePhase,
-    N' | Comments: ', LTRIM(RTRIM(@comments))
+    N'Submitted directly to CFT Leader for approval',
+    CASE WHEN NULLIF(LTRIM(RTRIM(@comments)), N'') IS NOT NULL THEN CONCAT(N' | Comments: ', LTRIM(RTRIM(@comments))) ELSE N'' END
   );
 
   EXEC dbo.sp_RecordAuditEvent
@@ -1164,7 +1119,7 @@ BEGIN
     @actorRole  = @actorRole,
     @entityType = N'PCRF',
     @entityId   = @pcrfId,
-    @action     = @auditAction,
+    @action     = N'SUBMIT_FOR_APPROVAL',
     @details    = @auditDetails;
 
   SELECT * FROM dbo.vw_ChangeRequestOverview WHERE id = @pcrfId;
@@ -1172,7 +1127,7 @@ END;
 GO
 
 -- ============================================================================
--- SECTION 6: SEED DATA — COMPANIES, 43 USERS, 26 REVIEWERS, DEPTS & PARTS
+-- SECTION 6: SEED DATA — COMPANIES, 29 USERS, 26 REVIEWERS, DEPTS & PARTS
 -- ============================================================================
 
 -- 6.1 Seed 4 OEM Customer Companies
@@ -1210,7 +1165,7 @@ WHEN NOT MATCHED THEN
   VALUES (src.id, src.code, src.name, src.unitName, src.facilityType, src.location, src.gstOrRegNo, src.contactEmail, src.active);
 GO
 
--- 6.2 Seed 43 Portal User Accounts (Admin + 2 Approvers + 1 Authoriser + 20 Initiators + 15 CFT Reviewers + 4 Company Accounts)
+-- 6.2 Seed 29 Portal User Accounts (Admin + 2 Approvers + 1 Authoriser + 20 Initiators + 1 Single CFT Team + 4 Company Accounts)
 -- Note: Default password for all seeded accounts is password123.
 MERGE dbo.Users AS target
 USING (VALUES
@@ -1437,140 +1392,13 @@ USING (VALUES
     N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
     1
   ),
-  -- D. Casting Process CFT Reviewers (6 Foundry Reviewers — 2-Member Quorum Before Foundry CFT Leader)
+  -- D. Single Collaborative CFT Team Account (Meeting-Based Forms 2–7 Entry; Initiation Notifications Only)
   (
-    N'u-cft-cast-1', N'CAST_REV_1', N'krishnan.vm@sakthiauto.com', N'Mr.V.M.Krishnan', N'krishnan.vm@sakthiauto.com', N'+91 4259 234321',
-    N'CFT', N'Both', N'Casting Process', N'CFT Reviewer — Casting Process (Foundry)', N'Foundry',
-    N'Pollachi Foundry Division, Tamil Nadu',
-    N'Casting process CFT reviewer for technical validation prior to Foundry CFT Leader approval.',
-    N'VK', 1, 1, NULL, N'u-cftl-casting',
-    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
-    1
-  ),
-  (
-    N'u-cft-cast-2', N'CAST_REV_2', N'dharmaraja.k@sakthiauto.com', N'Mr.K.Dharmaraja', N'dharmaraja.k@sakthiauto.com', N'+91 4259 234322',
-    N'CFT', N'Both', N'Casting Process', N'CFT Reviewer — Casting Process (Foundry)', N'Foundry',
-    N'Pollachi Foundry Division, Tamil Nadu',
-    N'Casting process CFT reviewer for technical validation prior to Foundry CFT Leader approval.',
-    N'KD', 1, 1, NULL, N'u-cftl-casting',
-    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
-    1
-  ),
-  (
-    N'u-cft-cast-3', N'CAST_REV_3', N'saravanank@sakthiauto.com', N'Mr.K.Saravanan', N'saravanank@sakthiauto.com', N'+91 4259 234323',
-    N'CFT', N'Both', N'Casting Process', N'CFT Reviewer — Casting Process (Foundry)', N'Foundry',
-    N'Pollachi Foundry Division, Tamil Nadu',
-    N'Casting process CFT reviewer.',
-    N'KS', 1, 1, NULL, N'u-cftl-casting',
-    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
-    1
-  ),
-  (
-    N'u-cft-cast-4', N'CAST_REV_4', N'ravi.p@sakthiauto.in', N'P.Ravi', N'ravi.p@sakthiauto.in', N'+91 4259 234324',
-    N'CFT', N'Both', N'Casting Process', N'CFT Reviewer — Casting Process (Foundry)', N'Foundry',
-    N'Pollachi Foundry Division, Tamil Nadu',
-    N'Casting process CFT reviewer.',
-    N'PR', 1, 1, NULL, N'u-cftl-casting',
-    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
-    1
-  ),
-  (
-    N'u-cft-cast-5', N'CAST_REV_5', N'rajaravishankar.p@sakthiauto.com', N'Mr.P.Rajaravishankar', N'rajaravishankar.p@sakthiauto.com', N'+91 4259 234325',
-    N'CFT', N'Both', N'Casting Process', N'CFT Reviewer — Casting Process (Foundry)', N'Foundry',
-    N'Pollachi Foundry Division, Tamil Nadu',
-    N'Casting process CFT reviewer.',
-    N'PR', 1, 1, NULL, N'u-cftl-casting',
-    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
-    1
-  ),
-  (
-    N'u-cft-casting', N'CAST_CFTM', N'cft.casting@sakthiauto.com', N'Foundry CFT Member', N'cft.casting@sakthiauto.com', N'+91 4259 234301',
-    N'CFT', N'Both', N'Casting process', N'CFT Reviewer — Casting Process (Foundry)', N'Foundry',
-    N'Pollachi Foundry Division, Tamil Nadu',
-    N'Reviews Casting/Foundry process change submissions before forwarding to the Foundry CFT Leader.',
-    N'FC', 1, 1, NULL, N'u-cftl-casting',
-    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
-    1
-  ),
-  -- E. Machining Process CFT Reviewers (9 Machine Shop Reviewers — 2-Member Quorum Before Machining CFT Leader)
-  (
-    N'u-cft-mach-1', N'MACH_REV_1', N'samidurai@sakthiauto.com', N'Mr.R.Samidurai', N'samidurai@sakthiauto.com', N'+91 4259 234331',
-    N'CFT', N'Both', N'Machining Process', N'CFT Reviewer — Machining Process (Machine Shop)', N'Machine Shop',
-    N'Pollachi Machine Shop Division, Tamil Nadu',
-    N'Machining process CFT reviewer for technical validation prior to Machining CFT Leader approval.',
-    N'RS', 1, 1, NULL, N'u-cftl-machining',
-    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
-    1
-  ),
-  (
-    N'u-cft-mach-2', N'MACH_REV_2', N'periasamys@sakthiauto.com', N'Mr.S.Periyasamy', N'periasamys@sakthiauto.com', N'+91 4259 234332',
-    N'CFT', N'Both', N'Machining Process', N'CFT Reviewer — Machining Process (Machine Shop)', N'Machine Shop',
-    N'Pollachi Machine Shop Division, Tamil Nadu',
-    N'Machining process CFT reviewer for technical validation prior to Machining CFT Leader approval.',
-    N'SP', 1, 1, NULL, N'u-cftl-machining',
-    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
-    1
-  ),
-  (
-    N'u-cft-mach-3', N'MACH_REV_3', N'nagarathinam.m@sakthiauto.com', N'M.Nagarathinam', N'nagarathinam.m@sakthiauto.com', N'+91 4259 234333',
-    N'CFT', N'Both', N'Machining Process', N'CFT Reviewer — Machining Process (Machine Shop)', N'Machine Shop',
-    N'Pollachi Machine Shop Division, Tamil Nadu',
-    N'Machining process CFT reviewer.',
-    N'MN', 1, 1, NULL, N'u-cftl-machining',
-    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
-    1
-  ),
-  (
-    N'u-cft-mach-4', N'MACH_REV_4', N'murugasamy.e@sakthiauto.com', N'E.Murugasamy', N'murugasamy.e@sakthiauto.com', N'+91 4259 234334',
-    N'CFT', N'Both', N'Machining Process', N'CFT Reviewer — Machining Process (Machine Shop)', N'Machine Shop',
-    N'Pollachi Machine Shop Division, Tamil Nadu',
-    N'Machining process CFT reviewer.',
-    N'EM', 1, 1, NULL, N'u-cftl-machining',
-    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
-    1
-  ),
-  (
-    N'u-cft-mach-5', N'MACH_REV_5', N'sadishkumar.e@sakthiauto.com', N'E.Sadishkumar', N'sadishkumar.e@sakthiauto.com', N'+91 4259 234335',
-    N'CFT', N'Both', N'Machining Process', N'CFT Reviewer — Machining Process (Machine Shop)', N'Machine Shop',
-    N'Pollachi Machine Shop Division, Tamil Nadu',
-    N'Machining process CFT reviewer.',
-    N'ES', 1, 1, NULL, N'u-cftl-machining',
-    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
-    1
-  ),
-  (
-    N'u-cft-mach-6', N'MACH_REV_6', N'prakash.p@sakthiauto.com', N'Mr.P.Prakash', N'prakash.p@sakthiauto.com', N'+91 4259 234336',
-    N'CFT', N'Both', N'Machining Process', N'CFT Reviewer — Machining Process (Machine Shop)', N'Machine Shop',
-    N'Pollachi Machine Shop Division, Tamil Nadu',
-    N'Machining process CFT reviewer.',
-    N'PP', 1, 1, NULL, N'u-cftl-machining',
-    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
-    1
-  ),
-  (
-    N'u-cft-mach-7', N'MACH_REV_7', N'karthikeyan.c@sakthiauto.com', N'Mr.C.Karthikeyan', N'karthikeyan.c@sakthiauto.com', N'+91 4259 234337',
-    N'CFT', N'Both', N'Machining Process', N'CFT Reviewer — Machining Process (Machine Shop)', N'Machine Shop',
-    N'Pollachi Machine Shop Division, Tamil Nadu',
-    N'Machining process CFT reviewer.',
-    N'CK', 1, 1, NULL, N'u-cftl-machining',
-    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
-    1
-  ),
-  (
-    N'u-cft-mach-8', N'MACH_REV_8', N'kkazhagar.c@sakthiauto.com', N'Mr.C.Kali Kumara Azhagar', N'kkazhagar.c@sakthiauto.com', N'+91 4259 234338',
-    N'CFT', N'Both', N'Machining Process', N'CFT Reviewer — Machining Process (Machine Shop)', N'Machine Shop',
-    N'Pollachi Machine Shop Division, Tamil Nadu',
-    N'Machining process CFT reviewer.',
-    N'KA', 1, 1, NULL, N'u-cftl-machining',
-    N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
-    1
-  ),
-  (
-    N'u-cft-machining', N'MACH_CFTM', N'cft.machining@sakthiauto.com', N'Machine Shop CFT Member', N'cft.machining@sakthiauto.com', N'+91 4259 234302',
-    N'CFT', N'Both', N'Machining process', N'CFT Reviewer — Machining Process (Machine Shop)', N'Machine Shop',
-    N'Pollachi Machine Shop Division, Tamil Nadu',
-    N'Reviews Machining/Machine Shop process change submissions before forwarding to the Machine Shop CFT Leader.',
-    N'MC', 1, 1, NULL, N'u-cftl-machining',
+    N'u-cft-team', N'CFT_TEAM', N'cft_team@sakthiauto.com', N'CFT Team (CFT Members)', N'cft_team@sakthiauto.com', N'+91 4259 234300',
+    N'CFT', N'Both', N'Cross-Functional Team (CFT)', N'CFT Team — Collaborative Forms 2–7 Entry', N'Corporate',
+    N'Pollachi Plant HQ (Casting & Machining)',
+    N'Shared CFT Team meeting account. Receives notifications upon Change Initiation and completes Forms 2–7 sequentially after CFT Leader approval.',
+    N'CT', 1, 1, NULL, N'u-cftl-machining',
     N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
     1
   ),
@@ -1774,8 +1602,8 @@ GO
 -- 6.6 Seed Sample Change Requests (Partially Completed + Awaiting Plant Head Closure)
 MERGE dbo.ChangeRequests AS target
 USING (VALUES
-  (N'pcrf-seed-planthead', N'SA-WH-5120/001/01', N'comp-msil', N'Maruti Suzuki India Ltd. — Powertrain & Chassis Sourcing', N'Front Wheel Hub Assembly — Multi-Spindle PCD Drilling & Flange Finish Upgrade', N'Critical', N'Mr.P.Sanaulla', N'MACH_DESIGN', N'2027-01-25', N'CLOSURE', N'AWAITING_APPROVAL', N'{"status":"Recommended","reviewedBy":"Mr.R.Samidurai, Mr.S.Periyasamy","reviewedAt":"2026-12-19","comments":"All Forms 1–7 and SOP closeout documentation verified complete for Plant Head sign-off.","approvals":[{"reviewerId":"MACH_REV_1","reviewerName":"Mr.R.Samidurai","reviewedAt":"2026-12-19","comments":"Multi-spindle fixture & PPAP capability verified (Cpk 1.78)."},{"reviewerId":"MACH_REV_2","reviewerName":"Mr.S.Periyasamy","reviewedAt":"2026-12-19","comments":"SOP, Control Plan, and PSW package complete."}],"requiredCount":2}', N'In Implementation', N'[{"key":"PCRF","label":"Change Initiation","formCode":"QF/07/MRO-15","status":"COMPLETED","updatedAt":"2026-12-01","updatedBy":"Mr.K.G.Mohanasundaram","comments":"Change Initiation completed and approved by Machine Shop CFT."},{"key":"FEASIBILITY","label":"Feasibility Report","formCode":"QF/07/MRO-02","status":"COMPLETED","updatedAt":"2026-12-04","updatedBy":"Mr.K.G.Mohanasundaram","comments":"Feasibility Report completed and approved by Machine Shop CFT."},{"key":"RISK_ANALYSIS","label":"Risk Analysis","formCode":"QF/07/MKT-14","status":"COMPLETED","updatedAt":"2026-12-07","updatedBy":"Mr.K.G.Mohanasundaram","comments":"Risk Analysis completed and approved by Machine Shop CFT."},{"key":"CHANGE_CHECKLIST","label":"Change Tracking","formCode":"QF/07/MRO-03","status":"COMPLETED","updatedAt":"2026-12-10","updatedBy":"Mr.K.G.Mohanasundaram","comments":"Change Tracking completed and approved by Machine Shop CFT."},{"key":"TIMING_PLAN","label":"Timing Plan","formCode":"QF/07/MKT-08","status":"COMPLETED","updatedAt":"2026-12-13","updatedBy":"Mr.K.G.Mohanasundaram","comments":"Timing Plan completed and approved by Machine Shop CFT."},{"key":"PTR","label":"PTR Initiation","formCode":"QF/07/MRO-16","status":"COMPLETED","updatedAt":"2026-12-16","updatedBy":"Mr.K.G.Mohanasundaram","comments":"PTR Initiation completed and approved by Machine Shop CFT."},{"key":"PPAP","label":"PPAP Initiation","formCode":"QF/07/MRO-05","status":"COMPLETED","updatedAt":"2026-12-19","updatedBy":"Mr.K.G.Mohanasundaram","comments":"PPAP Initiation completed and approved by Machine Shop CFT."},{"key":"CLOSEOUT_SOPS","label":"Update SOPs & Controls","formCode":"QF/07/MRO-03","status":"COMPLETED","updatedAt":"2026-12-22","updatedBy":"Mr.K.G.Mohanasundaram","comments":"Update SOPs & Controls completed and approved by Machine Shop CFT."},{"key":"CLOSURE","label":"Plant Head Approval","formCode":"QF/07/MRO-15","status":"IN_PROGRESS","updatedAt":"2026-12-22","updatedBy":"Mr.K.G.Mohanasundaram","comments":"All Forms (1–7) and SOP updates complete — routed to Plant Head for final approval."}]', N'[{"id":"doc-seed-ph-1","name":"SA-WH-5120_001_01_Full_Engineering_Dossier.pdf","category":"Approval Document","formType":"PPAP & PSW Package (QF/07/MRO-05)","uploadedBy":"Mr.K.G.Mohanasundaram","uploadedDate":"2026-12-22","revision":"Rev 02"},{"id":"doc-seed-ph-2","name":"MSIL_ECN_5120_Customer_Approval.pdf","category":"Customer Drawing","formType":"Customer ECN Approval","uploadedBy":"Mr.P.Sanaulla","uploadedDate":"2026-12-19","revision":"Rev 01"}]', N'[{"id":"act-ph-8","timestamp":"2026-12-22T14:20:00.000Z","actorName":"Mr.K.G.Mohanasundaram","actorRole":"CFT_LEADER","action":"Close-Out: Updated SOPs & Controls tracked in Change Tracking — Routed to Plant Head","stage":"Close-Out: Updated SOPs & Controls","comments":"All 7 forms & SOP revisions complete; awaiting Plant Head final approval."},{"id":"act-ph-7","timestamp":"2026-12-19T16:10:00.000Z","actorName":"Mr.K.G.Mohanasundaram","actorRole":"CFT_LEADER","action":"CFT Gate 3 (PPAP OK? = Yes) — Approved 07 PPAP Initiation","stage":"PPAP & PSW Sign-Off","comments":"300-pc run passed Cpk 1.78 and PSW approved."},{"id":"act-ph-6","timestamp":"2026-12-16T15:00:00.000Z","actorName":"Mr.K.G.Mohanasundaram","actorRole":"CFT_LEADER","action":"CFT Gate 2 (PTR OK? = Ok) — Approved 06 PTR Initiation","stage":"PTR Validation","comments":"PTR 1/2/3 all OK."},{"id":"act-ph-1","timestamp":"2026-11-28T09:15:00.000Z","actorName":"Mr.P.Sanaulla","actorRole":"EMPLOYEE","action":"Raised Change Request SA-WH-5120/001/01","stage":"Process Change Requisition","comments":"Multi-spindle PCD drilling head & hydraulic zero-point fixture upgrade."}]'),
-  (N'pcrf-seed-partial', N'SA-BD-2180/001/01', N'comp-tml', N'Tata Motors Ltd. — Passenger Vehicles Division', N'Ventilated Front Brake Disc — CNC Roughing & Balancing Cycle Optimization', N'High', N'Mr.P.Sanaulla', N'MACH_DESIGN', N'2027-01-30', N'CHANGE_CHECKLIST', N'FILLING', N'{"status":"Pending","comments":"","approvals":[],"requiredCount":2}', N'In Implementation', N'[{"key":"PCRF","label":"Change Initiation","formCode":"QF/07/MRO-15","status":"COMPLETED","updatedAt":"2026-12-12","updatedBy":"Mr.K.G.Mohanasundaram","comments":"Machine Shop requisition approved after fixture trial justification."},{"key":"FEASIBILITY","label":"Feasibility Report","formCode":"QF/07/MRO-02","status":"COMPLETED","updatedAt":"2026-12-15","updatedBy":"Mr.K.G.Mohanasundaram","comments":"Feasibility verified feasible for Twin-Spindle CNC Line-02."},{"key":"RISK_ANALYSIS","label":"Risk Analysis","formCode":"QF/07/MKT-14","status":"COMPLETED","updatedAt":"2026-12-18","updatedBy":"Mr.K.G.Mohanasundaram","comments":"Overall Risk Level L acceptable with gauge R&R and runout SPC checks."},{"key":"CHANGE_CHECKLIST","label":"Change Tracking","formCode":"QF/07/MRO-03","status":"IN_PROGRESS","updatedAt":"2026-12-21","updatedBy":"Mr.P.Sanaulla","comments":"Checklist partially updated — awaiting Tooling & Control Plan sign-off entries."},{"key":"TIMING_PLAN","label":"Timing Plan","formCode":"QF/07/MKT-08","status":"PENDING"},{"key":"PTR","label":"PTR Initiation","formCode":"QF/07/MRO-16","status":"PENDING"},{"key":"PPAP","label":"PPAP Initiation","formCode":"QF/07/MRO-05","status":"PENDING"},{"key":"CLOSEOUT_SOPS","label":"Update SOPs & Controls","formCode":"QF/07/MRO-03","status":"PENDING"},{"key":"CLOSURE","label":"Plant Head Approval","formCode":"QF/07/MRO-15","status":"PENDING"}]', N'[{"id":"doc-seed-partial-1","name":"SA-BD-2180_001_01_Initial_Requisition.pdf","category":"Generated Form","formType":"PCRF (QF/07/MRO-15)","uploadedBy":"Mr.P.Sanaulla","uploadedDate":"2026-12-10","revision":"Rev 01"},{"id":"doc-seed-partial-2","name":"SA-BD-2180_Feasibility_Approved.pdf","category":"Approval Document","formType":"Feasibility Report (QF/07/MRO-02)","uploadedBy":"Mr.K.G.Mohanasundaram","uploadedDate":"2026-12-15","revision":"Rev 01"}]', N'[{"id":"act-partial-4","timestamp":"2026-12-21T10:15:00.000Z","actorName":"Mr.P.Sanaulla","actorRole":"EMPLOYEE","action":"Updated 04 Change Tracking Sheet (PFMEA & Tooling items saved)","stage":"Change Tracking (Checklist)","comments":"Fixture verification and work instruction updates in progress."},{"id":"act-partial-3","timestamp":"2026-12-18T15:30:00.000Z","actorName":"Mr.K.G.Mohanasundaram","actorRole":"CFT_LEADER","action":"Approved 03 Risk Analysis — Advanced to 04 Change Tracking","stage":"Risk Analysis","comments":"Low risk confirmed with shift-start master arbor check."},{"id":"act-partial-2","timestamp":"2026-12-15T11:40:00.000Z","actorName":"Mr.K.G.Mohanasundaram","actorRole":"CFT_LEADER","action":"CFT Gate 1 (Feasible? = Yes) — Approved 02 Feasibility Report","stage":"Feasibility Report","comments":"CNC Line-02 capability verified feasible."},{"id":"act-partial-1","timestamp":"2026-12-10T09:00:00.000Z","actorName":"Mr.P.Sanaulla","actorRole":"EMPLOYEE","action":"Raised Change Request SA-BD-2180/001/01","stage":"Process Change Requisition","comments":"Optimize CNC roughing & collet fixture for lower brake disc runout."}]')
+  (N'pcrf-seed-planthead', N'SA-WH-5120/001/01', N'comp-msil', N'Maruti Suzuki India Ltd. — Powertrain & Chassis Sourcing', N'Front Wheel Hub Assembly — Multi-Spindle PCD Drilling & Flange Finish Upgrade', N'Critical', N'Mr.P.Sanaulla', N'MACH_DESIGN', N'2027-01-25', N'CLOSURE', N'AWAITING_APPROVAL', N'{"status":"Recommended","reviewedBy":"CFT Team (CFT Members)","reviewedAt":"2026-12-19","comments":"All Forms 1–7 and SOP closeout documentation verified complete for Plant Head sign-off.","approvals":[],"requiredCount":0}', N'In Implementation', N'[{"key":"PCRF","label":"Change Initiation","formCode":"QF/07/MRO-15","status":"COMPLETED","updatedAt":"2026-12-01","updatedBy":"Mr.K.G.Mohanasundaram","comments":"Change Initiation completed and approved by Machine Shop CFT."},{"key":"FEASIBILITY","label":"Feasibility Report","formCode":"QF/07/MRO-02","status":"COMPLETED","updatedAt":"2026-12-04","updatedBy":"Mr.K.G.Mohanasundaram","comments":"Feasibility Report completed and approved by Machine Shop CFT."},{"key":"RISK_ANALYSIS","label":"Risk Analysis","formCode":"QF/07/MKT-14","status":"COMPLETED","updatedAt":"2026-12-07","updatedBy":"Mr.K.G.Mohanasundaram","comments":"Risk Analysis completed and approved by Machine Shop CFT."},{"key":"CHANGE_CHECKLIST","label":"Change Tracking","formCode":"QF/07/MRO-03","status":"COMPLETED","updatedAt":"2026-12-10","updatedBy":"Mr.K.G.Mohanasundaram","comments":"Change Tracking completed and approved by Machine Shop CFT."},{"key":"TIMING_PLAN","label":"Timing Plan","formCode":"QF/07/MKT-08","status":"COMPLETED","updatedAt":"2026-12-13","updatedBy":"Mr.K.G.Mohanasundaram","comments":"Timing Plan completed and approved by Machine Shop CFT."},{"key":"PTR","label":"PTR Initiation","formCode":"QF/07/MRO-16","status":"COMPLETED","updatedAt":"2026-12-16","updatedBy":"Mr.K.G.Mohanasundaram","comments":"PTR Initiation completed and approved by Machine Shop CFT."},{"key":"PPAP","label":"PPAP Initiation","formCode":"QF/07/MRO-05","status":"COMPLETED","updatedAt":"2026-12-19","updatedBy":"Mr.K.G.Mohanasundaram","comments":"PPAP Initiation completed and approved by Machine Shop CFT."},{"key":"CLOSEOUT_SOPS","label":"Update SOPs & Controls","formCode":"QF/07/MRO-03","status":"COMPLETED","updatedAt":"2026-12-22","updatedBy":"Mr.K.G.Mohanasundaram","comments":"Update SOPs & Controls completed and approved by Machine Shop CFT."},{"key":"CLOSURE","label":"Plant Head Approval","formCode":"QF/07/MRO-15","status":"IN_PROGRESS","updatedAt":"2026-12-22","updatedBy":"Mr.K.G.Mohanasundaram","comments":"All Forms (1–7) and SOP updates complete — routed to Plant Head for final approval."}]', N'[{"id":"doc-seed-ph-1","name":"SA-WH-5120_001_01_Full_Engineering_Dossier.pdf","category":"Approval Document","formType":"PPAP & PSW Package (QF/07/MRO-05)","uploadedBy":"Mr.K.G.Mohanasundaram","uploadedDate":"2026-12-22","revision":"Rev 02"},{"id":"doc-seed-ph-2","name":"MSIL_ECN_5120_Customer_Approval.pdf","category":"Customer Drawing","formType":"Customer ECN Approval","uploadedBy":"Mr.P.Sanaulla","uploadedDate":"2026-12-19","revision":"Rev 01"}]', N'[{"id":"act-ph-8","timestamp":"2026-12-22T14:20:00.000Z","actorName":"Mr.K.G.Mohanasundaram","actorRole":"CFT_LEADER","action":"Close-Out: Updated SOPs & Controls tracked in Change Tracking — Routed to Plant Head","stage":"Close-Out: Updated SOPs & Controls","comments":"All 7 forms & SOP revisions complete; awaiting Plant Head final approval."},{"id":"act-ph-7","timestamp":"2026-12-19T16:10:00.000Z","actorName":"Mr.K.G.Mohanasundaram","actorRole":"CFT_LEADER","action":"CFT Gate 3 (PPAP OK? = Yes) — Approved 07 PPAP Initiation","stage":"PPAP & PSW Sign-Off","comments":"300-pc run passed Cpk 1.78 and PSW approved."},{"id":"act-ph-6","timestamp":"2026-12-16T15:00:00.000Z","actorName":"Mr.K.G.Mohanasundaram","actorRole":"CFT_LEADER","action":"CFT Gate 2 (PTR OK? = Ok) — Approved 06 PTR Initiation","stage":"PTR Validation","comments":"PTR 1/2/3 all OK."},{"id":"act-ph-1","timestamp":"2026-11-28T09:15:00.000Z","actorName":"Mr.P.Sanaulla","actorRole":"EMPLOYEE","action":"Raised Change Request SA-WH-5120/001/01","stage":"Process Change Requisition","comments":"Multi-spindle PCD drilling head & hydraulic zero-point fixture upgrade."}]'),
+  (N'pcrf-seed-partial', N'SA-BD-2180/001/01', N'comp-tml', N'Tata Motors Ltd. — Passenger Vehicles Division', N'Ventilated Front Brake Disc — CNC Roughing & Balancing Cycle Optimization', N'High', N'Mr.P.Sanaulla', N'MACH_DESIGN', N'2027-01-30', N'CHANGE_CHECKLIST', N'FILLING', N'{"status":"Pending","comments":"","approvals":[],"requiredCount":0}', N'In Implementation', N'[{"key":"PCRF","label":"Change Initiation","formCode":"QF/07/MRO-15","status":"COMPLETED","updatedAt":"2026-12-12","updatedBy":"Mr.K.G.Mohanasundaram","comments":"Machine Shop requisition approved after fixture trial justification."},{"key":"FEASIBILITY","label":"Feasibility Report","formCode":"QF/07/MRO-02","status":"COMPLETED","updatedAt":"2026-12-15","updatedBy":"Mr.K.G.Mohanasundaram","comments":"Feasibility verified feasible for Twin-Spindle CNC Line-02."},{"key":"RISK_ANALYSIS","label":"Risk Analysis","formCode":"QF/07/MKT-14","status":"COMPLETED","updatedAt":"2026-12-18","updatedBy":"Mr.K.G.Mohanasundaram","comments":"Overall Risk Level L acceptable with gauge R&R and runout SPC checks."},{"key":"CHANGE_CHECKLIST","label":"Change Tracking","formCode":"QF/07/MRO-03","status":"IN_PROGRESS","updatedAt":"2026-12-21","updatedBy":"CFT Team (CFT Members)","comments":"Checklist partially updated by CFT Team — awaiting Tooling & Control Plan sign-off entries."},{"key":"TIMING_PLAN","label":"Timing Plan","formCode":"QF/07/MKT-08","status":"PENDING"},{"key":"PTR","label":"PTR Initiation","formCode":"QF/07/MRO-16","status":"PENDING"},{"key":"PPAP","label":"PPAP Initiation","formCode":"QF/07/MRO-05","status":"PENDING"},{"key":"CLOSEOUT_SOPS","label":"Update SOPs & Controls","formCode":"QF/07/MRO-03","status":"PENDING"},{"key":"CLOSURE","label":"Plant Head Approval","formCode":"QF/07/MRO-15","status":"PENDING"}]', N'[{"id":"doc-seed-partial-1","name":"SA-BD-2180_001_01_Initial_Requisition.pdf","category":"Generated Form","formType":"PCRF (QF/07/MRO-15)","uploadedBy":"Mr.P.Sanaulla","uploadedDate":"2026-12-10","revision":"Rev 01"},{"id":"doc-seed-partial-2","name":"SA-BD-2180_Feasibility_Approved.pdf","category":"Approval Document","formType":"Feasibility Report (QF/07/MRO-02)","uploadedBy":"Mr.K.G.Mohanasundaram","uploadedDate":"2026-12-15","revision":"Rev 01"}]', N'[{"id":"act-partial-4","timestamp":"2026-12-21T10:15:00.000Z","actorName":"CFT Team (CFT Members)","actorRole":"CFT","action":"Updated 04 Change Tracking Sheet (PFMEA & Tooling items saved)","stage":"Change Tracking (Checklist)","comments":"Fixture verification and work instruction updates in progress."},{"id":"act-partial-3","timestamp":"2026-12-18T15:30:00.000Z","actorName":"Mr.K.G.Mohanasundaram","actorRole":"CFT_LEADER","action":"Approved 03 Risk Analysis — Advanced to 04 Change Tracking","stage":"Risk Analysis","comments":"Low risk confirmed with shift-start master arbor check."},{"id":"act-partial-2","timestamp":"2026-12-15T11:40:00.000Z","actorName":"Mr.K.G.Mohanasundaram","actorRole":"CFT_LEADER","action":"CFT Gate 1 (Feasible? = Yes) — Approved 02 Feasibility Report","stage":"Feasibility Report","comments":"CNC Line-02 capability verified feasible."},{"id":"act-partial-1","timestamp":"2026-12-10T09:00:00.000Z","actorName":"Mr.P.Sanaulla","actorRole":"EMPLOYEE","action":"Raised Change Request SA-BD-2180/001/01","stage":"Process Change Requisition","comments":"Optimize CNC roughing & collet fixture for lower brake disc runout."}]')
 ) AS src (id, pcrfNo, companyId, companyName, title, priority, createdBy, createdByEmployeeId, dueDate, currentStage, stagePhase, cftMemberReviewJson, overallStatus, workflowJson, documentsJson, activityHistoryJson)
 ON target.id = src.id OR target.pcrfNo = src.pcrfNo
 WHEN MATCHED THEN UPDATE SET
@@ -1793,7 +1621,7 @@ GO
 MERGE dbo.Form1_PCRF AS target
 USING (VALUES
   (N'pcrf-seed-planthead', N'SA-WH-5120/001/01', N'{"pcrfNo":"SA-WH-5120/001/01","requisitionBy":"Mr.P.Sanaulla","requisitionerSign":"Mr.P.Sanaulla (2026-11-28)","department":"Machining Process","requisitionerHodSign":"Mr.K.G.Mohanasundaram (2026-12-01)","date":"2026-11-28","customer":"Maruti Suzuki India Ltd.","partName":"Front Wheel Hub Assembly","partNo":"SA-WH-5120","classifications":["Man","Machine","Material","Method"],"changeType":"Process & Product","facilityScope":"Machine Shop","particularsRows":[{"id":"part-1798048548403","particulars":"Zero-Point Hydraulic Fixture & Multi-Spindle PCD Head Implementation","customParticular":"","currentStatus":"Sequential single-spindle drilling (62s cycle, PCD Cpk 1.38); manual mechanical clamping.","changeRequired":"Hydraulic zero-point fixture + 5-spindle simultaneous PCD drill head (48s cycle, target Cpk >= 1.67).","targetFacility":"M"}],"reasonForChange":"Implement multi-spindle PCD drilling head with zero-point hydraulic clamping to improve wheel stud PCD true position to <= 0.035mm and reduce cycle time by 14 seconds per hub.","reasonFacilityApplicable":"Machine Shop","cftCommentsFoundry":"","cftFoundryFeasibility":"Pending","cftLeaderFoundrySign":"","cftLeaderFoundryDate":"","foundryApprovalStatus":"Pending","foundryCftMemberStatus":"Pending","foundryCftMemberSign":"","foundryCftMemberDate":"","foundryCftMemberComments":"","foundryCftMemberApprovals":[],"cftCommentsMachineShop":"Approved — 5-spindle PCD drilling head & hydraulic fixture delivered Cpk 1.78 in PTR & PPAP.","cftMachineShopFeasibility":"Feasible","cftLeaderMachineShopSign":"Mr.K.G.Mohanasundaram","cftLeaderMachineShopDate":"2026-12-01","machineShopApprovalStatus":"Approved","machineShopCftMemberStatus":"Recommended","machineShopCftMemberSign":"Mr.R.Samidurai, Mr.S.Periyasamy (2026-12-01)","machineShopCftMemberDate":"2026-12-01","machineShopCftMemberComments":"Fixture ergonomics, hydraulic interlock, and CMM true-position verified.","machineShopCftMemberApprovals":[{"reviewerId":"MACH_REV_1","reviewerName":"Mr.R.Samidurai","reviewedAt":"2026-12-01","comments":"Drilling head torque and cycle time verified."},{"reviewerId":"MACH_REV_2","reviewerName":"Mr.S.Periyasamy","reviewedAt":"2026-12-01","comments":"Zero-point datum alignment confirmed."}],"internalApprovalStatus":"Pending","internalApprovalOtherText":"","approvingAuthority":"Plant Head","approvingAuthoritySign":"","plantHeadApproval":"Pending","plantHeadSign":"","customerCommunicationDetail":"ECN-MSIL-5120-01 approved by Maruti Suzuki Vendor Development & SQA on 2026-12-19.","changeReflectionInSOP":true,"sopDocumentRef":"SOP-MSH-5120-R02 / CP-MSH-5120-04","forwardedTo":"Plant Head — Final Approval & Sign-Off"}'),
-  (N'pcrf-seed-partial', N'SA-BD-2180/001/01', N'{"pcrfNo":"SA-BD-2180/001/01","requisitionBy":"Mr.P.Sanaulla","requisitionerSign":"Mr.P.Sanaulla (2026-12-10)","department":"Machining Process","requisitionerHodSign":"Mr.K.G.Mohanasundaram (2026-12-12)","date":"2026-12-10","customer":"Tata Motors Ltd.","partName":"Ventilated Front Brake Disc","partNo":"SA-BD-2180","classifications":["Machine","Method"],"changeType":"Process","facilityScope":"Machine Shop","particularsRows":[{"id":"part-1798048548401","particulars":"CNC Turning Fixture & Cutting Parameter Modification","customParticular":"","currentStatus":"Twin-spindle VTL Op-10 using single-point CBN insert with 0.28 mm/rev feed; lateral runout averaging 0.032mm.","changeRequired":"Upgrade to balanced collet chuck fixture and adopt ceramic-CBN wiper insert geometry at 0.22 mm/rev.","targetFacility":"M"}],"reasonForChange":"Reduce friction-face lateral runout below 0.025mm and optimize twin-spindle CNC roughing feed rate to eliminate chatter marks during brake disc finish facing.","reasonFacilityApplicable":"Machine Shop","cftCommentsFoundry":"","cftFoundryFeasibility":"Pending","cftLeaderFoundrySign":"","cftLeaderFoundryDate":"","foundryApprovalStatus":"Pending","foundryCftMemberStatus":"Pending","foundryCftMemberSign":"","foundryCftMemberDate":"","foundryCftMemberComments":"","foundryCftMemberApprovals":[],"cftCommentsMachineShop":"Approved for Op-10 balanced chuck & wiper insert process validation.","cftMachineShopFeasibility":"Feasible","cftLeaderMachineShopSign":"Mr.K.G.Mohanasundaram","cftLeaderMachineShopDate":"2026-12-12","machineShopApprovalStatus":"Approved","machineShopCftMemberStatus":"Recommended","machineShopCftMemberSign":"Mr.R.Samidurai, Mr.S.Periyasamy (2026-12-11)","machineShopCftMemberDate":"2026-12-11","machineShopCftMemberComments":"Machining datum repeatability and clamping force verified.","machineShopCftMemberApprovals":[{"reviewerId":"MACH_REV_1","reviewerName":"Mr.R.Samidurai","reviewedAt":"2026-12-11","comments":"Fixture concentricity and spindle RPM limits validated."},{"reviewerId":"MACH_REV_2","reviewerName":"Mr.S.Periyasamy","reviewedAt":"2026-12-11","comments":"Surface finish Ra and DTV measurement plan confirmed feasible."}],"internalApprovalStatus":"Pending","internalApprovalOtherText":"","approvingAuthority":"","approvingAuthoritySign":"","plantHeadApproval":"Pending","plantHeadSign":"","customerCommunicationDetail":"Customer SQA notified of Op-10 fixture upgrade and process capability improvement.","changeReflectionInSOP":false,"sopDocumentRef":"WI-MSH-2180-OP10","forwardedTo":"Machine Shop CFT Members → Machine Shop CFT Leader"}')
+  (N'pcrf-seed-partial', N'SA-BD-2180/001/01', N'{"pcrfNo":"SA-BD-2180/001/01","requisitionBy":"Mr.P.Sanaulla","requisitionerSign":"Mr.P.Sanaulla (2026-12-10)","department":"Machining Process","requisitionerHodSign":"Mr.K.G.Mohanasundaram (2026-12-12)","date":"2026-12-10","customer":"Tata Motors Ltd.","partName":"Ventilated Front Brake Disc","partNo":"SA-BD-2180","classifications":["Machine","Method"],"changeType":"Process","facilityScope":"Machine Shop","particularsRows":[{"id":"part-1798048548401","particulars":"CNC Turning Fixture & Cutting Parameter Modification","customParticular":"","currentStatus":"Twin-spindle VTL Op-10 using single-point CBN insert with 0.28 mm/rev feed; lateral runout averaging 0.032mm.","changeRequired":"Upgrade to balanced collet chuck fixture and adopt ceramic-CBN wiper insert geometry at 0.22 mm/rev.","targetFacility":"M"}],"reasonForChange":"Reduce friction-face lateral runout below 0.025mm and optimize twin-spindle CNC roughing feed rate to eliminate chatter marks during brake disc finish facing.","reasonFacilityApplicable":"Machine Shop","cftCommentsFoundry":"","cftFoundryFeasibility":"Pending","cftLeaderFoundrySign":"","cftLeaderFoundryDate":"","foundryApprovalStatus":"Pending","foundryCftMemberStatus":"Pending","foundryCftMemberSign":"","foundryCftMemberDate":"","foundryCftMemberComments":"","foundryCftMemberApprovals":[],"cftCommentsMachineShop":"Approved for Op-10 balanced chuck & wiper insert process validation.","cftMachineShopFeasibility":"Feasible","cftLeaderMachineShopSign":"Mr.K.G.Mohanasundaram","cftLeaderMachineShopDate":"2026-12-12","machineShopApprovalStatus":"Approved","machineShopCftMemberStatus":"Recommended","machineShopCftMemberSign":"Mr.R.Samidurai, Mr.S.Periyasamy (2026-12-11)","machineShopCftMemberDate":"2026-12-11","machineShopCftMemberComments":"Machining datum repeatability and clamping force verified.","machineShopCftMemberApprovals":[{"reviewerId":"MACH_REV_1","reviewerName":"Mr.R.Samidurai","reviewedAt":"2026-12-11","comments":"Fixture concentricity and spindle RPM limits validated."},{"reviewerId":"MACH_REV_2","reviewerName":"Mr.S.Periyasamy","reviewedAt":"2026-12-11","comments":"Surface finish Ra and DTV measurement plan confirmed feasible."}],"internalApprovalStatus":"Pending","internalApprovalOtherText":"","approvingAuthority":"","approvingAuthoritySign":"","plantHeadApproval":"Pending","plantHeadSign":"","customerCommunicationDetail":"Customer SQA notified of Op-10 fixture upgrade and process capability improvement.","changeReflectionInSOP":false,"sopDocumentRef":"WI-MSH-2180-OP10","forwardedTo":"Machine Shop CFT Leader"}')
 ) AS src (pcrfId, pcrfNo, formDataJson)
 ON target.pcrfId = src.pcrfId
 WHEN MATCHED THEN UPDATE SET target.pcrfNo = src.pcrfNo, target.formDataJson = src.formDataJson, target.updatedAt = SYSUTCDATETIME()
@@ -1878,7 +1706,7 @@ GO
 MERGE dbo.Notifications AS target
 USING (VALUES
   (N'notif-seed-planthead', N'Approval Required', N'All Forms Completed — Plant Head Final Approval Required', N'All forms (Forms 1–7) and SOP updates (SOP-MSH-5120-R02) are complete for SA-WH-5120/001/01. Routed to Plant Head for final approval & signature.', N'pcrf-seed-planthead', N'SA-WH-5120/001/01', N'["PLANT_HEAD","ADMIN"]', 0),
-  (N'notif-seed-partial', N'New Task Assigned', N'Stage In Progress: 04 Change Tracking Sheet', N'SA-BD-2180/001/01 passed Feasibility and Risk Analysis. Complete remaining Change Tracking checklist items and submit for CFT approval.', N'pcrf-seed-partial', N'SA-BD-2180/001/01', N'["EMPLOYEE","CFT_LEADER","ADMIN"]', 0)
+  (N'notif-seed-partial', N'New Task Assigned', N'CFT Team Action: 04 Change Tracking Sheet', N'SA-BD-2180/001/01 passed Feasibility and Risk Analysis. CFT Team should complete remaining Change Tracking checklist items and submit for CFT Leader approval.', N'pcrf-seed-partial', N'SA-BD-2180/001/01', N'["CFT","CFT_LEADER","ADMIN"]', 0)
 ) AS src (id, type, title, message, pcrfId, pcrfNo, targetRolesJson, isRead)
 ON target.id = src.id
 WHEN MATCHED THEN UPDATE SET target.type = src.type, target.title = src.title, target.message = src.message, target.pcrfId = src.pcrfId, target.pcrfNo = src.pcrfNo, target.targetRolesJson = src.targetRolesJson, target.isRead = src.isRead
@@ -1899,7 +1727,7 @@ GO
 -- SECTION 7: VERIFICATION & HEALTH CHECK QUERIES
 -- ============================================================================
 
--- 7.1 Verify All 43 Active Portal Login Accounts (Incl. 15 CFT Reviewers)
+-- 7.1 Verify All 29 Active Portal Login Accounts (Incl. Single CFT Team Login)
 SELECT
   employeeId,
   username,

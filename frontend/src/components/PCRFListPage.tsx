@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -19,6 +19,10 @@ import { PageHeader } from './ui/PageHeader';
 import { EmptyState } from './ui/EmptyState';
 import { AppTooltip } from './ui/Tooltip';
 import { getEffectiveStagePhase, WORKFLOW_STAGE_ORDER } from '../utils/workflow';
+import {
+  useJQueryDynamicAlignment,
+  type ColumnAlignSpec,
+} from '../utils/jqueryDynamicAlign';
 
 interface PCRFListPageProps {
   pcrfs: ChangeRequestRecord[];
@@ -35,6 +39,17 @@ interface PCRFListPageProps {
 type SortField = 'pcrfNo' | 'partName' | 'currentStage' | 'overallStatus' | 'dueDate';
 type SortDir = 'asc' | 'desc';
 
+const PCRF_TABLE_COLUMNS: ColumnAlignSpec[] = [
+  { key: 'pcrfNo', weight: 1.0, minPx: 164, maxPx: 194 },
+  { key: 'partCustomer', weight: 2.8, minPx: 148 },
+  { key: 'typeFacility', weight: 1.1, minPx: 108, maxPx: 162 },
+  { key: 'department', weight: 1.0, minPx: 96, maxPx: 146 },
+  { key: 'currentStage', weight: 1.4, minPx: 134, maxPx: 205 },
+  { key: 'status', weight: 0.9, minPx: 114, maxPx: 146 },
+  { key: 'dueDate', weight: 0.7, minPx: 94, maxPx: 118 },
+  { key: 'action', weight: 0.45, minPx: 92, maxPx: 108 },
+];
+
 export function PCRFListPage({
   pcrfs,
   departments = [],
@@ -45,6 +60,7 @@ export function PCRFListPage({
   onOpenPCRF,
   onCreateNew,
 }: PCRFListPageProps) {
+  const tableWrapperRef = useRef<HTMLDivElement>(null);
   const [localSearch, setLocalSearch] = useState(searchQuery);
   const [notViewedOnly, setNotViewedOnly] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -181,13 +197,19 @@ export function PCRFListPage({
   ]);
 
   function renderSortIcon(field: SortField) {
-    if (sortField !== field) return <ArrowUpDown className="w-3 h-3 text-[#9CA3AF]" />;
+    if (sortField !== field) return <ArrowUpDown className="w-3 h-3 text-[#9CA3AF] shrink-0" />;
     return sortDir === 'asc' ? (
-      <ArrowUp className="w-3 h-3 text-[#F28C00]" />
+      <ArrowUp className="w-3 h-3 text-[#F28C00] shrink-0" />
     ) : (
-      <ArrowDown className="w-3 h-3 text-[#F28C00]" />
+      <ArrowDown className="w-3 h-3 text-[#F28C00] shrink-0" />
     );
   }
+
+  useJQueryDynamicAlignment(tableWrapperRef, PCRF_TABLE_COLUMNS, [
+    filteredAndSorted.length,
+    sortField,
+    sortDir,
+  ]);
 
   return (
     <div className="space-y-6">
@@ -404,39 +426,39 @@ export function PCRFListPage({
 
       {/* Data Table */}
       <div className="surface-card overflow-hidden">
-        <div className="overflow-x-auto no-scrollbar">
+        <div ref={tableWrapperRef} className="overflow-x-auto no-scrollbar">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider whitespace-nowrap">
-                <th className="h-11 px-5">
+                <th className="h-11 px-4">
                   <button
                     type="button"
                     onClick={() => toggleSort('pcrfNo')}
-                    className="inline-flex items-center gap-1.5 hover:text-[#222222] cursor-pointer uppercase whitespace-nowrap"
+                    className="inline-flex items-center gap-2 hover:text-[#222222] cursor-pointer uppercase whitespace-nowrap max-w-full"
                   >
-                    <span>PCRF No.</span>
+                    <span className="truncate">PCRF No.</span>
                     {renderSortIcon('pcrfNo')}
                   </button>
                 </th>
-                <th className="h-11 px-4 min-w-[230px]">
+                <th className="h-11 px-4">
                   <button
                     type="button"
                     onClick={() => toggleSort('partName')}
-                    className="inline-flex items-center gap-1.5 hover:text-[#222222] cursor-pointer uppercase whitespace-nowrap"
+                    className="inline-flex items-center gap-2 hover:text-[#222222] cursor-pointer uppercase whitespace-nowrap max-w-full"
                   >
-                    <span>Part &amp; Customer</span>
+                    <span className="truncate">Part &amp; Customer</span>
                     {renderSortIcon('partName')}
                   </button>
                 </th>
-                <th className="h-11 px-4 whitespace-nowrap">Type / Facility</th>
-                <th className="h-11 px-4 whitespace-nowrap">Department</th>
+                <th className="h-11 px-4 whitespace-nowrap truncate">Type / Facility</th>
+                <th className="h-11 px-4 whitespace-nowrap truncate">Department</th>
                 <th className="h-11 px-4 whitespace-nowrap">
                   <button
                     type="button"
                     onClick={() => toggleSort('currentStage')}
-                    className="inline-flex items-center gap-1.5 hover:text-[#222222] cursor-pointer uppercase whitespace-nowrap"
+                    className="inline-flex items-center gap-2 hover:text-[#222222] cursor-pointer uppercase whitespace-nowrap max-w-full"
                   >
-                    <span>Current Stage</span>
+                    <span className="truncate">Current Stage</span>
                     {renderSortIcon('currentStage')}
                   </button>
                 </th>
@@ -444,9 +466,9 @@ export function PCRFListPage({
                   <button
                     type="button"
                     onClick={() => toggleSort('overallStatus')}
-                    className="inline-flex items-center gap-1.5 hover:text-[#222222] cursor-pointer uppercase whitespace-nowrap"
+                    className="inline-flex items-center gap-2 hover:text-[#222222] cursor-pointer uppercase whitespace-nowrap max-w-full"
                   >
-                    <span>Status</span>
+                    <span className="truncate">Status</span>
                     {renderSortIcon('overallStatus')}
                   </button>
                 </th>
@@ -454,13 +476,13 @@ export function PCRFListPage({
                   <button
                     type="button"
                     onClick={() => toggleSort('dueDate')}
-                    className="inline-flex items-center gap-1.5 hover:text-[#222222] cursor-pointer uppercase whitespace-nowrap"
+                    className="inline-flex items-center gap-2 hover:text-[#222222] cursor-pointer uppercase whitespace-nowrap max-w-full"
                   >
-                    <span>Due Date</span>
+                    <span className="truncate">Due Date</span>
                     {renderSortIcon('dueDate')}
                   </button>
                 </th>
-                <th className="h-11 px-5 text-right whitespace-nowrap">Action</th>
+                <th className="h-11 px-4 text-right whitespace-nowrap">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E5E7EB] text-sm">
@@ -501,40 +523,55 @@ export function PCRFListPage({
                       onClick={() => onOpenPCRF(p.id)}
                       className="group ux-row-hover cursor-pointer"
                     >
-                      <td className="py-3.5 px-5 font-mono text-xs font-bold text-[#222222] whitespace-nowrap tabular-nums">
-                        <span className="inline-flex items-center gap-2">
+                      <td className="py-4 px-4 font-mono text-xs font-bold text-[#222222] whitespace-nowrap tabular-nums">
+                        <span className="inline-flex items-center gap-2 max-w-full">
                           {!viewedSet.has(p.id) && (
                             <span
                               title="Not Viewed"
                               className="w-2 h-2 rounded-full bg-[#F28C00] shrink-0"
                             />
                           )}
-                          <span>{p.pcrfNo}</span>
+                          <span className="truncate">{p.pcrfNo}</span>
                         </span>
                       </td>
-                      <td className="py-3.5 px-4 max-w-[300px]">
-                        <p className="font-semibold text-[#222222] group-hover:text-[#D97706] transition-colors truncate">
+                      <td className="py-4 px-4 min-w-0">
+                        <p
+                          title={p.form1.partName}
+                          className="font-semibold text-[#222222] group-hover:text-[#D97706] transition-colors truncate"
+                        >
                           {p.form1.partName}
                         </p>
-                        <p className="text-xs text-[#606770] mt-0.5 truncate">
+                        <p
+                          title={`${p.form1.partNo} · ${customerDisplay}`}
+                          className="text-xs text-[#606770] mt-0.5 truncate"
+                        >
                           <span className="font-mono">{p.form1.partNo}</span> · {customerDisplay}
                         </p>
                       </td>
-                      <td className="py-3.5 px-4 text-xs text-[#222222] whitespace-nowrap">
-                        <span>{p.form1.changeType}</span>
-                        <span className="text-[#606770]"> · {p.form1.facilityScope}</span>
+                      <td className="py-4 px-4 text-xs min-w-0">
+                        <p className="font-medium text-[#222222] leading-snug" title={p.form1.changeType}>
+                          {p.form1.changeType}
+                        </p>
+                        <p className="text-[11px] text-[#606770] mt-0.5 truncate" title={p.form1.facilityScope}>
+                          {p.form1.facilityScope}
+                        </p>
                       </td>
-                      <td className="py-3.5 px-4 text-xs text-[#606770] whitespace-nowrap">
-                        {p.form1.department}
+                      <td className="py-4 px-4 text-xs text-[#606770] min-w-0">
+                        <span className="block leading-snug" title={p.form1.department}>
+                          {p.form1.department}
+                        </span>
                       </td>
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        <p className="text-xs font-semibold text-[#222222]">
+                      <td className="py-4 px-4 min-w-0">
+                        <p
+                          title={`${stageObj?.stageNumber ? `${stageObj.stageNumber} · ` : ''}${stageObj?.label || p.currentStage}`}
+                          className="text-xs font-semibold text-[#222222] truncate"
+                        >
                           {stageObj?.stageNumber ? `${stageObj.stageNumber} · ` : ''}
                           {stageObj?.label || p.currentStage}
                         </p>
                         {isOpen && (
                           <p
-                            className={`text-[11px] font-medium mt-0.5 ${
+                            className={`text-[11px] font-medium mt-0.5 truncate ${
                               p.currentStage === 'CLOSURE' || phase === 'FILLING'
                                 ? 'text-[#D97706]'
                                 : 'text-[#606770]'
@@ -543,17 +580,17 @@ export function PCRFListPage({
                             {p.currentStage === 'CLOSURE'
                               ? 'Awaiting Plant Head Approval'
                               : phase === 'FILLING'
-                                ? 'Filling Form'
-                                : phase === 'CFT_MEMBER_REVIEW'
-                                  ? 'CFT Member Review'
-                                  : 'Awaiting Approval'}
+                                ? p.currentStage === 'PCRF'
+                                  ? 'With Initiator (Revision)'
+                                  : 'With CFT Team (Form Entry)'
+                                : 'Awaiting CFT Leader Approval'}
                           </p>
                         )}
                       </td>
-                      <td className="py-3.5 px-4 whitespace-nowrap">
+                      <td className="py-4 px-4 whitespace-nowrap">
                         <StatusText status={p.overallStatus} />
                       </td>
-                      <td className="py-3.5 px-4 font-mono text-xs tabular-nums whitespace-nowrap">
+                      <td className="py-4 px-4 font-mono text-xs tabular-nums whitespace-nowrap">
                         <span className={isOverdue ? 'font-semibold text-[#DC2626]' : 'text-[#606770]'}>
                           {p.dueDate}
                         </span>
@@ -563,7 +600,7 @@ export function PCRFListPage({
                           </span>
                         )}
                       </td>
-                      <td className="py-3.5 px-5 text-right whitespace-nowrap">
+                      <td className="py-4 px-4 text-right whitespace-nowrap">
                         <button
                           type="button"
                           onClick={(e) => {

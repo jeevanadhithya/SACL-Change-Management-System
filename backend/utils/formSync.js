@@ -34,29 +34,46 @@ const STAGE_APPROVER_ROLES = {
   CLOSURE: ['PLANT_HEAD', 'ADMIN'],
 };
 
-function doesStageRequireInitiatorInput(stageKey) {
-  return [
-    'FEASIBILITY',
-    'RISK_ANALYSIS',
-    'CHANGE_CHECKLIST',
-    'TIMING_PLAN',
-    'PTR',
-    'PPAP',
-    'CLOSEOUT_SOPS',
-  ].includes(stageKey);
+function getStageFillerRole(stageKey) {
+  if (stageKey === 'PCRF') return 'INITIATOR';
+  if (
+    [
+      'FEASIBILITY',
+      'RISK_ANALYSIS',
+      'CHANGE_CHECKLIST',
+      'TIMING_PLAN',
+      'PTR',
+      'PPAP',
+      'CLOSEOUT_SOPS',
+    ].includes(stageKey)
+  ) {
+    return 'CFT';
+  }
+  return null;
 }
 
-function doesStageRequireCftMemberReview(stageKey) {
-  return stageKey !== 'CLOSURE';
+function doesStageRequireInitiatorInput(stageKey) {
+  return getStageFillerRole(stageKey) === 'INITIATOR';
+}
+
+function doesStageRequireCftInput(stageKey) {
+  return getStageFillerRole(stageKey) === 'CFT';
+}
+
+function doesStageRequireFormInput(stageKey) {
+  return getStageFillerRole(stageKey) === 'CFT';
+}
+
+function doesStageRequireCftMemberReview(_stageKey) {
+  return false;
 }
 
 function getEffectiveStagePhase(record) {
-  if (
-    record?.stagePhase === 'FILLING' ||
-    record?.stagePhase === 'CFT_MEMBER_REVIEW' ||
-    record?.stagePhase === 'AWAITING_APPROVAL'
-  ) {
+  if (record?.stagePhase === 'FILLING' || record?.stagePhase === 'AWAITING_APPROVAL') {
     return record.stagePhase;
+  }
+  if (record?.stagePhase === 'CFT_MEMBER_REVIEW') {
+    return 'AWAITING_APPROVAL';
   }
   if (record?.overallStatus === 'Returned' || record?.overallStatus === 'Draft') {
     return 'FILLING';
@@ -115,7 +132,7 @@ function getStageApproverLabel(stageKey, facilityScope) {
     case 'RISK_ANALYSIS':
       return 'CFT Leader (Risk Review)';
     case 'CHANGE_CHECKLIST':
-      return 'CFT Leader / HOD';
+      return 'CFT Leader';
     case 'TIMING_PLAN':
       return 'CFT Leader';
     case 'PTR':
@@ -123,51 +140,12 @@ function getStageApproverLabel(stageKey, facilityScope) {
     case 'PPAP':
       return 'CFT Leader (PPAP Gate)';
     case 'CLOSEOUT_SOPS':
-      return 'CFT Leader / HOD Verification';
+      return 'CFT Leader Verification';
     case 'CLOSURE':
       return 'Plant Head (Final Approval)';
     default:
       return 'Approving Authority';
   }
-}
-
-function canUserEditStageForm(user, record, formKey) {
-  if (!user || !record) return false;
-  if (record.overallStatus === 'Closed' || record.overallStatus === 'Rejected') {
-    return user.role === 'ADMIN';
-  }
-  if (user.role === 'ADMIN') return true;
-  const phase = getEffectiveStagePhase(record);
-  const activeFormKey = getStageFormKey(record.currentStage);
-
-  if (user.role === 'EMPLOYEE' || user.role === 'COMPANY') {
-    return isInitiatorOwner(user, record) && phase === 'FILLING' && activeFormKey === formKey;
-  }
-  return false;
-}
-
-function canUserSubmitStageForApproval(user, record) {
-  if (!user || !record) return false;
-  if (record.overallStatus === 'Closed' || record.overallStatus === 'Rejected') {
-    return false;
-  }
-  if (getEffectiveStagePhase(record) !== 'FILLING') {
-    return false;
-  }
-  if (user.role === 'ADMIN') return true;
-  if (user.role === 'COMPANY' || user.role === 'EMPLOYEE') {
-    return isInitiatorOwner(user, record);
-  }
-  return false;
-}
-
-function canUserReviewCftTrack(user, track) {
-  if (!user) return false;
-  if (user.role === 'ADMIN') return true;
-  if (user.role !== 'CFT') return false;
-  if (user.facility === 'Foundry') return track === 'Foundry';
-  if (user.facility === 'Machine Shop') return track === 'Machine Shop';
-  return true;
 }
 
 function canUserApproveFacilityTrack(user, track) {
@@ -183,6 +161,92 @@ function canUserApproveFacilityTrack(user, track) {
     if (user.facility === 'Machine Shop') return track === 'Machine Shop';
     return true;
   }
+  return false;
+}
+
+function getRequiredTracksFromForm1(form1) {
+  const scope = form1?.facilityScope;
+  if (scope === 'Foundry') return ['Foundry'];
+  if (scope === 'Machine Shop') return ['Machine Shop'];
+  return ['Foundry', 'Machine Shop'];
+}
+
+function getTrackApprovalStatusFromForm1(form1, track) {
+  if (!form1) return 'Pending';
+  if (track === 'Foundry') {
+    if (form1.foundryApprovalStatus) return form1.foundryApprovalStatus;
+    if (form1.cftFoundryFeasibility === 'Feasible' && form1.cftLeaderFoundrySign) return 'Approved';
+    if (form1.cftFoundryFeasibility === 'Not Feasible') return 'Rejected';
+    return 'Pending';
+  }
+  if (form1.machineShopApprovalStatus) return form1.machineShopApprovalStatus;
+  if (form1.cftMachineShopFeasibility === 'Feasible' && form1.cftLeaderMachineShopSign) return 'Approved';
+  if (form1.cftMachineShopFeasibility === 'Not Feasible') return 'Rejected';
+  return 'Pending';
+}
+
+function canUserEditStageForm(user, record, formKey) {
+  if (!user || !record) return false;
+  if (record.overallStatus === 'Closed' || record.overallStatus === 'Rejected') {
+    return user.role === 'ADMIN';
+  }
+  if (user.role === 'ADMIN') return true;
+  const phase = getEffectiveStagePhase(record);
+  const activeFormKey = getStageFormKey(record.currentStage);
+  if (!activeFormKey || activeFormKey !== formKey) return false;
+
+  if (phase === 'FILLING') {
+    const fillerRole = getStageFillerRole(record.currentStage);
+    if (fillerRole === 'INITIATOR') {
+      return isInitiatorOwner(user, record);
+    }
+    if (fillerRole === 'CFT') {
+      return user.role === 'CFT';
+    }
+    return false;
+  }
+
+  if (phase === 'AWAITING_APPROVAL') {
+    const allowedRoles = STAGE_APPROVER_ROLES[record.currentStage] || ['ADMIN'];
+    if (!allowedRoles.includes(user.role)) return false;
+    if (record.currentStage === 'PCRF') {
+      const pendingTracks = getRequiredTracksFromForm1(record.form1).filter(
+        (t) => getTrackApprovalStatusFromForm1(record.form1, t) !== 'Approved',
+      );
+      if (pendingTracks.length === 0) {
+        return (
+          canUserApproveFacilityTrack(user, 'Foundry') ||
+          canUserApproveFacilityTrack(user, 'Machine Shop')
+        );
+      }
+      return pendingTracks.some((t) => canUserApproveFacilityTrack(user, t));
+    }
+    return true;
+  }
+
+  return false;
+}
+
+function canUserSubmitStageForApproval(user, record) {
+  if (!user || !record) return false;
+  if (record.overallStatus === 'Closed' || record.overallStatus === 'Rejected') {
+    return false;
+  }
+  if (getEffectiveStagePhase(record) !== 'FILLING') {
+    return false;
+  }
+  if (user.role === 'ADMIN') return true;
+  const fillerRole = getStageFillerRole(record.currentStage);
+  if (fillerRole === 'INITIATOR') {
+    return (user.role === 'COMPANY' || user.role === 'EMPLOYEE') && isInitiatorOwner(user, record);
+  }
+  if (fillerRole === 'CFT') {
+    return user.role === 'CFT';
+  }
+  return false;
+}
+
+function canUserReviewCftTrack(_user, _track) {
   return false;
 }
 
@@ -362,7 +426,10 @@ module.exports = {
   STAGE_ORDER,
   STAGE_LABELS,
   STAGE_APPROVER_ROLES,
+  getStageFillerRole,
   doesStageRequireInitiatorInput,
+  doesStageRequireCftInput,
+  doesStageRequireFormInput,
   doesStageRequireCftMemberReview,
   getEffectiveStagePhase,
   getStageFormKey,

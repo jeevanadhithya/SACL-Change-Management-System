@@ -87,8 +87,12 @@ test('RBAC role helpers and Bearer token extraction enforce strict role boundari
   assert.equal(hasRequiredRole('HOD', RBAC_ROLES.ADMIN_ONLY), false);
   assert.equal(hasRequiredRole('EMPLOYEE', RBAC_ROLES.PCRF_CREATORS), true);
   assert.equal(hasRequiredRole('CFT', RBAC_ROLES.PCRF_CREATORS), false);
+  assert.equal(hasRequiredRole('CFT', RBAC_ROLES.CFT_TEAM_FILLERS), true);
+  assert.equal(hasRequiredRole('EMPLOYEE', RBAC_ROLES.CFT_TEAM_FILLERS), false);
   assert.equal(canApproveStageForRole('PLANT_HEAD', 'CLOSURE'), true);
   assert.equal(canApproveStageForRole('EMPLOYEE', 'CLOSURE'), false);
+  assert.equal(canApproveStageForRole('CFT', 'PCRF'), false);
+  assert.equal(canApproveStageForRole('CFT', 'FEASIBILITY'), false);
   assert.equal(hasRequiredRole('COMPANY', RBAC_ROLES.PCRF_CREATORS), true);
   assert.equal(hasRequiredRole('COMPANY', RBAC_ROLES.ADMIN_ONLY), false);
   assert.equal(canApproveStageForRole('COMPANY', 'PCRF'), false);
@@ -135,7 +139,7 @@ test('Password change RBAC boundary restricts access strictly to ADMIN across al
   }
 });
 
-test('Seeded users contain Admin, Approvers, Authoriser, 20 exact Initiators, 2 division CFT Member logins, 26 Reviewers, and strictly 1 login per company', () => {
+test('Seeded users contain Admin, Approvers, Authoriser, 20 exact Initiators, strictly 1 CFT Team login, 26 Reviewers, and strictly 1 login per company', () => {
   const db = buildSeedDatabase();
   const admin = db.users.find((u) => u.employeeId === 'ADM001');
   assert.ok(admin && admin.role === 'ADMIN' && admin.email === 'admin@sakthiauto.com');
@@ -151,31 +155,13 @@ test('Seeded users contain Admin, Approvers, Authoriser, 20 exact Initiators, 2 
 
   assert.equal(hasRequiredRole('CFT_LEADER', RBAC_ROLES.AUDIT_VIEWERS), true);
 
-  // Division CFT Reviewer logins (Foundry: 5 named + 1 division, Machine Shop: 8 named + 1 division = 15)
+  // Strictly one single collaborative CFT Team login (all legacy individual CFT reviewer accounts removed)
   const cftLoginAccounts = db.users.filter((u) => u.role === 'CFT');
-  assert.equal(cftLoginAccounts.length, 15);
-  assert.equal(cftLoginAccounts.filter((u) => u.facility === 'Foundry').length, 6);
-  assert.equal(cftLoginAccounts.filter((u) => u.facility === 'Machine Shop').length, 9);
-  assert.ok(
-    cftLoginAccounts.some(
-      (u) => u.email === 'cft.casting@sakthiauto.com' && u.facility === 'Foundry',
-    ),
-  );
-  assert.ok(
-    cftLoginAccounts.some(
-      (u) => u.email === 'krishnan.vm@sakthiauto.com' && u.facility === 'Foundry',
-    ),
-  );
-  assert.ok(
-    cftLoginAccounts.some(
-      (u) => u.email === 'cft.machining@sakthiauto.com' && u.facility === 'Machine Shop',
-    ),
-  );
-  assert.ok(
-    cftLoginAccounts.some(
-      (u) => u.email === 'samidurai@sakthiauto.com' && u.facility === 'Machine Shop',
-    ),
-  );
+  assert.equal(cftLoginAccounts.length, 1);
+  assert.equal(cftLoginAccounts[0].id, 'u-cft-team');
+  assert.equal(cftLoginAccounts[0].employeeId, 'CFT_TEAM');
+  assert.equal(cftLoginAccounts[0].email, 'cft_team@sakthiauto.com');
+  assert.equal(cftLoginAccounts[0].facility, 'Corporate');
 
   // All 20 Initiators from Slide 1
   const initiators = db.users.filter((u) => u.role === 'EMPLOYEE');

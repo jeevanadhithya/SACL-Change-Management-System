@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Activity,
   Building2,
@@ -51,14 +51,62 @@ import { IconTile, IndustrialImage } from './ui/IndustrialVisual';
 import { notifyError, notifySuccess } from '../utils/notify';
 import { downloadOfficialFormDocument } from '../utils/downloadOfficialForm';
 import {
+  useJQueryDynamicAlignment,
+  type ColumnAlignSpec,
+} from '../utils/jqueryDynamicAlign';
+
+const TASKS_TABLE_COLUMNS: ColumnAlignSpec[] = [
+  { key: 'pcrfNo', weight: 1.0, minPx: 142, maxPx: 184 },
+  { key: 'taskStage', weight: 1.9, minPx: 170 },
+  { key: 'partDept', weight: 2.1, minPx: 170 },
+  { key: 'dueDate', weight: 0.65, minPx: 92, maxPx: 118 },
+  { key: 'status', weight: 0.85, minPx: 102, maxPx: 140 },
+  { key: 'action', weight: 0.55, minPx: 92, maxPx: 120 },
+];
+
+const NOTIFICATIONS_TABLE_COLUMNS: ColumnAlignSpec[] = [
+  { key: 'pcrfNo', weight: 0.9, minPx: 136, maxPx: 176 },
+  { key: 'notification', weight: 3.0, minPx: 220 },
+  { key: 'state', weight: 0.7, minPx: 88, maxPx: 120 },
+  { key: 'dateTime', weight: 1.1, minPx: 148, maxPx: 190 },
+  { key: 'action', weight: 0.5, minPx: 86, maxPx: 108 },
+];
+
+const USERS_TABLE_COLUMNS: ColumnAlignSpec[] = [
+  { key: 'loginId', weight: 1.1, minPx: 132, maxPx: 190 },
+  { key: 'name', weight: 1.8, minPx: 165 },
+  { key: 'organization', weight: 1.3, minPx: 130, maxPx: 210 },
+  { key: 'role', weight: 0.9, minPx: 100, maxPx: 145 },
+  { key: 'changeAccess', weight: 1.1, minPx: 142, maxPx: 172 },
+  { key: 'department', weight: 1.0, minPx: 105, maxPx: 165 },
+  { key: 'facility', weight: 0.8, minPx: 90, maxPx: 135 },
+  { key: 'password', weight: 0.8, minPx: 126, maxPx: 158 },
+];
+
+const COMPANIES_TABLE_COLUMNS: ColumnAlignSpec[] = [
+  { key: 'code', weight: 0.65, minPx: 76, maxPx: 104 },
+  { key: 'company', weight: 2.2, minPx: 180 },
+  { key: 'scope', weight: 1.0, minPx: 112, maxPx: 165 },
+  { key: 'location', weight: 0.9, minPx: 100, maxPx: 155 },
+  { key: 'login', weight: 1.4, minPx: 145, maxPx: 220 },
+  { key: 'parts', weight: 0.8, minPx: 94, maxPx: 140 },
+  { key: 'actions', weight: 0.7, minPx: 108, maxPx: 140 },
+];
+
+const AUDIT_TABLE_COLUMNS: ColumnAlignSpec[] = [
+  { key: 'timestamp', weight: 1.1, minPx: 152, maxPx: 195 },
+  { key: 'actor', weight: 1.2, minPx: 140, maxPx: 210 },
+  { key: 'entity', weight: 0.9, minPx: 124, maxPx: 175 },
+  { key: 'action', weight: 1.1, minPx: 130, maxPx: 205 },
+  { key: 'details', weight: 2.4, minPx: 200 },
+];
+import {
   canUserSubmitStageForApproval,
   createEmptyOfficialFormTemplate,
   getChangeAccessLabel,
-  getDivisionCftMembersLabel,
   getEffectiveStagePhase,
   getStageApproverLabel,
   isRecordPendingApprovalForUser,
-  isRecordPendingCftReviewForUser,
   normalizeChangeAccess,
   partBelongsToCompany,
   WORKFLOW_STAGE_ORDER,
@@ -376,6 +424,7 @@ export function MyTasksPage({
   const [search, setSearch] = useState('');
   const [notViewedOnly, setNotViewedOnly] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const tasksTableRef = useRef<HTMLDivElement>(null);
 
   const viewedSet = useMemo(() => new Set(viewedPcrfIds), [viewedPcrfIds]);
   const todayIso = new Date().toISOString().slice(0, 10);
@@ -385,10 +434,9 @@ export function MyTasksPage({
       const isClosedOrRejected =
         p.overallStatus === 'Closed' || p.overallStatus === 'Rejected';
       const isOverdue = !isClosedOrRejected && Boolean(p.dueDate && p.dueDate < todayIso);
-      const needsCftReview = isRecordPendingCftReviewForUser(user, p);
       const needsApproval = isRecordPendingApprovalForUser(user, p);
       const needsFill = canUserSubmitStageForApproval(user, p);
-      const isActionForUser = needsCftReview || needsApproval || needsFill;
+      const isActionForUser = needsApproval || needsFill;
 
       return p.workflow
         .filter((w) => w.status !== 'PENDING')
@@ -404,7 +452,6 @@ export function MyTasksPage({
             phase,
             isOverdue: isCurrentActive && isOverdue,
             stageActionRequired,
-            needsCftReview: isCurrentActive && needsCftReview,
             needsApproval: isCurrentActive && needsApproval,
             needsFill: isCurrentActive && needsFill,
           };
@@ -466,6 +513,8 @@ export function MyTasksPage({
   ];
 
   const hasFilters = filter !== 'ALL' || notViewedOnly || search.trim() !== '';
+
+  useJQueryDynamicAlignment(tasksTableRef, TASKS_TABLE_COLUMNS, [filteredRows.length, filter]);
 
   return (
     <div className="space-y-6">
@@ -583,16 +632,16 @@ export function MyTasksPage({
       </div>
 
       <div className="surface-card overflow-hidden">
-        <div className="overflow-x-auto no-scrollbar">
+        <div ref={tasksTableRef} className="overflow-x-auto no-scrollbar">
           <table className="w-full text-left border-collapse text-sm">
             <thead>
-              <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
-                <th className="h-10 px-6 whitespace-nowrap">PCRF No.</th>
+              <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider whitespace-nowrap">
+                <th className="h-10 px-4 whitespace-nowrap">PCRF No.</th>
                 <th className="h-10 px-4">Task / Stage</th>
                 <th className="h-10 px-4">Part &amp; Department</th>
                 <th className="h-10 px-4 whitespace-nowrap">Due Date</th>
                 <th className="h-10 px-4 whitespace-nowrap">Status</th>
-                <th className="h-10 px-6 text-right whitespace-nowrap">Action</th>
+                <th className="h-10 px-4 text-right whitespace-nowrap">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E5E7EB]">
@@ -628,14 +677,12 @@ export function MyTasksPage({
                 </tr>
               ) : (
                 filteredRows.map((row, idx) => {
-                  const { pcrf, stage, phase, isOverdue, needsCftReview, needsApproval, needsFill } = row;
+                  const { pcrf, stage, phase, isOverdue, needsApproval, needsFill } = row;
                   const ctaLabel = needsFill
                     ? 'Fill Form'
-                    : needsCftReview
-                      ? 'CFT Review'
-                      : needsApproval
-                        ? 'Review'
-                        : 'Open';
+                    : needsApproval
+                      ? 'Review'
+                      : 'Open';
                   return (
                     <tr
                       key={`${pcrf.id}-${stage.key}-${idx}`}
@@ -658,16 +705,14 @@ export function MyTasksPage({
                         {phase && (
                           <p
                             className={`text-[11px] font-medium mt-0.5 ${
-                              phase === 'FILLING' || phase === 'CFT_MEMBER_REVIEW'
-                                ? 'text-[#D97706]'
-                                : 'text-[#606770]'
+                              phase === 'FILLING' ? 'text-[#D97706]' : 'text-[#606770]'
                             }`}
                           >
                             {phase === 'FILLING'
-                              ? 'Action: Fill & Submit Engineering Form'
-                              : phase === 'CFT_MEMBER_REVIEW'
-                                ? `Awaiting ${getDivisionCftMembersLabel(pcrf.form1.facilityScope)} Review`
-                                : `Awaiting ${getStageApproverLabel(stage.key, pcrf.form1.facilityScope)}`}
+                              ? pcrf.currentStage === 'PCRF'
+                                ? 'Action: Initiator Revision Required'
+                                : 'Action: CFT Team Entry — Fill & Submit to CFT Leader'
+                              : `Awaiting ${getStageApproverLabel(stage.key, pcrf.form1.facilityScope)}`}
                           </p>
                         )}
                       </td>
@@ -706,7 +751,7 @@ export function MyTasksPage({
                             onOpenPCRF(pcrf.id);
                           }}
                           className={`btn-compact ${
-                            needsFill || needsCftReview || needsApproval
+                            needsFill || needsApproval
                               ? 'bg-[#171717] text-white hover:bg-[#F28C00]'
                               : 'border border-[#D1D5DB] bg-white text-[#222222] hover:border-[#F28C00] hover:text-[#D97706]'
                           }`}
@@ -781,6 +826,7 @@ export function NotificationsPage({
   onOpenPCRF: (id: string) => void;
 }) {
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'UNREAD' | 'READ'>('ALL');
+  const notificationsTableRef = useRef<HTMLDivElement>(null);
 
   const unreadCount = useMemo(
     () => notifications.filter((n) => !n.read).length,
@@ -797,6 +843,11 @@ export function NotificationsPage({
       }),
     [notifications, statusFilter],
   );
+
+  useJQueryDynamicAlignment(notificationsTableRef, NOTIFICATIONS_TABLE_COLUMNS, [
+    filteredNotifications.length,
+    statusFilter,
+  ]);
 
   const filterTabs: Array<{ key: 'ALL' | 'UNREAD' | 'READ'; label: string; count: number }> = [
     { key: 'ALL', label: 'All', count: notifications.length },
@@ -853,7 +904,7 @@ export function NotificationsPage({
       />
 
       <div className="surface-card overflow-hidden">
-        <div className="overflow-x-auto no-scrollbar">
+        <div ref={notificationsTableRef} className="overflow-x-auto no-scrollbar">
           <table className="w-full text-left border-collapse text-sm">
             <thead>
               <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
@@ -1601,7 +1652,7 @@ export function UsersRolesPage({
   const [showAddForm, setShowAddForm] = useState(false);
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<
-    'ALL' | 'EMPLOYEE' | 'CFT_LEADER' | 'PLANT_HEAD' | 'ADMIN' | 'COMPANY'
+    'ALL' | 'EMPLOYEE' | 'CFT' | 'CFT_LEADER' | 'PLANT_HEAD' | 'ADMIN' | 'COMPANY'
   >('ALL');
 
   const [username, setUsername] = useState('');
@@ -1626,12 +1677,13 @@ export function UsersRolesPage({
     return null;
   }
 
-  const loginUsers = useMemo(() => users.filter((u) => u.role !== 'CFT'), [users]);
+  const loginUsers = users;
 
   const roleCounts = useMemo(
     () => ({
       ALL: loginUsers.length,
       EMPLOYEE: loginUsers.filter((u) => u.role === 'EMPLOYEE').length,
+      CFT: loginUsers.filter((u) => u.role === 'CFT').length,
       CFT_LEADER: loginUsers.filter((u) => u.role === 'CFT_LEADER').length,
       PLANT_HEAD: loginUsers.filter((u) => u.role === 'PLANT_HEAD').length,
       ADMIN: loginUsers.filter((u) => u.role === 'ADMIN').length,
@@ -1742,11 +1794,20 @@ export function UsersRolesPage({
   const roleTabs: Array<{ key: typeof roleFilter; label: string; count: number }> = [
     { key: 'ALL', label: 'All', count: roleCounts.ALL },
     { key: 'EMPLOYEE', label: 'Initiators', count: roleCounts.EMPLOYEE },
+    { key: 'CFT', label: 'CFT Team', count: roleCounts.CFT },
     { key: 'CFT_LEADER', label: 'Approvers', count: roleCounts.CFT_LEADER },
     { key: 'PLANT_HEAD', label: 'Authoriser', count: roleCounts.PLANT_HEAD },
     { key: 'ADMIN', label: 'Admin', count: roleCounts.ADMIN },
     { key: 'COMPANY', label: 'Companies', count: roleCounts.COMPANY },
   ];
+
+  const usersTableRef = useRef<HTMLDivElement>(null);
+
+  useJQueryDynamicAlignment(usersTableRef, USERS_TABLE_COLUMNS, [
+    filteredUsers.length,
+    roleFilter,
+    Boolean(onChangeUserPassword),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -1856,7 +1917,7 @@ export function UsersRolesPage({
                 onChange={(e) => setRole(e.target.value as UserRole)}
                 className="field-input"
               >
-                {(['EMPLOYEE', 'CFT_LEADER', 'PLANT_HEAD', 'ADMIN'] as const).map((r) => (
+                {(['EMPLOYEE', 'CFT', 'CFT_LEADER', 'PLANT_HEAD', 'ADMIN'] as const).map((r) => (
                   <option key={r} value={r}>
                     {RoleDisplayLabel(r)}
                   </option>
@@ -1969,7 +2030,7 @@ export function UsersRolesPage({
           </div>
         </div>
 
-        <div className="overflow-x-auto no-scrollbar">
+        <div ref={usersTableRef} className="overflow-x-auto no-scrollbar">
           <table className="w-full text-left border-collapse text-sm">
             <thead>
               <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
@@ -2188,6 +2249,7 @@ export function CompaniesPage({
 }) {
   const [search, setSearch] = useState('');
   const [facilityFilter, setFacilityFilter] = useState<string>('ALL');
+  const companiesTableRef = useRef<HTMLDivElement>(null);
 
   if (currentUser.role !== 'ADMIN') {
     return (
@@ -2214,6 +2276,11 @@ export function CompaniesPage({
   });
 
   const companyScopedUsersCount = users.filter((u) => Boolean(u.companyId)).length;
+
+  useJQueryDynamicAlignment(companiesTableRef, COMPANIES_TABLE_COLUMNS, [
+    filteredCompanies.length,
+    facilityFilter,
+  ]);
 
   return (
     <div className="space-y-6">
@@ -2289,7 +2356,7 @@ export function CompaniesPage({
           </div>
         </div>
 
-        <div className="overflow-x-auto no-scrollbar">
+        <div ref={companiesTableRef} className="overflow-x-auto no-scrollbar">
           <table className="w-full text-left border-collapse text-sm">
             <thead>
               <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
@@ -3122,6 +3189,11 @@ export function CustomersPartsPage({
   const [partFacility, setPartFacility] = useState<PartMasterRecord['facility']>('Machine Shop');
   const [partRev, setPartRev] = useState('Rev 01');
   const [partSaving, setPartSaving] = useState(false);
+  const customersTableRef = useRef<HTMLDivElement>(null);
+  const partsMasterTableRef = useRef<HTMLDivElement>(null);
+
+  useJQueryDynamicAlignment(customersTableRef, undefined, [customers.length]);
+  useJQueryDynamicAlignment(partsMasterTableRef, undefined, [parts.length]);
 
   async function handleAddCustomer(e: React.FormEvent) {
     e.preventDefault();
@@ -3359,7 +3431,7 @@ export function CustomersPartsPage({
           <div className="surface-header text-xs font-bold uppercase tracking-wider text-[#222222] tabular-nums">
             OEM Customers ({customers.length})
           </div>
-          <div className="overflow-x-auto no-scrollbar">
+          <div ref={customersTableRef} className="overflow-x-auto no-scrollbar">
             <table className="w-full text-left border-collapse text-xs">
               <tbody className="divide-y divide-[#E5E7EB]">
                 {customers.length === 0 ? (
@@ -3389,7 +3461,7 @@ export function CustomersPartsPage({
           <div className="surface-header text-xs font-bold uppercase tracking-wider text-[#222222] tabular-nums">
             Parts Master ({parts.length})
           </div>
-          <div className="overflow-x-auto no-scrollbar">
+          <div ref={partsMasterTableRef} className="overflow-x-auto no-scrollbar">
             <table className="w-full text-left border-collapse text-xs">
               <tbody className="divide-y divide-[#E5E7EB]">
                 {parts.length === 0 ? (
@@ -3440,6 +3512,7 @@ export function CustomersPartsPage({
 export function AuditLogsPage({ auditLogs }: { auditLogs: AuditLogItem[] }) {
   const [search, setSearch] = useState('');
   const [actionFilter, setActionFilter] = useState('ALL');
+  const auditTableRef = useRef<HTMLDivElement>(null);
 
   const actionTypes = useMemo(
     () => Array.from(new Set(auditLogs.map((l) => l.action).filter(Boolean))).sort(),
@@ -3460,6 +3533,8 @@ export function AuditLogsPage({ auditLogs }: { auditLogs: AuditLogItem[] }) {
       );
     });
   }, [auditLogs, search, actionFilter]);
+
+  useJQueryDynamicAlignment(auditTableRef, AUDIT_TABLE_COLUMNS, [filteredLogs.length, actionFilter]);
 
   return (
     <div className="space-y-6">
@@ -3513,7 +3588,7 @@ export function AuditLogsPage({ auditLogs }: { auditLogs: AuditLogItem[] }) {
       </div>
 
       <div className="surface-card overflow-hidden">
-        <div className="overflow-x-auto no-scrollbar">
+        <div ref={auditTableRef} className="overflow-x-auto no-scrollbar">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-bold text-[#606770] uppercase tracking-wider">

@@ -55,6 +55,10 @@ const STORAGE_KEY = 'sacl_pcms_user';
 
 const PCRF_CREATOR_ROLES: UserRole[] = ['ADMIN', 'EMPLOYEE', 'COMPANY'];
 
+function getDefaultNavForUser(_u: UserAccount | null | undefined): NavSectionKey {
+  return 'dashboard';
+}
+
 export default function App() {
   const [user, setUser] = useState<UserAccount | null>(() => {
     try {
@@ -71,7 +75,7 @@ export default function App() {
     }
   });
 
-  const [activeNav, setActiveNav] = useState<NavSectionKey>('dashboard');
+  const [activeNav, setActiveNav] = useState<NavSectionKey>(() => getDefaultNavForUser(user));
   const [selectedPcrfId, setSelectedPcrfId] = useState<string | null>(null);
   const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(null);
   const [createPcrfCompanyId, setCreatePcrfCompanyId] = useState<string | undefined>(undefined);
@@ -143,6 +147,9 @@ export default function App() {
         .then(({ user: freshUser }) => {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(freshUser));
           setUser(freshUser);
+          if (freshUser.role === 'CFT') {
+            setActiveNav((prev) => (prev === 'approvals' ? 'tasks' : prev));
+          }
         })
         .catch(() => {
           clearSessionState();
@@ -159,6 +166,7 @@ export default function App() {
         .then(({ user: logged }) => {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(logged));
           setUser(logged);
+          setActiveNav(getDefaultNavForUser(logged));
         })
         .catch(() => {});
     }
@@ -243,7 +251,7 @@ export default function App() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(loggedUser));
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
     setUser(loggedUser);
-    setActiveNav('dashboard');
+    setActiveNav(getDefaultNavForUser(loggedUser));
     setSelectedPcrfId(null);
     setSelectedCompanyId(null);
     setCreatePcrfCompanyId(undefined);
@@ -255,6 +263,10 @@ export default function App() {
     setPcrfPresetFilter(null);
     if (nav !== 'create-pcrf') {
       setCreatePcrfCompanyId(undefined);
+    }
+    if (user?.role === 'CFT' && nav === 'approvals') {
+      setActiveNav('tasks');
+      return;
     }
     setActiveNav(nav);
   }
@@ -283,7 +295,7 @@ export default function App() {
     const normalized = normalizeChangeRequestRecord(pcrf);
     setPcrfs((prev) => [normalized, ...prev]);
     await loadWorkspaceData();
-    notifySuccess(`${normalized.pcrfNo} created and sent to CFT Members for review.`);
+    notifySuccess(`${normalized.pcrfNo} created and sent to CFT Leader for approval (CFT Team notified).`);
     setActiveNav('pcrfs');
     handleOpenPCRF(normalized.id, 'overview');
     return normalized;
@@ -314,26 +326,13 @@ export default function App() {
       const normalized = normalizeChangeRequestRecord(pcrf);
       setPcrfs((prev) => prev.map((item) => (item.id === normalized.id ? normalized : item)));
       await loadWorkspaceData();
-      notifySuccess('Submitted to CFT Members for review.');
+      notifySuccess('Submitted to CFT Leader for approval.');
     } catch (err) {
       if (!isUnauthorizedError(err)) {
         notifyError(err instanceof Error ? err.message : 'Submission failed.');
       }
       throw err;
     }
-  }
-
-  async function handleCftReview(
-    pcrfId: string,
-    decision: 'RECOMMEND' | 'RETURN',
-    comments: string,
-    facilityTrack?: 'Foundry' | 'Machine Shop',
-  ) {
-    if (!user) return;
-    const { pcrf } = await api.submitCftReview(pcrfId, decision, comments, facilityTrack);
-    const normalized = normalizeChangeRequestRecord(pcrf);
-    setPcrfs((prev) => prev.map((item) => (item.id === normalized.id ? normalized : item)));
-    await loadWorkspaceData();
   }
 
   async function handleDecision(
@@ -523,7 +522,7 @@ export default function App() {
       <Toaster />
       <ErrorBoundary
         fallbackTitle="Workspace layout could not be rendered"
-        onGoHome={() => handleSelectNav('dashboard')}
+        onGoHome={() => handleSelectNav(getDefaultNavForUser(user))}
       >
       <div className={(printRecord && printPreview) || blankTemplatePreview ? 'no-print' : undefined}>
         <AppShell
@@ -554,7 +553,7 @@ export default function App() {
         >
           <ErrorBoundary
             key={`${activeNav}-${selectedPcrfId || ''}-${selectedCompanyId || ''}`}
-            onGoHome={() => handleSelectNav('dashboard')}
+            onGoHome={() => handleSelectNav(getDefaultNavForUser(user))}
           >
           {loadingData && pcrfs.length === 0 ? (
             <DashboardSkeleton />
@@ -567,7 +566,6 @@ export default function App() {
               onBack={() => setSelectedPcrfId(null)}
               onSaveForm={handleSaveForm}
               onSubmitStage={handleSubmitStage}
-              onCftReview={handleCftReview}
               onDecision={handleDecision}
               onOpenPrintModal={(formKey) =>
                 setPrintPreview({ pcrfId: selectedPcrf.id, formKey })
@@ -661,29 +659,36 @@ export default function App() {
                   </div>
                 ))}
 
-              {activeNav === 'approvals' && (
-                <ApprovalCenter
-                  user={user}
-                  pcrfs={pcrfs}
-                  onOpenPCRF={(id) => {
-                    const rec = pcrfs.find((item) => item.id === id);
-                    const stageTabMap: Record<string, DetailsTabKey> = {
-                      PCRF: 'form1',
-                      FEASIBILITY: 'form2',
-                      RISK_ANALYSIS: 'form3',
-                      CHANGE_CHECKLIST: 'form5',
-                      TIMING_PLAN: 'form4',
-                      PTR: 'form6',
-                      PPAP: 'form7',
-                      CLOSEOUT_SOPS: 'form5',
-                      CLOSURE: 'approval',
-                    };
-                    handleOpenPCRF(id, rec ? stageTabMap[rec.currentStage] || 'approval' : 'approval');
-                  }}
-                  onCftReview={handleCftReview}
-                  onDecision={handleDecision}
-                />
-              )}
+              {activeNav === 'approvals' &&
+                (user.role === 'CFT' ? (
+                  <MyTasksPage
+                    pcrfs={pcrfs}
+                    user={user}
+                    viewedPcrfIds={viewedPcrfIds}
+                    onOpenPCRF={(id) => handleOpenPCRF(id, 'overview')}
+                  />
+                ) : (
+                  <ApprovalCenter
+                    user={user}
+                    pcrfs={pcrfs}
+                    onOpenPCRF={(id) => {
+                      const rec = pcrfs.find((item) => item.id === id);
+                      const stageTabMap: Record<string, DetailsTabKey> = {
+                        PCRF: 'form1',
+                        FEASIBILITY: 'form2',
+                        RISK_ANALYSIS: 'form3',
+                        CHANGE_CHECKLIST: 'form5',
+                        TIMING_PLAN: 'form4',
+                        PTR: 'form6',
+                        PPAP: 'form7',
+                        CLOSEOUT_SOPS: 'form5',
+                        CLOSURE: 'approval',
+                      };
+                      handleOpenPCRF(id, rec ? stageTabMap[rec.currentStage] || 'approval' : 'approval');
+                    }}
+                    onDecision={handleDecision}
+                  />
+                ))}
 
               {activeNav === 'forms-hub' && user.role === 'ADMIN' && (
                 <ConsultancyFormsHub

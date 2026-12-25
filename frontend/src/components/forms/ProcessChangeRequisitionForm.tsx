@@ -456,21 +456,20 @@ export function ProcessChangeRequisitionForm({
                 className="field-textarea"
               />
               <div className="grid grid-cols-1 gap-3">
-                <ApprovalStampField
-                  label="Foundry CFT Members Review (Name & Date)"
-                  value={form.foundryCftMemberSign}
-                  date={form.foundryCftMemberDate}
-                  pendingLabel={
-                    form.foundryCftMemberStatus === 'Returned'
-                      ? 'Returned to Initiator by CFT Members'
-                      : 'Pending Foundry CFT Members Review'
-                  }
-                />
-                {form.foundryCftMemberComments && (
-                  <p className="text-[11px] text-[#606770] bg-[#F8F9FA] border border-[#E5E7EB] rounded-md px-3 py-2">
-                    <span className="font-semibold text-[#222222]">CFT Member Notes:</span>{' '}
-                    {form.foundryCftMemberComments}
-                  </p>
+                {(form.foundryCftMemberSign || form.foundryCftMemberComments) && (
+                  <>
+                    <ApprovalStampField
+                      label="Foundry CFT Review Record (Name & Date)"
+                      value={form.foundryCftMemberSign}
+                      date={form.foundryCftMemberDate}
+                    />
+                    {form.foundryCftMemberComments && (
+                      <p className="text-[11px] text-[#606770] bg-[#F8F9FA] border border-[#E5E7EB] rounded-md px-3 py-2">
+                        <span className="font-semibold text-[#222222]">CFT Member Notes:</span>{' '}
+                        {form.foundryCftMemberComments}
+                      </p>
+                    )}
+                  </>
                 )}
                 <ApprovalStampField
                   label="Foundry CFT Leader Approval (Name & Date)"
@@ -519,21 +518,20 @@ export function ProcessChangeRequisitionForm({
                 className="field-textarea"
               />
               <div className="grid grid-cols-1 gap-3">
-                <ApprovalStampField
-                  label="Machine Shop CFT Members Review (Name & Date)"
-                  value={form.machineShopCftMemberSign}
-                  date={form.machineShopCftMemberDate}
-                  pendingLabel={
-                    form.machineShopCftMemberStatus === 'Returned'
-                      ? 'Returned to Initiator by CFT Members'
-                      : 'Pending Machine Shop CFT Members Review'
-                  }
-                />
-                {form.machineShopCftMemberComments && (
-                  <p className="text-[11px] text-[#606770] bg-[#F8F9FA] border border-[#E5E7EB] rounded-md px-3 py-2">
-                    <span className="font-semibold text-[#222222]">CFT Member Notes:</span>{' '}
-                    {form.machineShopCftMemberComments}
-                  </p>
+                {(form.machineShopCftMemberSign || form.machineShopCftMemberComments) && (
+                  <>
+                    <ApprovalStampField
+                      label="Machine Shop CFT Review Record (Name & Date)"
+                      value={form.machineShopCftMemberSign}
+                      date={form.machineShopCftMemberDate}
+                    />
+                    {form.machineShopCftMemberComments && (
+                      <p className="text-[11px] text-[#606770] bg-[#F8F9FA] border border-[#E5E7EB] rounded-md px-3 py-2">
+                        <span className="font-semibold text-[#222222]">CFT Member Notes:</span>{' '}
+                        {form.machineShopCftMemberComments}
+                      </p>
+                    )}
+                  </>
                 )}
                 <ApprovalStampField
                   label="Machine Shop CFT Leader Approval (Name & Date)"

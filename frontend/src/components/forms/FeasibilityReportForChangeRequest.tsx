@@ -40,7 +40,6 @@ const CATEGORY_DROPDOWN = [
 export function FeasibilityReportForChangeRequest({
   data,
   stagePhase,
-  initiatorName,
   saving,
   readOnly = false,
   onSave,
@@ -152,14 +151,14 @@ export function FeasibilityReportForChangeRequest({
             <div className="space-y-0.5">
               <p className="text-xs font-bold text-[#222222]">
                 {readOnly && stagePhase === 'FILLING'
-                  ? 'Under Processing — Awaiting Feasibility Data from Initiator'
+                  ? 'Under Processing — Awaiting Feasibility Data from CFT Team'
                   : readOnly
                     ? 'No Feasibility Data Entered'
                     : 'Feasibility Report Initialized — Ready for Entry'}
               </p>
               <p className="text-xs text-[#606770]">
                 {readOnly && stagePhase === 'FILLING'
-                  ? `Stage 02 (QF/07/MRO-02) is currently open for ${initiatorName || 'the initiator'} to record manufacturing, system, inspection, and resource assessments for ${form.slNo}.`
+                  ? `Stage 02 (QF/07/MRO-02) is currently open for the CFT Team (cft_team@sakthiauto.com) to record manufacturing, system, inspection, and resource assessments for ${form.slNo}.`
                   : readOnly
                     ? `No requirement assessment entries have been recorded for ${form.slNo} yet.`
                     : `No pre-filled assessment lines exist. Use "+ Add Line" in any section below to record actual feasibility checks for ${form.slNo}.`}

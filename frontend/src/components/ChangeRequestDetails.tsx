@@ -23,23 +23,15 @@ import {
   canUserApproveFacilityTrack,
   canUserApproveStage,
   canUserEditStageForm,
-  canUserReviewCftTrack,
   canUserSubmitStageForApproval,
   computeChecklistProgress,
   computeOverallRisk,
-  getDivisionCftMembersLabel,
   getEffectiveStagePhase,
   getFacilityApprovalStatus,
-  getPendingCftReviewTracks,
   getPendingFacilityTracks,
   getRequiredFacilityTracks,
   getStageApproverLabel,
-  getStageCftReviewProgress,
   getStageDecisionCopy,
-  getTrackCftMemberApprovals,
-  hasUserApprovedCftEntries,
-  REQUIRED_CFT_MEMBER_APPROVALS,
-  resolveDefaultCftReviewTrack,
   resolveDefaultFacilityTrack,
   WORKFLOW_STAGE_ORDER,
 } from '../utils/workflow';
@@ -79,12 +71,6 @@ interface ChangeRequestDetailsProps {
     data: ChangeRequestRecord[K],
   ) => Promise<void>;
   onSubmitStage?: (pcrfId: string, comments?: string) => Promise<void>;
-  onCftReview?: (
-    pcrfId: string,
-    decision: 'RECOMMEND' | 'RETURN',
-    comments: string,
-    facilityTrack?: 'Foundry' | 'Machine Shop',
-  ) => Promise<void>;
   onDecision: (
     pcrfId: string,
     decision: 'APPROVE' | 'REJECT' | 'RETURN',
@@ -111,7 +97,6 @@ export function ChangeRequestDetails({
   onBack,
   onSaveForm,
   onSubmitStage,
-  onCftReview,
   onDecision,
   onOpenPrintModal,
 }: ChangeRequestDetailsProps) {
@@ -157,18 +142,10 @@ export function ChangeRequestDetails({
   const approvableTracks = pendingTracks.filter((track) =>
     canUserApproveFacilityTrack(user, track),
   );
-  const pendingCftTracks = getPendingCftReviewTracks(record.form1);
-  const reviewableCftTracks = pendingCftTracks.filter((track) =>
-    canUserReviewCftTrack(user, track),
-  );
   const defaultTrack = resolveDefaultFacilityTrack(user, record.form1) || undefined;
-  const defaultCftTrack = resolveDefaultCftReviewTrack(user, record.form1) || undefined;
   const [selectedFacilityTrack, setSelectedFacilityTrack] = useState<
     'Foundry' | 'Machine Shop' | undefined
   >(defaultTrack);
-  const [selectedCftTrack, setSelectedCftTrack] = useState<
-    'Foundry' | 'Machine Shop' | undefined
-  >(defaultCftTrack);
 
   useEffect(() => {
     if (record.currentStage === 'PCRF') {
@@ -178,54 +155,20 @@ export function ChangeRequestDetails({
       ) {
         setSelectedFacilityTrack(approvableTracks[0] || defaultTrack);
       }
-      if (!selectedCftTrack || !reviewableCftTracks.includes(selectedCftTrack)) {
-        setSelectedCftTrack(reviewableCftTracks[0] || defaultCftTrack);
-      }
     }
   }, [
     record.id,
     record.currentStage,
     record.form1.foundryApprovalStatus,
     record.form1.machineShopApprovalStatus,
-    record.form1.foundryCftMemberStatus,
-    record.form1.machineShopCftMemberStatus,
-    record.form1.foundryCftMemberApprovals?.length,
-    record.form1.machineShopCftMemberApprovals?.length,
     defaultTrack,
-    defaultCftTrack,
   ]);
 
   const roleCanApproveStage = canUserApproveStage(user.role, record.currentStage);
   const isActiveStageClosedOrRejected =
     record.overallStatus === 'Closed' || record.overallStatus === 'Rejected';
-  const isCftMemberReviewPhase =
-    !isActiveStageClosedOrRejected && effectivePhase === 'CFT_MEMBER_REVIEW';
   const isUnderReview =
     !isActiveStageClosedOrRejected && effectivePhase === 'AWAITING_APPROVAL';
-
-  const activeCftTrack =
-    record.currentStage === 'PCRF'
-      ? selectedCftTrack || reviewableCftTracks[0] || defaultCftTrack
-      : undefined;
-  const activeCftProgress = getStageCftReviewProgress(record, activeCftTrack);
-  const userAlreadyReviewedCft =
-    user.role === 'CFT' &&
-    isCftMemberReviewPhase &&
-    hasUserApprovedCftEntries(user, activeCftProgress.approvals);
-
-  const canCftReviewCurrent =
-    Boolean(onCftReview) &&
-    isCftMemberReviewPhase &&
-    !userAlreadyReviewedCft &&
-    (user.role === 'ADMIN' || user.role === 'CFT') &&
-    (record.currentStage === 'PCRF'
-      ? reviewableCftTracks.some(
-          (track) =>
-            user.role === 'ADMIN' ||
-            !hasUserApprovedCftEntries(user, getTrackCftMemberApprovals(record.form1, track)),
-        )
-      : user.role === 'ADMIN' ||
-        requiredTracks.some((track) => canUserReviewCftTrack(user, track)));
 
   const canApproveCurrent =
     !isActiveStageClosedOrRejected &&
@@ -236,7 +179,12 @@ export function ChangeRequestDetails({
   const canSubmitStage =
     Boolean(onSubmitStage) &&
     canUserSubmitStageForApproval(
-      { role: user.role, employeeId: user.employeeId, name: user.name, companyId: user.companyId },
+      {
+        role: user.role,
+        employeeId: user.employeeId,
+        name: user.name,
+        companyId: user.companyId,
+      },
       record,
     );
 
@@ -245,7 +193,6 @@ export function ChangeRequestDetails({
     record.currentStage,
     record.form1.facilityScope,
   );
-  const currentCftMembersLabel = getDivisionCftMembersLabel(record.form1.facilityScope);
   const decisionCopy = getStageDecisionCopy(record.currentStage);
   const riskStats = computeOverallRisk(record.form3?.riskRows || []);
   const checklistStats = computeChecklistProgress(record.form5?.items || []);
@@ -344,22 +291,6 @@ export function ChangeRequestDetails({
           isReturned: false,
         };
       }
-      if (effectivePhase === 'CFT_MEMBER_REVIEW') {
-        const progressText =
-          record.currentStage === 'PCRF'
-            ? `${activeCftProgress.count}/${activeCftProgress.required}`
-            : `${activeCftProgress.count}/${activeCftProgress.required}`;
-        return {
-          statusText: `CFT Review (${progressText})`,
-          textColor: 'text-[#B45309]',
-          pillClass: 'bg-[#FEF3C7] text-[#92400E] border-[#FCD34D]',
-          dotClass: 'bg-[#D97706] text-white',
-          isCompleted: false,
-          isCurrent: true,
-          isRejected: false,
-          isReturned: false,
-        };
-      }
       return {
         statusText: stageKey === 'CLOSURE' ? 'For Plant Head' : 'For Approval',
         textColor: 'text-[#B45309]',
@@ -434,12 +365,7 @@ export function ChangeRequestDetails({
       setFormViewMode('entry');
       return;
     }
-    const editable = canUserEditStageForm(
-      { role: user.role, employeeId: user.employeeId, name: user.name, companyId: user.companyId },
-      record,
-      activeTab as FormIdentifier,
-    );
-    if (!editable && isUnderReview && roleCanApproveStage && activeTab === recommendedTab) {
+    if (isUnderReview && roleCanApproveStage && activeTab === recommendedTab) {
       setFormViewMode('print');
     } else {
       setFormViewMode('entry');
@@ -458,14 +384,8 @@ export function ChangeRequestDetails({
     );
     const approvalTab = {
       key: 'approval' as DetailsTabKey,
-      label: isCftMemberReviewPhase
-        ? 'CFT Member Review'
-        : isUnderReview
-          ? 'Review & Approve'
-          : 'Approval',
-      highlight:
-        (isCftMemberReviewPhase && canCftReviewCurrent) ||
-        (isUnderReview && canApproveCurrent),
+      label: isUnderReview ? 'Review & Approve' : 'Approval',
+      highlight: isUnderReview && canApproveCurrent,
     };
     const result: Array<{
       key: DetailsTabKey;
@@ -490,13 +410,19 @@ export function ChangeRequestDetails({
   })();
 
   const showInlineReviewPanel =
-    (isUnderReview || isCftMemberReviewPhase) &&
+    isUnderReview &&
     recommendedTab !== 'approval' &&
     activeTab === recommendedTab;
 
   function isFormEditable(formKey: FormIdentifier): boolean {
     return canUserEditStageForm(
-      { role: user.role, employeeId: user.employeeId, name: user.name, companyId: user.companyId },
+      {
+        role: user.role,
+        employeeId: user.employeeId,
+        name: user.name,
+        companyId: user.companyId,
+        facility: user.facility,
+      },
       record,
       formKey,
     );
@@ -536,34 +462,6 @@ export function ChangeRequestDetails({
       await onSubmitStage(record.id);
     } finally {
       setSubmittingStage(false);
-    }
-  }
-
-  async function handleCftReviewSubmit(decision: 'RECOMMEND' | 'RETURN') {
-    if (!onCftReview) return;
-    if (!decisionComments.trim()) {
-      setCommentError(true);
-      decisionCommentRef.current?.focus();
-      return;
-    }
-    setCommentError(false);
-    setSubmittingDecision(true);
-    const activeTrack =
-      record.currentStage === 'PCRF'
-        ? selectedCftTrack || reviewableCftTracks[0] || defaultCftTrack
-        : undefined;
-    try {
-      await onCftReview(record.id, decision, decisionComments.trim(), activeTrack);
-      setDecisionComments('');
-      notifySuccess(
-        decision === 'RECOMMEND'
-          ? 'Recommended and forwarded to CFT Leader for approval.'
-          : 'Returned to initiator for revision.',
-      );
-    } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'CFT review failed.');
-    } finally {
-      setSubmittingDecision(false);
     }
   }
 
@@ -632,16 +530,6 @@ export function ChangeRequestDetails({
               } divide-y md:divide-y-0 divide-[#E5E7EB] text-xs`}
             >
               {requiredTracks.map((track) => {
-                const trackProgress = getStageCftReviewProgress(record, track);
-                const memberStatus = trackProgress.status;
-                const memberSign =
-                  track === 'Foundry'
-                    ? record.form1.foundryCftMemberSign
-                    : record.form1.machineShopCftMemberSign;
-                const memberComment =
-                  track === 'Foundry'
-                    ? record.form1.foundryCftMemberComments
-                    : record.form1.machineShopCftMemberComments;
                 const st = getFacilityApprovalStatus(record.form1, track);
                 const signName =
                   track === 'Foundry'
@@ -667,52 +555,6 @@ export function ChangeRequestDetails({
                     {commentText && (
                       <p className="text-[11.5px] text-[#606770]">{commentText}</p>
                     )}
-                    <div className="pt-2 border-t border-dashed border-[#E5E7EB] space-y-1">
-                      <div className="flex items-center justify-between gap-2 text-[11px]">
-                        <span className="font-semibold text-[#606770]">
-                          {track} CFT Reviewers ({trackProgress.count}/{trackProgress.required})
-                        </span>
-                        <span
-                          className={`font-semibold ${
-                            memberStatus === 'Recommended'
-                              ? 'text-[#16A34A]'
-                              : memberStatus === 'Returned'
-                                ? 'text-[#EA580C]'
-                                : trackProgress.count > 0
-                                  ? 'text-[#D97706]'
-                                  : 'text-[#606770]'
-                          }`}
-                        >
-                          {memberStatus === 'Recommended'
-                            ? 'Authorised (2/2)'
-                            : memberStatus === 'Returned'
-                              ? 'Returned'
-                              : `${trackProgress.count}/2 Reviewed`}
-                        </span>
-                      </div>
-                      {trackProgress.approvals.length > 0 ? (
-                        <ul className="space-y-0.5 text-[11px] text-[#606770]">
-                          {trackProgress.approvals.map((entry, idx) => (
-                            <li key={`${entry.reviewerId || entry.reviewerName}-${idx}`}>
-                              <span className="font-semibold text-[#222222]">
-                                {idx + 1}. {entry.reviewerName}
-                              </span>{' '}
-                              <span className="font-mono">({entry.reviewedAt})</span>
-                              {entry.comments ? ` — ${entry.comments}` : ''}
-                            </li>
-                          ))}
-                        </ul>
-                      ) : (
-                        <>
-                          {memberSign && (
-                            <p className="text-[11px] font-mono text-[#606770]">{memberSign}</p>
-                          )}
-                          {memberComment && (
-                            <p className="text-[11px] text-[#606770]">{memberComment}</p>
-                          )}
-                        </>
-                      )}
-                    </div>
                   </div>
                 );
               })}
@@ -724,11 +566,14 @@ export function ChangeRequestDetails({
           <div className="p-5 rounded-lg bg-[#F8F9FA] border border-[#E5E7EB] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1 text-xs">
               <p className="font-bold text-[#222222]">
-                Awaiting Form Submission from Initiator
+                {record.currentStage === 'PCRF'
+                  ? 'Awaiting Form 1 Resubmission from Initiator'
+                  : 'Awaiting Form Entry from CFT Team'}
               </p>
               <p className="text-[#606770]">
-                {currentStageMeta?.label} is currently open for form entry. Once submitted, it
-                routes to {currentCftMembersLabel} for review before leader approval.
+                {record.currentStage === 'PCRF'
+                  ? `${currentStageMeta?.label} is open for ${record.createdBy} to revise and resubmit directly to ${currentApproverLabel}.`
+                  : `${currentStageMeta?.label} is open for the CFT Team (cft_team@sakthiauto.com) to fill and submit directly to ${currentApproverLabel} for Printable Format review and approval.`}
               </p>
             </div>
             {canSubmitStage && (
@@ -747,143 +592,11 @@ export function ChangeRequestDetails({
                   className="btn-primary"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  <span>{submittingStage ? 'Submitting...' : 'Submit to CFT Members'}</span>
+                  <span>{submittingStage ? 'Submitting...' : 'Submit to CFT Leader'}</span>
                 </button>
               </div>
             )}
           </div>
-        ) : isCftMemberReviewPhase ? (
-          canCftReviewCurrent ? (
-            <div className="space-y-4">
-              <div className="p-4 rounded-lg bg-[#FFF7ED] border border-[#FED7AA] text-xs space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-bold text-[#222222]">
-                    2-Member CFT Technical Review ({activeCftProgress.count}/{activeCftProgress.required} Authorised) — {currentCftMembersLabel}
-                  </p>
-                  <span className="inline-flex items-center px-2 py-0.5 rounded bg-white border border-[#FED7AA] font-mono text-[11px] font-bold text-[#C2410C]">
-                    {activeCftProgress.count}/{activeCftProgress.required} Reviewers
-                  </span>
-                </div>
-                <p className="text-[#606770]">
-                  Two distinct division CFT Reviewers must authorise this form before it advances in Printable Format to{' '}
-                  <strong className="text-[#222222]">{currentApproverLabel}</strong>. If corrections are needed, return it with remarks to the initiator (CFT Reviewers cannot reject requests).
-                </p>
-                {activeCftProgress.approvals.length > 0 && (
-                  <div className="pt-1.5 border-t border-[#FED7AA]/70 space-y-1">
-                    {activeCftProgress.approvals.map((entry, idx) => (
-                      <p key={`${entry.reviewerId || entry.reviewerName}-${idx}`} className="text-[11.5px] text-[#222222]">
-                        <span className="font-semibold text-[#15803D]">
-                          Review {idx + 1}/2: {entry.reviewerName}
-                        </span>{' '}
-                        <span className="font-mono text-[#606770]">({entry.reviewedAt})</span>
-                        {entry.comments ? ` — "${entry.comments}"` : ''}
-                      </p>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {record.currentStage === 'PCRF' && reviewableCftTracks.length > 0 && (
-                <div className="space-y-2">
-                  <span className="field-label">Division CFT Review Track</span>
-                  <div className="flex flex-wrap gap-2">
-                    {reviewableCftTracks.map((track) => (
-                      <button
-                        key={track}
-                        type="button"
-                        onClick={() => setSelectedCftTrack(track)}
-                        className={`h-9 px-4 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
-                          (selectedCftTrack || reviewableCftTracks[0]) === track
-                            ? 'bg-[#171717] text-white border-[#171717]'
-                            : 'bg-white text-[#222222] border-[#D1D5DB] hover:border-[#171717]'
-                        }`}
-                      >
-                        {track} CFT Reviewers
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="space-y-1.5">
-                <label className="field-label">
-                  CFT Reviewer Remarks <span className="text-[#DC2626]">*</span>
-                </label>
-                <textarea
-                  ref={decisionCommentRef}
-                  rows={3}
-                  required
-                  value={decisionComments}
-                  onChange={(e) => {
-                    setDecisionComments(e.target.value);
-                    if (commentError && e.target.value.trim()) setCommentError(false);
-                  }}
-                  placeholder="Enter technical verification remarks, or describe exact corrections required if returning to initiator..."
-                  className={`field-textarea ${
-                    commentError ? '!border-[#DC2626] ring-2 ring-[#DC2626]/20' : ''
-                  }`}
-                />
-                {commentError && (
-                  <p
-                    role="alert"
-                    className="text-xs font-medium text-[#DC2626] flex items-center gap-1.5"
-                  >
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                    <span>Review comments are required before submitting your CFT review.</span>
-                  </p>
-                )}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  disabled={submittingDecision}
-                  onClick={() => handleCftReviewSubmit('RECOMMEND')}
-                  className="btn-primary"
-                >
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>
-                    {activeCftProgress.count + 1 >= activeCftProgress.required
-                      ? `Authorise & Forward to CFT Leader (${activeCftProgress.count + 1}/${activeCftProgress.required})`
-                      : `Authorise Review (${activeCftProgress.count + 1}/${activeCftProgress.required})`}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  disabled={submittingDecision}
-                  onClick={() => handleCftReviewSubmit('RETURN')}
-                  className="btn-secondary"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  <span>Return for Revision</span>
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="p-4 rounded-lg bg-[#FFF7ED] border border-[#FED7AA] text-xs text-[#606770] space-y-1.5">
-              <p className="font-bold text-[#222222]">
-                {userAlreadyReviewedCft
-                  ? `Your CFT Review (${activeCftProgress.count}/${activeCftProgress.required}) Is Recorded — Awaiting Second CFT Reviewer`
-                  : `Awaiting ${currentCftMembersLabel} (${activeCftProgress.count}/${activeCftProgress.required} Authorised)`}
-              </p>
-              <p>
-                {userAlreadyReviewedCft
-                  ? `A different CFT Reviewer in this division must complete review (${activeCftProgress.required}/${activeCftProgress.required}) before the form advances to ${currentApproverLabel}.`
-                  : `Before ${currentApproverLabel} can review and approve this stage in Printable Format, ${REQUIRED_CFT_MEMBER_APPROVALS} division CFT Reviewers must authorise it.`}
-              </p>
-              {activeCftProgress.approvals.length > 0 && (
-                <ul className="pt-1 space-y-0.5 text-[11.5px] text-[#222222]">
-                  {activeCftProgress.approvals.map((entry, idx) => (
-                    <li key={`${entry.reviewerId || entry.reviewerName}-${idx}`}>
-                      Review {idx + 1}/2: <strong>{entry.reviewerName}</strong>{' '}
-                      <span className="font-mono text-[#606770]">({entry.reviewedAt})</span>
-                      {entry.comments ? ` — "${entry.comments}"` : ''}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )
         ) : canApproveCurrent ? (
           <div className="space-y-4">
             {record.currentStage === 'PCRF' && approvableTracks.length > 0 && (
@@ -1063,12 +776,12 @@ export function ChangeRequestDetails({
                     }`}
                   >
                     {effectivePhase === 'FILLING'
-                      ? 'Currently Processing (With Initiator)'
-                      : effectivePhase === 'CFT_MEMBER_REVIEW'
-                        ? `For CFT Review (${activeCftProgress.count}/${activeCftProgress.required})`
-                        : record.currentStage === 'CLOSURE'
-                          ? 'For Plant Head Approval'
-                          : 'For CFT Leader Approval'}
+                      ? record.currentStage === 'PCRF'
+                        ? 'Currently Processing (With Initiator)'
+                        : 'Currently Processing (With CFT Team)'
+                      : record.currentStage === 'CLOSURE'
+                        ? 'For Plant Head Approval'
+                        : 'For CFT Leader Approval'}
                   </span>
                 )}
               </div>
@@ -1187,21 +900,10 @@ export function ChangeRequestDetails({
               </span>
               <p className="font-bold text-[#222222]">
                 {canSubmitStage
-                  ? `Complete ${currentStageMeta?.label} and submit to ${currentCftMembersLabel}`
-                  : `With Initiator (${record.createdBy}) — ${currentStageMeta?.label}`}
-              </p>
-            </>
-          ) : effectivePhase === 'CFT_MEMBER_REVIEW' ? (
-            <>
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded border text-[11px] font-semibold bg-[#FFF7ED] text-[#C2410C] border-[#FED7AA]">
-                CFT Review ({activeCftProgress.count}/{activeCftProgress.required})
-              </span>
-              <p className="font-bold text-[#222222]">
-                {canCftReviewCurrent
-                  ? `Pending Your CFT Review (${activeCftProgress.count}/${activeCftProgress.required}) — ${currentStageMeta?.label}`
-                  : userAlreadyReviewedCft
-                    ? `You Recorded Review (1/2) — Awaiting Second CFT Reviewer`
-                    : `Sent to ${currentCftMembersLabel} (${activeCftProgress.count}/${activeCftProgress.required}) — ${currentStageMeta?.label}`}
+                  ? `Complete ${currentStageMeta?.label} and submit to ${currentApproverLabel}`
+                  : record.currentStage === 'PCRF'
+                    ? `With Initiator (${record.createdBy}) — ${currentStageMeta?.label}`
+                    : `With CFT Team (cft_team@sakthiauto.com) — ${currentStageMeta?.label}`}
               </p>
             </>
           ) : record.currentStage === 'CLOSURE' ? (
@@ -1250,10 +952,10 @@ export function ChangeRequestDetails({
                 className="btn-primary"
               >
                 <Send className="w-3.5 h-3.5" />
-                <span>{submittingStage ? 'Submitting...' : 'Submit to CFT Members'}</span>
+                <span>{submittingStage ? 'Submitting...' : 'Submit to CFT Leader'}</span>
               </button>
             )}
-            {(effectivePhase === 'AWAITING_APPROVAL' || effectivePhase === 'CFT_MEMBER_REVIEW') &&
+            {effectivePhase === 'AWAITING_APPROVAL' &&
               activeTab !== recommendedTab &&
               recommendedTab !== 'approval' && (
                 <button
@@ -1264,16 +966,6 @@ export function ChangeRequestDetails({
                   Review Form
                 </button>
               )}
-            {canCftReviewCurrent && activeTab !== 'approval' && (
-              <button
-                type="button"
-                onClick={jumpToReviewPanel}
-                className="btn-primary"
-              >
-                <CheckCircle2 className="w-4 h-4" />
-                <span>CFT Member Review</span>
-              </button>
-            )}
             {canApproveCurrent && activeTab !== 'approval' && (
               <button
                 type="button"
@@ -1323,15 +1015,13 @@ export function ChangeRequestDetails({
                       Action
                     </span>
                   )}
-                  {t.key === 'approval' && !t.highlight && (isCftMemberReviewPhase || isUnderReview) && (
+                  {t.key === 'approval' && !t.highlight && isUnderReview && (
                     <span
                       className={`px-1.5 py-0.5 rounded-[4px] text-[10px] font-semibold leading-none tabular-nums ${
                         isActive ? 'bg-white/15 text-white' : 'bg-[#F1F5F9] text-[#475569]'
                       }`}
                     >
-                      {isCftMemberReviewPhase
-                        ? `${activeCftProgress.count}/${activeCftProgress.required}`
-                        : 'Pending'}
+                      Pending
                     </span>
                   )}
                 </button>
@@ -1593,19 +1283,13 @@ export function ChangeRequestDetails({
 
                 <dl className="grid grid-cols-3 gap-3 pt-3 border-t border-[#E5E7EB] text-xs">
                   <div>
-                    <dt className="text-[11px] text-[#606770]">CFT Review</dt>
+                    <dt className="text-[11px] text-[#606770]">CFT Leader Routing</dt>
                     <dd className="font-semibold text-[#222222] mt-0.5 truncate">
-                      {(() => {
-                        const firstTrackProgress = getStageCftReviewProgress(
-                          record,
-                          requiredTracks[0],
-                        );
-                        return firstTrackProgress.status === 'Recommended'
-                          ? `Authorised (2/2)`
-                          : firstTrackProgress.status === 'Returned'
-                            ? 'Returned'
-                            : `${firstTrackProgress.count}/${firstTrackProgress.required} Reviewed`;
-                      })()}
+                      {requiredTracks.every((t) => getFacilityApprovalStatus(record.form1, t) === 'Approved')
+                        ? 'Approved'
+                        : record.overallStatus === 'Returned' && record.currentStage === 'PCRF'
+                          ? 'Returned'
+                          : 'Awaiting CFT Leader'}
                     </dd>
                   </div>
                   <div>
@@ -1668,12 +1352,13 @@ export function ChangeRequestDetails({
             <span className="font-bold text-[#222222] truncate">
               {BASE_FORM_TABS.find((t) => t.key === activeTab)?.fullTitle}
             </span>
-            {formViewMode === 'print' &&
-              isUnderReview &&
+            {isUnderReview &&
               roleCanApproveStage &&
               activeTab === recommendedTab && (
                 <span className="inline-flex items-center px-2 py-0.5 rounded border text-[10.5px] font-semibold bg-[#FFF7ED] text-[#C2410C] border-[#FED7AA]">
-                  Printable Approval Review
+                  {formViewMode === 'print'
+                    ? 'Printable Approval Review · Switch to Form Entry View to edit'
+                    : 'Approval Edit Mode · Save changes before approving'}
                 </span>
               )}
           </div>

@@ -29,7 +29,6 @@ import {
   getAllowedChangeTypes,
   getAllowedFacilityScopes,
   getAllowedProcessLabel,
-  getDivisionCftMembersLabel,
   partBelongsToCompany,
 } from '../utils/workflow';
 import { notifyError } from '../utils/notify';
@@ -119,9 +118,9 @@ function getReasonFacilityOptions(scope: FacilityScope): Array<Form1PCRF['reason
 }
 
 function getForwardedRoute(scope: FacilityScope): string {
-  if (scope === 'Foundry') return 'Foundry CFT Review & CFT Leader';
-  if (scope === 'Machine Shop') return 'Machine Shop CFT Review & CFT Leader';
-  return 'Foundry & Machine Shop CFT Review & Leaders';
+  if (scope === 'Foundry') return 'Foundry CFT Leader (CFT Team Notified)';
+  if (scope === 'Machine Shop') return 'Machine Shop CFT Leader (CFT Team Notified)';
+  return 'Foundry & Machine Shop CFT Leaders (CFT Team Notified)';
 }
 
 export function CreatePCRFPage({
@@ -557,7 +556,7 @@ export function CreatePCRFPage({
               </div>
               <span className="text-[11px] text-[#606770]">
                 Current: <strong className="text-[#15803D]">Initiator Entry</strong> · Next on Submit:{' '}
-                <strong className="text-[#D97706]">{getDivisionCftMembersLabel(facilityScope)}</strong>
+                <strong className="text-[#D97706]">{forwardedTo}</strong>
               </span>
             </div>
 
@@ -566,31 +565,31 @@ export function CreatePCRFPage({
                 {
                   step: 1,
                   state: 'current' as const,
-                  title: '1. Initiator (Form Entry)',
-                  detail: `${user.name} · stamped on submit`,
+                  title: '1. Initiator (Form 1)',
+                  detail: `${user.name} · submitted on creation`,
                 },
                 {
                   step: 2,
                   state: 'next' as const,
-                  title: `2. ${getDivisionCftMembersLabel(facilityScope)}`,
-                  detail: 'Next · Review & recommend or return',
+                  title:
+                    facilityScope === 'Foundry'
+                      ? '2. Foundry CFT Leader'
+                      : facilityScope === 'Machine Shop'
+                        ? '2. Machine Shop CFT Leader'
+                        : '2. Division CFT Leaders',
+                  detail: 'Next · Printable approval (CFT Team notified)',
                 },
                 {
                   step: 3,
                   state: 'upcoming' as const,
-                  title:
-                    facilityScope === 'Foundry'
-                      ? '3. Foundry CFT Leader'
-                      : facilityScope === 'Machine Shop'
-                      ? '3. Machine Shop CFT Leader'
-                      : '3. Division CFT Leaders',
-                  detail: 'Stage 1 approval & sign-off',
+                  title: '3. CFT Team (Forms 2–7)',
+                  detail: 'Collaborative CFT meeting entry & submit',
                 },
                 {
                   step: 4,
                   state: 'upcoming' as const,
-                  title: '4. Forms 2–7 & SOPs',
-                  detail: 'Sequential stage approvals',
+                  title: '4. CFT Leader (Forms 2–7)',
+                  detail: 'Printable review, edit & approval',
                 },
                 {
                   step: 5,
@@ -1245,11 +1244,9 @@ export function CreatePCRFPage({
 
             <div className="pt-5 border-t border-[#E5E7EB] flex flex-wrap items-center justify-between gap-3">
               <p className="text-xs text-[#606770]">
-                Upon submission, this request is routed to{' '}
-                <span className="font-semibold text-[#222222]">
-                  {getDivisionCftMembersLabel(facilityScope)}
-                </span>{' '}
-                for review.
+                Upon submission, Form 1 routes directly to{' '}
+                <span className="font-semibold text-[#222222]">{forwardedTo}</span> for Printable
+                Format approval.
               </p>
               <div className="flex items-center gap-3">
                 <button type="button" onClick={onCancel} className="btn-secondary">

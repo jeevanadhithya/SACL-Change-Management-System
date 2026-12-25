@@ -32,10 +32,7 @@ import type {
 import { RoleDisplayLabel } from './ui/StatusBadge';
 import { AppTooltip, NotificationHoverCard } from './ui/Tooltip';
 import { GlobalSearchBar } from './ui/GlobalSearchBar';
-import {
-  isRecordPendingApprovalForUser,
-  isRecordPendingCftReviewForUser,
-} from '../utils/workflow';
+import { isRecordPendingApprovalForUser } from '../utils/workflow';
 
 export type NavSectionKey =
   | 'dashboard'
@@ -88,7 +85,7 @@ const NAV_ITEMS: NavItemConfig[] = [
     key: 'approvals',
     label: 'Approval Center',
     icon: CheckCircle2,
-    roles: ['ADMIN', 'HOF', 'COF', 'HOD', 'CFT', 'CFT_LEADER', 'PLANT_HEAD'],
+    roles: ['ADMIN', 'HOF', 'COF', 'HOD', 'CFT_LEADER', 'PLANT_HEAD'],
     group: 'Core',
   },
   {
@@ -268,8 +265,8 @@ export function AppShell({
     (n) => user.role === 'ADMIN' || user.role === 'COMPANY' || n.targetRoles.includes(user.role),
   );
   const unreadCount = roleNotifs.filter((n) => !n.read).length;
-  const pendingApprovalCount = pcrfs.filter(
-    (p) => isRecordPendingCftReviewForUser(user, p) || isRecordPendingApprovalForUser(user, p),
+  const pendingApprovalCount = pcrfs.filter((p) =>
+    isRecordPendingApprovalForUser(user, p),
   ).length;
 
   function renderSidebarContent(isMobile = false) {
@@ -809,7 +806,7 @@ export function AppShell({
         {/* Main Workspace Canvas */}
         <main
           key={activeNav}
-          className="flex-1 min-w-0 overflow-x-hidden p-6 lg:p-8 max-w-[1440px] w-full mx-auto ux-page-enter"
+          className="flex-1 min-w-0 overflow-x-hidden p-4 sm:p-6 lg:px-6 lg:py-6 xl:px-8 max-w-[1440px] w-full mx-auto ux-page-enter"
         >
           {children}
         </main>

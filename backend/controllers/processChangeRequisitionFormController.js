@@ -415,7 +415,7 @@ exports.createPCRF = async (req, res) => {
       `INSERT INTO dbo.ChangeRequests
         (id, pcrfNo, companyId, companyName, title, priority, createdBy, createdByEmployeeId, dueDate, currentStage, stagePhase, cftMemberReviewJson, overallStatus, workflowJson, documentsJson, activityHistoryJson)
        VALUES
-        (@id, @pcrfNo, @companyId, @companyName, @title, @priority, @createdBy, @createdByEmployeeId, @dueDate, N'PCRF', N'CFT_MEMBER_REVIEW', @cftMemberReviewJson, N'In Review', @workflowJson, @documentsJson, @activityHistoryJson)`,
+        (@id, @pcrfNo, @companyId, @companyName, @title, @priority, @createdBy, @createdByEmployeeId, @dueDate, N'PCRF', N'AWAITING_APPROVAL', @cftMemberReviewJson, N'In Review', @workflowJson, @documentsJson, @activityHistoryJson)`,
       {
         id,
         pcrfNo,
@@ -430,7 +430,7 @@ exports.createPCRF = async (req, res) => {
           status: 'Pending',
           comments: '',
           approvals: [],
-          requiredCount: 2,
+          requiredCount: 0,
         }),
         workflowJson: JSON.stringify([
           { key: 'PCRF', label: 'Change Initiation', formCode: 'QF/07/MRO-15', status: 'IN_PROGRESS' },
@@ -492,13 +492,25 @@ exports.createPCRF = async (req, res) => {
       }),
       query(
         `INSERT INTO dbo.Notifications (id, type, title, message, pcrfId, pcrfNo, targetRolesJson, isRead)
-         VALUES (@notifId, N'Approval Required', N'CFT Member Review Required', @message, @pcrfId, @pcrfNo, @targetRolesJson, 0)`,
+         VALUES (@notifId, N'Approval Required', N'Form 1 Ready for CFT Leader Approval', @message, @pcrfId, @pcrfNo, @targetRolesJson, 0)`,
         {
           notifId: `notif-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-          message: `${actorName} raised ${requestTitle} (${resolvedChangeType} · ${resolvedFacilityScope}) for ${resolvedCustomer}. Awaiting CFT Members review.`,
+          message: `${actorName} initiated ${requestTitle} (${resolvedChangeType} · ${resolvedFacilityScope}) for ${resolvedCustomer}. Sent directly to CFT Leader for approval.`,
           pcrfId: id,
           pcrfNo,
-          targetRolesJson: JSON.stringify(['CFT', 'ADMIN']),
+          targetRolesJson: JSON.stringify(['CFT_LEADER', 'HOD', 'HOF', 'COF', 'ADMIN']),
+        },
+      ),
+      query(
+        `INSERT INTO dbo.Notifications (id, type, title, message, pcrfId, pcrfNo, targetRolesJson, isRead)
+         VALUES (@notifId, N'New Change Request', @title, @message, @pcrfId, @pcrfNo, @targetRolesJson, 0)`,
+        {
+          notifId: `notif-${Date.now() + 1}-${Math.floor(Math.random() * 1000)}`,
+          title: `New Change Request Initiated (${pcrfNo})`,
+          message: `${actorName} raised ${requestTitle} (${resolvedChangeType} · ${resolvedFacilityScope}) for ${resolvedCustomer}. Awaiting CFT Leader approval before Forms 2–7 CFT entry.`,
+          pcrfId: id,
+          pcrfNo,
+          targetRolesJson: JSON.stringify(['CFT']),
         },
       ),
       recordAuditLog({
