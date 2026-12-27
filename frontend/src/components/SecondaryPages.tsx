@@ -1547,7 +1547,7 @@ export function ReportsAnalyticsPage({ pcrfs }: { pcrfs: ChangeRequestRecord[] }
             <option value="ALL">All Change Types</option>
             <option value="Process">Process Change</option>
             <option value="Product">Product Change</option>
-            <option value="Process & Product">Process &amp; Product</option>
+            <option value="Design">Design Change</option>
           </Select>
         </div>
       )}
@@ -1936,7 +1936,8 @@ export function UsersRolesPage({
               >
                 <option value="Process">Process Change Only</option>
                 <option value="Product">Product Change Only</option>
-                <option value="Both">Process, Product &amp; Both</option>
+                <option value="Design">Design Change Only</option>
+                <option value="Both">All (Process, Product &amp; Design)</option>
               </Select>
             </div>
             <div>
@@ -2108,7 +2109,8 @@ export function UsersRolesPage({
                             >
                               <option value="Process">Process Only</option>
                               <option value="Product">Product Only</option>
-                              <option value="Both">Process &amp; Product</option>
+                              <option value="Design">Design Only</option>
+                              <option value="Both">All (Proc, Prod &amp; Design)</option>
                             </Select>
                           ) : (
                             <span className="font-semibold text-[#222222]">

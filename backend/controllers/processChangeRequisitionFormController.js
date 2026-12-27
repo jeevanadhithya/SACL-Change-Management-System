@@ -94,7 +94,7 @@ exports.createPCRF = async (req, res) => {
       }
     }
 
-    const validChangeTypes = ['Process', 'Product', 'Process & Product'];
+    const validChangeTypes = ['Process', 'Product', 'Design'];
     const resolvedChangeType = validChangeTypes.includes(body.changeType)
       ? body.changeType
       : 'Process';
@@ -110,7 +110,9 @@ exports.createPCRF = async (req, res) => {
           ? ['Process']
           : userChangeAccess === 'Product'
           ? ['Product']
-          : ['Process', 'Product', 'Process & Product'];
+          : userChangeAccess === 'Design'
+          ? ['Design']
+          : ['Process', 'Product', 'Design'];
       if (!allowedTypes.includes(resolvedChangeType)) {
         return res.status(403).json({
           error: `Your account is only authorized to initiate ${userChangeAccess} Change requisitions.`,
@@ -334,7 +336,12 @@ exports.createPCRF = async (req, res) => {
         productDescription: body.partName,
         customerName: resolvedCustomer,
         customerPartNo: body.partNo,
-        changeCategoryType: 'Proc. Change',
+        changeCategoryType:
+          resolvedChangeType === 'Product'
+            ? 'Prod. Change'
+            : resolvedChangeType === 'Design'
+            ? 'Desg. Change'
+            : 'Proc. Change',
         items: [],
         actualImplementationDate: '',
         actionsOnStockProduced: '',

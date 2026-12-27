@@ -294,7 +294,7 @@ export function ProcessChangeRequisitionForm({
             <div>
               <span className="field-label">Change Category</span>
               <div className="flex flex-wrap gap-2">
-                {(['Process', 'Product', 'Process & Product'] as ChangeCategoryType[]).map((t) => (
+                {(['Process', 'Product', 'Design'] as ChangeCategoryType[]).map((t) => (
                   <button
                     key={t}
                     type="button"

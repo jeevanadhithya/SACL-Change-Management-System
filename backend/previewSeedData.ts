@@ -278,8 +278,8 @@ export function createBlankChangeRequest(params: {
       changeCategoryType:
         params.changeType === 'Product'
           ? 'Prod. Change'
-          : params.changeType === 'Process & Product'
-          ? 'Proc. & Prod. Change'
+          : params.changeType === 'Design'
+          ? 'Desg. Change'
           : 'Proc. Change',
       items: createDefaultChecklistItems(),
       actualImplementationDate: '',
@@ -1608,7 +1608,7 @@ export function buildSeedDatabase(): DatabaseSchema {
     customer: 'Maruti Suzuki India Ltd.',
     partName: 'Front Wheel Hub Assembly',
     partNo: 'SA-WH-5120',
-    changeType: 'Process & Product',
+    changeType: 'Design',
     facilityScope: 'Machine Shop',
     classifications: ['Man', 'Machine', 'Material', 'Method'],
     reasonForChange:

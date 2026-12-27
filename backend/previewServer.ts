@@ -68,7 +68,7 @@ function loadDatabase(): DatabaseSchema {
   }
   if (!fs.existsSync(DB_FILE)) {
     const seed = buildSeedDatabase();
-    fs.writeFileSync(DB_FILE, JSON.stringify(seed, null, 2), 'utf-8');
+    saveDatabase(seed);
     return seed;
   }
   try {
@@ -282,12 +282,12 @@ function loadDatabase(): DatabaseSchema {
       auditLogs,
     };
     if (migrated) {
-      fs.writeFileSync(DB_FILE, JSON.stringify(result, null, 2), 'utf-8');
+      saveDatabase(result);
     }
     return result;
   } catch {
     const initial = buildSeedDatabase();
-    fs.writeFileSync(DB_FILE, JSON.stringify(initial, null, 2), 'utf-8');
+    saveDatabase(initial);
     return initial;
   }
 }
@@ -328,7 +328,9 @@ function saveDatabase(db: DatabaseSchema): void {
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }
-  fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2), 'utf-8');
+  const tmpFile = `${DB_FILE}.${process.pid}.tmp`;
+  fs.writeFileSync(tmpFile, JSON.stringify(db, null, 2), 'utf-8');
+  fs.renameSync(tmpFile, DB_FILE);
 }
 
 function enrichUser(user: UserAccount, companies: CompanyRecord[]): Omit<UserAccount, 'password'> {
@@ -1746,7 +1748,7 @@ async function startServer() {
         return;
       }
 
-      const validChangeTypes: ChangeCategoryType[] = ['Process', 'Product', 'Process & Product'];
+      const validChangeTypes: ChangeCategoryType[] = ['Process', 'Product', 'Design'];
       const resolvedChangeType: ChangeCategoryType =
         body.changeType && validChangeTypes.includes(body.changeType) ? body.changeType : 'Process';
 

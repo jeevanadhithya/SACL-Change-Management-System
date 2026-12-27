@@ -392,33 +392,38 @@ test('RBAC and MCMS 7-stage + 3 CFT decision gate workflow progression work as e
   assert.equal(closed.form1.plantHeadApproval, 'Approved');
 });
 
-test('User changeAccess permissions restrict Process, Product, and Process & Product requisitions', () => {
+test('User changeAccess permissions restrict Process, Product, and Design requisitions', () => {
   assert.deepEqual(getAllowedChangeTypes('Process'), ['Process']);
   assert.deepEqual(getAllowedChangeTypes('Product'), ['Product']);
+  assert.deepEqual(getAllowedChangeTypes('Design'), ['Design']);
   assert.deepEqual(getAllowedChangeTypes('Both'), [
     'Process',
     'Product',
-    'Process & Product',
+    'Design',
   ]);
   assert.equal(canUserRaiseChangeType({ role: 'EMPLOYEE', changeAccess: 'Process' }, 'Product'), false);
   assert.equal(
-    canUserRaiseChangeType({ role: 'EMPLOYEE', changeAccess: 'Process' }, 'Process & Product'),
+    canUserRaiseChangeType({ role: 'EMPLOYEE', changeAccess: 'Process' }, 'Design'),
     false,
   );
   assert.equal(
-    canUserRaiseChangeType({ role: 'EMPLOYEE', changeAccess: 'Both' }, 'Process & Product'),
+    canUserRaiseChangeType({ role: 'EMPLOYEE', changeAccess: 'Design' }, 'Design'),
+    true,
+  );
+  assert.equal(
+    canUserRaiseChangeType({ role: 'EMPLOYEE', changeAccess: 'Both' }, 'Design'),
     true,
   );
   // Admin always has full access
   assert.equal(canUserRaiseChangeType({ role: 'ADMIN', changeAccess: 'Process' }, 'Product'), true);
 });
 
-test('syncInterconnectedFields propagates Process & Product change type to Form 2 and Form 5', () => {
+test('syncInterconnectedFields propagates Design change type to Form 2 and Form 5', () => {
   const rec = makeDummyRecord();
-  rec.form1.changeType = 'Process & Product';
+  rec.form1.changeType = 'Design';
   const synced = syncInterconnectedFields(rec);
-  assert.equal(synced.form5.changeCategoryType, 'Proc. & Prod. Change');
-  assert.match(synced.form2.categoryOfChange, /Process & Product/);
+  assert.equal(synced.form5.changeCategoryType, 'Desg. Change');
+  assert.match(synced.form2.categoryOfChange, /Design/);
 });
 
 test('Stage 1 Foundry & Machine Shop dual-approval gate records comments and Name & Date on Form 1 and blocks advance until both approve', () => {
@@ -729,7 +734,7 @@ test('CFT_LEADER holds full form/change-type rights and facility-scoped Stage 1 
     active: true,
   };
 
-  assert.deepEqual(getAllowedChangeTypes('Process', 'CFT_LEADER'), ['Process', 'Product', 'Process & Product']);
+  assert.deepEqual(getAllowedChangeTypes('Process', 'CFT_LEADER'), ['Process', 'Product', 'Design']);
   assert.equal(canUserApproveFacilityTrack(castingLeader, 'Foundry'), true);
   assert.equal(canUserApproveFacilityTrack(castingLeader, 'Machine Shop'), false);
   assert.equal(canUserApproveFacilityTrack(machiningLeader, 'Machine Shop'), true);

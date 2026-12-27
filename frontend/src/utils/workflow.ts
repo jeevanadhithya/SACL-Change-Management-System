@@ -25,7 +25,7 @@ export function isCompanyRole(role?: string | null): boolean {
 }
 
 export function normalizeChangeAccess(value?: string | null): ChangeAccessPermission {
-  if (value === 'Process' || value === 'Product' || value === 'Both') {
+  if (value === 'Process' || value === 'Product' || value === 'Design' || value === 'Both') {
     return value;
   }
   return 'Both';
@@ -36,12 +36,13 @@ export function getAllowedChangeTypes(
   role?: UserRole | null,
 ): ChangeCategoryType[] {
   if (role === 'ADMIN' || role === 'CFT_LEADER') {
-    return ['Process', 'Product', 'Process & Product'];
+    return ['Process', 'Product', 'Design'];
   }
   const access = normalizeChangeAccess(changeAccess);
   if (access === 'Process') return ['Process'];
   if (access === 'Product') return ['Product'];
-  return ['Process', 'Product', 'Process & Product'];
+  if (access === 'Design') return ['Design'];
+  return ['Process', 'Product', 'Design'];
 }
 
 export function canUserRaiseChangeType(
@@ -56,7 +57,8 @@ export function getChangeAccessLabel(access?: ChangeAccessPermission | null): st
   const normalized = normalizeChangeAccess(access);
   if (normalized === 'Process') return 'Process Change Only';
   if (normalized === 'Product') return 'Product Change Only';
-  return 'Process & Product Changes (Both)';
+  if (normalized === 'Design') return 'Design Change Only';
+  return 'Process, Product & Design (All)';
 }
 
 export function getAllowedFacilityScopes(
@@ -104,7 +106,13 @@ export function getAllowedProcessLabel(
       : user.department || 'General (Casting & Machining)';
   const access = normalizeChangeAccess(user.changeAccess);
   const accessShort =
-    access === 'Process' ? 'Process Only' : access === 'Product' ? 'Product Only' : 'Process & Product';
+    access === 'Process'
+      ? 'Process Only'
+      : access === 'Product'
+      ? 'Product Only'
+      : access === 'Design'
+      ? 'Design Only'
+      : 'Process, Product & Design';
   return `${processArea} · ${accessShort}`;
 }
 
@@ -869,9 +877,14 @@ export function syncInterconnectedFields(record: ChangeRequestRecord): ChangeReq
       changeCategoryType:
         f1.changeType === 'Product'
           ? 'Prod. Change'
-          : f1.changeType === 'Process & Product'
-            ? 'Proc. & Prod. Change'
-            : record.form5.changeCategoryType || 'Proc. Change',
+          : f1.changeType === 'Design' || (f1.changeType as string) === 'Process & Product'
+            ? 'Desg. Change'
+            : f1.changeType === 'Process'
+              ? record.form5.changeCategoryType &&
+                (record.form5.changeCategoryType as string) !== 'Proc. & Prod. Change'
+                ? record.form5.changeCategoryType
+                : 'Proc. Change'
+              : record.form5.changeCategoryType || 'Proc. Change',
     },
     form6: {
       ...record.form6,
@@ -2099,7 +2112,10 @@ export function normalizeChangeRequestRecord(raw: ChangeRequestRecord): ChangeRe
       ...base.form1,
       ...f1,
       classifications: Array.isArray(f1.classifications) ? f1.classifications : ['Method'],
-      changeType: f1.changeType || 'Process',
+      changeType:
+        (f1.changeType as string) === 'Process & Product'
+          ? 'Design'
+          : f1.changeType || 'Process',
       facilityScope: f1.facilityScope || 'Machine Shop',
       particularsRows:
         Array.isArray(f1.particularsRows) && f1.particularsRows.length > 0
@@ -2171,6 +2187,10 @@ export function normalizeChangeRequestRecord(raw: ChangeRequestRecord): ChangeRe
     form5: {
       ...base.form5,
       ...f5,
+      changeCategoryType:
+        (f5.changeCategoryType as string) === 'Proc. & Prod. Change'
+          ? 'Desg. Change'
+          : f5.changeCategoryType || base.form5.changeCategoryType,
       items:
         Array.isArray(f5.items) && f5.items.length > 0
           ? f5.items

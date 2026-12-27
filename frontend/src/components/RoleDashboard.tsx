@@ -75,7 +75,10 @@ export function RoleDashboard({
   ).length;
   const processCount = pcrfs.filter((p) => p.form1.changeType === 'Process').length;
   const productCount = pcrfs.filter((p) => p.form1.changeType === 'Product').length;
-  const bothCount = pcrfs.filter((p) => p.form1.changeType === 'Process & Product').length;
+  const designCount = pcrfs.filter((p) => p.form1.changeType === 'Design').length;
+  void processCount;
+  void productCount;
+  void designCount;
 
   const myRequests = pcrfs.filter(
     (p) => p.createdByEmployeeId === user.employeeId || p.createdBy === user.name,

@@ -319,10 +319,9 @@ export function ChecklistForManagingAndTrackingChange({
                 }
                 className="field-input"
               >
+                <option value="Proc. Change">Proc. Change</option>
                 <option value="Prod. Change">Prod. Change</option>
                 <option value="Desg. Change">Desg. Change</option>
-                <option value="Proc. Change">Proc. Change</option>
-                <option value="Proc. & Prod. Change">Proc. &amp; Prod. Change</option>
               </Select>
             </div>
           </div>

@@ -63,9 +63,9 @@ const CHANGE_TYPE_OPTIONS: Array<{
     helper: 'Component drawing, material, or product specification change',
   },
   {
-    value: 'Process & Product',
-    label: 'Process & Product Change',
-    helper: 'Process change that also results in a product modification',
+    value: 'Design',
+    label: 'Design Change',
+    helper: 'Component geometry, CAD/engineering design, or specification modification',
   },
 ];
 

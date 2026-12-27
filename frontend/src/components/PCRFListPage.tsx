@@ -400,7 +400,7 @@ export function PCRFListPage({
                 <option value="ALL">All Types</option>
                 <option value="Process">Process</option>
                 <option value="Product">Product</option>
-                <option value="Process & Product">Both</option>
+                <option value="Design">Design</option>
               </Select>
             </div>
 

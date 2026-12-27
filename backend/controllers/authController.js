@@ -12,7 +12,7 @@ const USER_SELECT_FIELDS = `
 `;
 
 const VALID_FACILITIES = ['Foundry', 'Machine Shop', 'Quality', 'Corporate'];
-const VALID_CHANGE_ACCESS = ['Process', 'Product', 'Both'];
+const VALID_CHANGE_ACCESS = ['Process', 'Product', 'Design', 'Both'];
 
 function normalizeChangeAccess(value) {
   return VALID_CHANGE_ACCESS.includes(value) ? value : 'Both';

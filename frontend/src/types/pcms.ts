@@ -9,7 +9,7 @@ export type UserRole =
   | 'CFT_LEADER'
   | 'PLANT_HEAD';
 
-export type ChangeAccessPermission = 'Process' | 'Product' | 'Both';
+export type ChangeAccessPermission = 'Process' | 'Product' | 'Design' | 'Both';
 
 export interface UserAccount {
   id: string;
@@ -119,7 +119,7 @@ export interface WorkflowStageState {
 }
 
 export type FacilityScope = 'Foundry' | 'Machine Shop' | 'Foundry & Machine Shop';
-export type ChangeCategoryType = 'Product' | 'Process' | 'Process & Product';
+export type ChangeCategoryType = 'Process' | 'Product' | 'Design';
 export type Classification4M = 'Man' | 'Machine' | 'Material' | 'Method';
 
 export interface PCRFParticularRow {
@@ -304,7 +304,7 @@ export interface Form5ChangeChecklist {
   productDescription: string;
   customerName: string;
   customerPartNo: string;
-  changeCategoryType: 'Prod. Change' | 'Desg. Change' | 'Proc. Change' | 'Proc. & Prod. Change';
+  changeCategoryType: 'Proc. Change' | 'Prod. Change' | 'Desg. Change';
   items: ChangeChecklistItem[];
   actualImplementationDate: string;
   actionsOnStockProduced: string;

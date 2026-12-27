@@ -18,7 +18,10 @@ function signToken(user) {
       name: user.name,
       role: resolvedRole,
       changeAccess:
-        user.changeAccess === 'Process' || user.changeAccess === 'Product' || user.changeAccess === 'Both'
+        user.changeAccess === 'Process' ||
+        user.changeAccess === 'Product' ||
+        user.changeAccess === 'Design' ||
+        user.changeAccess === 'Both'
           ? user.changeAccess
           : 'Both',
       facility: user.facility || 'Machine Shop',

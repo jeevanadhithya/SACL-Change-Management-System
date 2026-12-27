@@ -399,9 +399,12 @@ function syncDownstreamFromPCRF(form1, existingForms) {
       changeCategoryType:
         form1.changeType === 'Product'
           ? 'Prod. Change'
-          : form1.changeType === 'Process & Product'
-          ? 'Proc. & Prod. Change'
-          : existingForms.form5?.changeCategoryType || 'Proc. Change',
+          : form1.changeType === 'Design' || form1.changeType === 'Process & Product'
+          ? 'Desg. Change'
+          : existingForms.form5?.changeCategoryType &&
+            existingForms.form5.changeCategoryType !== 'Proc. & Prod. Change'
+          ? existingForms.form5.changeCategoryType
+          : 'Proc. Change',
     },
     form6: {
       ...existingForms.form6,

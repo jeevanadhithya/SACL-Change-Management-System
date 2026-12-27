@@ -335,7 +335,7 @@ export function PrintForm1PCRF({
                       </span>
                     </span>
                     <span className="inline-flex items-center">
-                      <Box checked={!isBlankTemplate && f.changeType === 'Process & Product'} /> Process &amp; Product
+                      <Box checked={!isBlankTemplate && f.changeType === 'Design'} /> Design
                     </span>
                   </div>
                   <div className="whitespace-pre-wrap break-words leading-snug">
