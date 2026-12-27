@@ -1,7 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  CheckCircle2,
-  Clock,
   Plus,
   Save,
   Trash2,
@@ -9,16 +7,19 @@ import {
 import type {
   ChangeChecklistItem,
   Form5ChangeChecklist,
+  ReviewerRecord,
   UserAccount,
 } from '../../types/pcms';
 import { computeChecklistProgress, createDefaultChecklistItems } from '../../utils/workflow';
 import { Select } from '../ui/Select';
 import { OptionPickerModal, type PickerModalOption } from '../ui/OptionPickerModal';
 import { useSilentFormAutoSave } from '../../utils/useSilentFormAutoSave';
+import { CoreTeamCftSelector } from './CftMembersApprovalSection';
 
 interface ChecklistForManagingAndTrackingChangeProps {
   data: Form5ChangeChecklist;
   currentUser?: UserAccount;
+  reviewers?: ReviewerRecord[];
   saving: boolean;
   readOnly?: boolean;
   onSave: (updated: Form5ChangeChecklist) => Promise<void>;
@@ -48,22 +49,22 @@ const CHANGE_TRACKING_STAGES: Array<{
 }> = [
   {
     stage: 1,
-    code: 'Stage 01',
+    code: 'Page 01',
     title: 'Drawings, Specifications & Process Documents',
   },
   {
     stage: 2,
-    code: 'Stage 02',
+    code: 'Page 02',
     title: 'FMEA, Tooling, Calibration, MSA & Suppliers',
   },
   {
     stage: 3,
-    code: 'Stage 03',
+    code: 'Page 03',
     title: 'Special Characteristics, Trials, PAP & Master Lists (a–h)',
   },
   {
     stage: 4,
-    code: 'Stage 04',
+    code: 'Page 04',
     title: 'Master Lists (i–k) & Implementation Controls',
   },
 ];
@@ -95,6 +96,7 @@ function normalizeChecklist(raw: Form5ChangeChecklist): Form5ChangeChecklist {
 
 export function ChecklistForManagingAndTrackingChange({
   data,
+  reviewers = [],
   saving,
   readOnly = false,
   onSave,
@@ -104,6 +106,8 @@ export function ChecklistForManagingAndTrackingChange({
   const normalizedData = useMemo(() => normalizeChecklist(data), [data]);
   const [form, setForm] = useState<Form5ChangeChecklist>(normalizedData);
   const [activeStageFilter, setActiveStageFilter] = useState<0 | 1 | 2 | 3 | 4>(0);
+  const [showPendingItems, setShowPendingItems] = useState(false);
+  const [pendingSelectByStage, setPendingSelectByStage] = useState<Partial<Record<1 | 2 | 3 | 4, string>>>({});
   const [modalStage, setModalStage] = useState<1 | 2 | 3 | 4 | null>(null);
 
   useSilentFormAutoSave({
@@ -124,6 +128,14 @@ export function ChecklistForManagingAndTrackingChange({
     }));
   }
 
+  function addInlineStageItem(stage: 1 | 2 | 3 | 4) {
+    if (readOnly) return;
+    const itemId = pendingSelectByStage[stage];
+    if (!itemId) return;
+    updateItem(itemId, { isAffected: 'Yes' });
+    setPendingSelectByStage((prev) => ({ ...prev, [stage]: '' }));
+  }
+
   function removeAddedChange(item: ChangeChecklistItem) {
     if (readOnly) return;
     if (item.id.startsWith('chk-custom-')) {
@@ -132,7 +144,7 @@ export function ChecklistForManagingAndTrackingChange({
         items: prev.items.filter((i) => i.id !== item.id),
       }));
     } else {
-      updateItem(item.id, { isAffected: 'No' });
+      updateItem(item.id, { isAffected: 'Pending' });
     }
   }
 
@@ -177,7 +189,7 @@ export function ChecklistForManagingAndTrackingChange({
         } else if (isChecked) {
           updatedItems.push({ ...item, isAffected: 'Yes' });
         } else if (item.isAffected === 'Yes') {
-          updatedItems.push({ ...item, isAffected: 'No' });
+          updatedItems.push({ ...item, isAffected: 'Pending' });
         } else {
           updatedItems.push(item);
         }
@@ -214,7 +226,7 @@ export function ChecklistForManagingAndTrackingChange({
 
   return (
     <div className="space-y-5">
-      {/* Unified Header, Product Metadata & Single-Row Stage Filter */}
+      {/* Unified Header, Product Metadata & Single-Row Page Filter */}
       <div className="surface-card overflow-visible">
         <div className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E8ECF2]">
           <div className="space-y-1 min-w-0">
@@ -227,12 +239,12 @@ export function ChecklistForManagingAndTrackingChange({
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <h3 className="text-base font-bold text-[#222222]">
-                Change Tracking — Checklist for Managing and Tracking Change
+                Checklist for Managing and Tracking Change
               </h3>
               <div className="flex items-center gap-2 text-xs tabular-nums text-[#606770]">
                 <span aria-hidden="true" className="text-[#D1D5DB]">|</span>
                 <span className="font-medium text-[#222222]">
-                  {progress.affectedYes} added
+                  {progress.affectedYes} Yes · {progress.affectedNo} No
                 </span>
                 <span aria-hidden="true">·</span>
                 <span className="text-[#156F5C] font-semibold">
@@ -295,7 +307,7 @@ export function ChecklistForManagingAndTrackingChange({
               />
             </div>
             <div>
-              <label className="field-label">Change Type</label>
+              <label className="field-label">Change Category Type</label>
               <Select
                 disabled={readOnly}
                 value={form.changeCategoryType}
@@ -316,210 +328,327 @@ export function ChecklistForManagingAndTrackingChange({
           </div>
         </fieldset>
 
-        {/* Full-Width Single-Line Stage Filter Tabs */}
-        <div className="px-5 py-2 bg-[#FAFBFD] rounded-b-[10px] flex items-center gap-1 overflow-x-auto no-scrollbar">
+        {/* Full-Width Single-Line Page Filter Tabs + Show Pending Items Toggle */}
+        <div className="px-5 py-2 bg-[#FAFBFD] rounded-b-[10px] flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+            <button
+              type="button"
+              onClick={() => setActiveStageFilter(0)}
+              className={`h-8 px-3 rounded-md text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0 tabular-nums ${
+                activeStageFilter === 0
+                  ? 'bg-[#171717] text-white'
+                  : 'text-[#606770] hover:text-[#222222] hover:bg-white'
+              }`}
+            >
+              All ({progress.affectedYes + progress.affectedNo})
+            </button>
+            {CHANGE_TRACKING_STAGES.map((st) => {
+              const count = form.items.filter(
+                (i) => i.page === st.stage && (i.isAffected === 'Yes' || i.isAffected === 'No'),
+              ).length;
+              return (
+                <button
+                  key={st.stage}
+                  type="button"
+                  onClick={() => setActiveStageFilter(st.stage)}
+                  className={`h-8 px-3 rounded-md text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0 tabular-nums ${
+                    activeStageFilter === st.stage
+                      ? 'bg-[#F28C00] text-white'
+                      : 'text-[#606770] hover:text-[#222222] hover:bg-white'
+                  }`}
+                >
+                  {st.code} ({count})
+                </button>
+              );
+            })}
+          </div>
+
           <button
             type="button"
-            onClick={() => setActiveStageFilter(0)}
-            className={`h-8 px-3 rounded-md text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0 tabular-nums ${
-              activeStageFilter === 0
-                ? 'bg-[#171717] text-white'
-                : 'text-[#606770] hover:text-[#222222] hover:bg-white'
+            onClick={() => setShowPendingItems((prev) => !prev)}
+            className={`h-8 px-3 rounded-md text-xs font-semibold border cursor-pointer transition-colors whitespace-nowrap shrink-0 tabular-nums ${
+              showPendingItems
+                ? 'bg-[#171717] text-white border-[#171717]'
+                : 'bg-white text-[#606770] border-[#D1D5DB] hover:border-[#222222] hover:text-[#222222]'
             }`}
           >
-            All ({progress.affectedYes})
+            {showPendingItems ? 'Hide Pending Items' : `Show Pending Items (${progress.pending})`}
           </button>
-          {CHANGE_TRACKING_STAGES.map((st) => {
-            const count = form.items.filter(
-              (i) => i.page === st.stage && i.isAffected === 'Yes',
-            ).length;
-            return (
-              <button
-                key={st.stage}
-                type="button"
-                onClick={() => setActiveStageFilter(st.stage)}
-                className={`h-8 px-3 rounded-md text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0 tabular-nums ${
-                  activeStageFilter === st.stage
-                    ? 'bg-[#F28C00] text-white'
-                    : 'text-[#606770] hover:text-[#222222] hover:bg-white'
-                }`}
-              >
-                Stage {st.stage} ({count})
-              </button>
-            );
-          })}
         </div>
       </div>
 
       <fieldset disabled={readOnly} className="space-y-5 min-w-0">
-
-        {/* 4 Stage Sections — Popup Picker + Minimalist Active Table */}
+        {/* 4 Page Sections Matching QF/07/MRO-03 Pages 01-04 */}
         <div className="space-y-5">
           {visibleStages.map((stageMeta) => {
             const stageAllItems = form.items.filter((i) => i.page === stageMeta.stage);
-            const stageAddedItems = stageAllItems.filter((i) => i.isAffected === 'Yes');
+            const stagePendingItems = stageAllItems.filter((i) => i.isAffected === 'Pending');
+            const stageDisplayedItems = showPendingItems
+              ? stageAllItems
+              : stageAllItems.filter((i) => i.isAffected === 'Yes' || i.isAffected === 'No');
+            const stageYesCount = stageAllItems.filter((i) => i.isAffected === 'Yes').length;
+            const stageNoCount = stageAllItems.filter((i) => i.isAffected === 'No').length;
+            const selectedInlineId = pendingSelectByStage[stageMeta.stage] || '';
 
             return (
               <section key={stageMeta.stage} className="surface-card overflow-hidden">
-                {/* Clean Stage Header */}
-                <div className="px-6 py-4 bg-[#F8F9FA] border-b border-[#E5E7EB] flex flex-wrap items-center justify-between gap-4">
-                  <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                {/* Page Header with Inline Select + Add & Modal Picker */}
+                <div className="px-5 py-3.5 bg-[#F8F9FA] border-b border-[#E5E7EB] flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2 min-w-0">
                     <span className="font-mono text-xs font-bold text-[#222222]">
                       {stageMeta.code}
                     </span>
                     <span className="text-[#D1D5DB]">/</span>
                     <h4 className="text-sm font-bold text-[#222222]">{stageMeta.title}</h4>
                     <span className="text-xs font-medium text-[#606770] tabular-nums">
-                      ({stageAddedItems.length} of {stageAllItems.length} selected)
+                      ({stageYesCount} Yes · {stageNoCount} No of {stageAllItems.length})
                     </span>
                   </div>
 
                   {!readOnly && (
-                    <button
-                      type="button"
-                      onClick={() => setModalStage(stageMeta.stage)}
-                      className="btn-secondary h-8 px-3 text-xs border-[#F28C00]/50 text-[#D97706] hover:border-[#F28C00] hover:bg-[#FFF7ED] shrink-0"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Add Change</span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {stagePendingItems.length > 0 && (
+                        <div className="flex items-center gap-1.5">
+                          <Select
+                            aria-label={`Select impact item under ${stageMeta.code}`}
+                            value={selectedInlineId}
+                            placeholder={`Select impact item under ${stageMeta.code}...`}
+                            onChange={(e) =>
+                              setPendingSelectByStage((prev) => ({
+                                ...prev,
+                                [stageMeta.stage]: e.target.value,
+                              }))
+                            }
+                            className="h-8 w-60 px-2.5 border border-[#D1D5DB] rounded-md bg-white text-xs text-[#222222] hover:border-[#98A2B3]"
+                          >
+                            <option value="">Select impact item under {stageMeta.code}...</option>
+                            {stagePendingItems.map((opt) => (
+                              <option key={opt.id} value={opt.id}>
+                                {opt.impactArea}
+                              </option>
+                            ))}
+                          </Select>
+                          <button
+                            type="button"
+                            disabled={!selectedInlineId}
+                            onClick={() => addInlineStageItem(stageMeta.stage)}
+                            className="h-8 px-2.5 rounded-md text-xs font-semibold bg-[#171717] text-white hover:bg-[#333333] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer inline-flex items-center gap-1 transition-colors shrink-0"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>Add</span>
+                          </button>
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setModalStage(stageMeta.stage)}
+                        className="btn-secondary h-8 px-3 text-xs border-[#F28C00]/50 text-[#D97706] hover:border-[#F28C00] hover:bg-[#FFF7ED] shrink-0"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Add Change</span>
+                      </button>
+                    </div>
                   )}
                 </div>
 
-                {/* Active Table — Only Selected Changes (Minimalist Row-1-Only Example Hints) */}
-                {stageAddedItems.length === 0 ? (
+                {/* QF/07/MRO-03 Exact 10-Column Grouped Table (+ Delete Action) */}
+                {stageDisplayedItems.length === 0 ? (
                   <div className="px-6 py-4 text-xs text-[#64748B]">
-                    No changes selected for {stageMeta.code}.
+                    No changes selected for {stageMeta.code}. Select an item above, click &ldquo;+ Add Change&rdquo;, or toggle &ldquo;Show Pending Items&rdquo;.
                   </div>
                 ) : (
                   <div className="overflow-x-auto no-scrollbar">
-                    <table className="w-full text-left border-collapse text-xs">
+                    <table className="w-full table-fixed text-left border-collapse text-xs">
                       <thead>
-                        <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
-                          <th className="h-9 px-4 min-w-[220px]">Change Item</th>
-                          <th className="h-9 px-3 min-w-[180px]">Action Comments</th>
-                          <th className="h-9 px-3 w-40">Responsibility</th>
-                          <th className="h-9 px-3 w-32">Reqd. Date</th>
-                          <th className="h-9 px-3 w-32">Actual Date</th>
-                          <th className="h-9 px-3 w-28">Doc. No.</th>
-                          <th className="h-9 px-3 w-24">Cur. Rev.</th>
-                          <th className="h-9 px-3 min-w-[130px]">Remarks</th>
-                          {!readOnly && <th className="h-9 px-4 w-12 text-right" />}
+                        <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[10px] font-semibold text-[#606770] uppercase tracking-wider">
+                          <th rowSpan={2} className="py-1.5 px-2 w-[160px] border-r border-[#E5E7EB] align-middle">
+                            Impact of Change to be considered on
+                          </th>
+                          <th colSpan={2} className="py-1 px-1 w-[84px] text-center border-b border-r border-[#E5E7EB]">
+                            Is affected ?
+                          </th>
+                          <th rowSpan={2} className="py-1.5 px-1.5 w-[132px] border-r border-[#E5E7EB] align-middle">
+                            Action Comments
+                          </th>
+                          <th rowSpan={2} className="py-1.5 px-1.5 w-[114px] border-r border-[#E5E7EB] align-middle">
+                            Responsibility
+                          </th>
+                          <th colSpan={2} className="py-1 px-1 w-[216px] text-center border-b border-r border-[#E5E7EB]">
+                            Date
+                          </th>
+                          <th colSpan={2} className="py-1 px-1 w-[136px] text-center border-b border-r border-[#E5E7EB]">
+                            Documents Changed
+                          </th>
+                          <th rowSpan={2} className="py-1.5 px-1.5 w-[100px] align-middle">
+                            Remarks
+                          </th>
+                          {!readOnly && <th rowSpan={2} className="py-1.5 px-1 w-[32px] text-right" />}
+                        </tr>
+                        <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[10px] font-semibold text-[#606770] uppercase tracking-wider">
+                          <th className="py-1 px-1 w-[42px] text-center border-r border-[#E5E7EB]">Yes</th>
+                          <th className="py-1 px-1 w-[42px] text-center border-r border-[#E5E7EB]">No</th>
+                          <th className="py-1 px-1.5 w-[108px] text-center border-r border-[#E5E7EB]">Reqd.</th>
+                          <th className="py-1 px-1.5 w-[108px] text-center border-r border-[#E5E7EB]">Actual</th>
+                          <th className="py-1 px-1.5 w-[74px] text-center border-r border-[#E5E7EB]">Doc. No.</th>
+                          <th className="py-1 px-1.5 w-[62px] text-center border-r border-[#E5E7EB]">Cur. Rev.</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#E5E7EB]">
-                        {stageAddedItems.map((item, idx) => {
+                        {stageDisplayedItems.map((item, idx) => {
                           const isFirstRow = idx === 0;
+                          const isNo = item.isAffected === 'No';
+                          const isCustomResp =
+                            Boolean(item.responsibility) &&
+                            !RESPONSIBILITY_DROPDOWN.includes(item.responsibility);
+
                           return (
-                            <tr key={item.id} className="hover:bg-[#F8F9FA] transition-colors">
-                              <td className="py-2.5 px-4 font-semibold text-[#222222]">
+                            <tr
+                              key={item.id}
+                              className={
+                                isNo
+                                  ? 'bg-[#F8FAFC] text-[#64748B]'
+                                  : 'hover:bg-[#F8F9FA] transition-colors'
+                              }
+                            >
+                              <td className="py-2 px-2 font-semibold text-[#222222] border-r border-[#F1F5F9]">
                                 <input
                                   type="text"
                                   value={item.impactArea}
                                   onChange={(e) =>
                                     updateItem(item.id, { impactArea: e.target.value })
                                   }
-                                  className="w-full h-8 bg-transparent focus:outline-none focus:border-b focus:border-[#F28C00]"
+                                  title={item.impactArea}
+                                  className="w-full h-7 text-[11px] bg-transparent truncate focus:outline-none focus:border-b focus:border-[#F28C00]"
                                 />
                               </td>
-                              <td className="py-2.5 px-3">
+                              <td className="py-2 px-1 text-center border-r border-[#F1F5F9]">
+                                <button
+                                  type="button"
+                                  onClick={() => updateItem(item.id, { isAffected: 'Yes' })}
+                                  className={`w-full h-7 rounded text-[11px] font-bold border cursor-pointer transition-colors ${
+                                    item.isAffected === 'Yes'
+                                      ? 'bg-emerald-600 text-white border-emerald-600'
+                                      : 'bg-white text-[#606770] border-[#D1D5DB] hover:border-[#222222]'
+                                  }`}
+                                >
+                                  Yes
+                                </button>
+                              </td>
+                              <td className="py-2 px-1 text-center border-r border-[#F1F5F9]">
+                                <button
+                                  type="button"
+                                  onClick={() => updateItem(item.id, { isAffected: 'No' })}
+                                  className={`w-full h-7 rounded text-[11px] font-bold border cursor-pointer transition-colors ${
+                                    item.isAffected === 'No'
+                                      ? 'bg-[#475569] text-white border-[#475569]'
+                                      : 'bg-white text-[#606770] border-[#D1D5DB] hover:border-[#222222]'
+                                  }`}
+                                >
+                                  No
+                                </button>
+                              </td>
+                              <td className="py-2 px-1.5 border-r border-[#F1F5F9]">
                                 <input
                                   type="text"
+                                  disabled={readOnly || isNo}
                                   value={item.actionComments}
                                   onChange={(e) =>
                                     updateItem(item.id, { actionComments: e.target.value })
                                   }
-                                  placeholder="e.g. Update drawing rev."
-                                  className="w-full h-8 px-2 border border-[#CBD5E1] rounded bg-white placeholder:text-[#98A2B3] focus:outline-none focus:border-[#F28C00]"
+                                  placeholder={isNo ? 'Terminated (No)' : 'Action comments'}
+                                  className="w-full h-7 px-1.5 text-[11px] border border-[#CBD5E1] rounded bg-white disabled:bg-[#F1F5F9] disabled:text-[#94A3B8] placeholder:text-[#98A2B3] focus:outline-none focus:border-[#F28C00]"
                                 />
                               </td>
-                              <td className="py-2.5 px-3">
+                              <td className="py-2 px-1.5 border-r border-[#F1F5F9]">
                                 <Select
-                                  disabled={readOnly}
-                                  value={
-                                    RESPONSIBILITY_DROPDOWN.includes(item.responsibility)
-                                      ? item.responsibility
-                                      : ''
-                                  }
-                                  placeholder="e.g. Foundry QA"
+                                  disabled={readOnly || isNo}
+                                  value={item.responsibility || ''}
+                                  placeholder="Responsibility"
                                   onChange={(e) =>
                                     updateItem(item.id, { responsibility: e.target.value })
                                   }
-                                  className="w-full h-8 px-2.5 text-xs border border-[#D1D5DB] rounded-md bg-white text-[#222222] hover:border-[#98A2B3]"
+                                  className="w-full h-7 px-1.5 text-[11px] border border-[#D1D5DB] rounded bg-white text-[#222222] disabled:bg-[#F1F5F9] disabled:text-[#94A3B8] hover:border-[#98A2B3]"
                                 >
                                   {RESPONSIBILITY_DROPDOWN.map((r) => (
                                     <option key={r} value={r}>
-                                      {r || 'e.g. Foundry QA'}
+                                      {r || 'Select...'}
                                     </option>
                                   ))}
+                                  {isCustomResp && (
+                                    <option value={item.responsibility}>{item.responsibility}</option>
+                                  )}
                                 </Select>
                               </td>
-                              <td className="py-2.5 px-3">
+                              <td className="py-2 px-1 border-r border-[#F1F5F9]">
                                 <input
                                   type="date"
+                                  disabled={readOnly || isNo}
                                   value={item.reqdDate}
                                   data-empty={!item.reqdDate ? 'true' : 'false'}
                                   onChange={(e) =>
                                     updateItem(item.id, { reqdDate: e.target.value })
                                   }
-                                  className={`w-full h-8 px-2 font-mono border border-[#CBD5E1] rounded bg-white focus:outline-none focus:border-[#F28C00] ${
+                                  className={`w-full min-w-0 h-7 px-1 text-[11px] font-mono border border-[#CBD5E1] rounded bg-white disabled:bg-[#F1F5F9] disabled:text-[#94A3B8] focus:outline-none focus:border-[#F28C00] ${
                                     isFirstRow ? '' : 'date-input-minimal'
                                   }`}
                                 />
                               </td>
-                              <td className="py-2.5 px-3">
+                              <td className="py-2 px-1 border-r border-[#F1F5F9]">
                                 <input
                                   type="date"
+                                  disabled={readOnly || isNo}
                                   value={item.actualDate}
                                   data-empty={!item.actualDate ? 'true' : 'false'}
                                   onChange={(e) =>
                                     updateItem(item.id, { actualDate: e.target.value })
                                   }
-                                  className={`w-full h-8 px-2 font-mono border border-[#CBD5E1] rounded bg-white focus:outline-none focus:border-[#F28C00] ${
+                                  className={`w-full min-w-0 h-7 px-1 text-[11px] font-mono border border-[#CBD5E1] rounded bg-white disabled:bg-[#F1F5F9] disabled:text-[#94A3B8] focus:outline-none focus:border-[#F28C00] ${
                                     isFirstRow ? '' : 'date-input-minimal'
                                   }`}
                                 />
                               </td>
-                              <td className="py-2.5 px-3">
+                              <td className="py-2 px-1 border-r border-[#F1F5F9]">
                                 <input
                                   type="text"
+                                  disabled={readOnly || isNo}
                                   value={item.docNo}
                                   onChange={(e) =>
                                     updateItem(item.id, { docNo: e.target.value })
                                   }
-                                  placeholder="e.g. DRG-01"
-                                  className="w-full h-8 px-2 font-mono border border-[#CBD5E1] rounded bg-white placeholder:text-[#98A2B3] focus:outline-none focus:border-[#F28C00]"
+                                  placeholder="Doc. No."
+                                  className="w-full h-7 px-1.5 text-[11px] font-mono border border-[#CBD5E1] rounded bg-white disabled:bg-[#F1F5F9] disabled:text-[#94A3B8] placeholder:text-[#98A2B3] focus:outline-none focus:border-[#F28C00]"
                                 />
                               </td>
-                              <td className="py-2.5 px-3">
+                              <td className="py-2 px-1 border-r border-[#F1F5F9]">
                                 <input
                                   type="text"
+                                  disabled={readOnly || isNo}
                                   value={item.curRev}
                                   onChange={(e) =>
                                     updateItem(item.id, { curRev: e.target.value })
                                   }
-                                  placeholder="e.g. R01"
-                                  className="w-full h-8 px-2 font-mono border border-[#CBD5E1] rounded bg-white placeholder:text-[#98A2B3] focus:outline-none focus:border-[#F28C00]"
+                                  placeholder="Rev."
+                                  className="w-full h-7 px-1.5 text-[11px] font-mono border border-[#CBD5E1] rounded bg-white disabled:bg-[#F1F5F9] disabled:text-[#94A3B8] placeholder:text-[#98A2B3] focus:outline-none focus:border-[#F28C00]"
                                 />
                               </td>
-                              <td className="py-2.5 px-3">
+                              <td className="py-2 px-1.5">
                                 <input
                                   type="text"
                                   value={item.remarks}
                                   onChange={(e) =>
                                     updateItem(item.id, { remarks: e.target.value })
                                   }
-                                  placeholder="e.g. Remarks"
-                                  className="w-full h-8 px-2 border border-[#CBD5E1] rounded bg-white placeholder:text-[#98A2B3] focus:outline-none focus:border-[#F28C00]"
+                                  placeholder="Remarks"
+                                  className="w-full h-7 px-1.5 text-[11px] border border-[#CBD5E1] rounded bg-white placeholder:text-[#98A2B3] focus:outline-none focus:border-[#F28C00]"
                                 />
                               </td>
                               {!readOnly && (
-                                <td className="py-2.5 px-4 text-right">
+                                <td className="py-2 px-1 text-right">
                                   <button
                                     type="button"
                                     aria-label={`Remove ${item.impactArea}`}
                                     onClick={() => removeAddedChange(item)}
-                                    className="inline-flex items-center justify-center w-7 h-7 rounded text-[#64748B] hover:text-[#B91C1C] hover:bg-red-50 transition-colors cursor-pointer"
+                                    className="inline-flex items-center justify-center w-6 h-6 rounded text-[#64748B] hover:text-[#B91C1C] hover:bg-red-50 transition-colors cursor-pointer"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
                                   </button>
@@ -537,15 +666,15 @@ export function ChecklistForManagingAndTrackingChange({
           })}
         </div>
 
-        {/* Implementation Details & Approval Record */}
+        {/* Implementation Details & Approval Record — Matching PDF Page 8 */}
         <div className="surface-card p-6 space-y-5">
           <h4 className="text-sm font-bold text-[#222222] border-b border-[#E5E7EB] pb-3">
-            Implementation Details &amp; Approvals
+            Implementation Details &amp; CFT &amp; Planning Sign-Off (Page 04)
           </h4>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="field-label">
-                Actual Date of Implementation of Change (By CFT &amp; Planning)
+                Actual date of implementation of change (By CFT &amp; Planning)
               </label>
               <input
                 type="date"
@@ -557,7 +686,7 @@ export function ChecklistForManagingAndTrackingChange({
               />
             </div>
             <div>
-              <label className="field-label">Any Other Remarks</label>
+              <label className="field-label">Any other Remarks</label>
               <input
                 type="text"
                 value={form.otherRemarks}
@@ -567,7 +696,7 @@ export function ChecklistForManagingAndTrackingChange({
             </div>
             <div>
               <label className="field-label">
-                Actions on Stock Produced Prior to Modification (Product changes only)
+                Actions taken / Proposed on the Stock produce prior to modification (Product changes only)
               </label>
               <textarea
                 rows={2}
@@ -580,7 +709,7 @@ export function ChecklistForManagingAndTrackingChange({
             </div>
             <div>
               <label className="field-label">
-                Actions on Toolings Prior to Modification (By CFT &amp; Planning)
+                Actions taken / Proposed on toolings of prior to modification (By CFT &amp; Planning)
               </label>
               <textarea
                 rows={2}
@@ -591,95 +720,95 @@ export function ChecklistForManagingAndTrackingChange({
             </div>
           </div>
 
-          <div className="pt-4 border-t border-[#E5E7EB] flex flex-wrap items-center gap-6">
-            <span className="text-xs font-semibold text-[#222222]">Informed To:</span>
-            {(
-              [
-                ['customer', 'Customer'],
-                ['marketing', 'Marketing'],
-                ['planning', 'Planning'],
-                ['production', 'Production'],
-                ['qa', 'QA'],
-                ['qc', 'QC'],
-              ] as const
-            ).map(([key, label]) => (
-              <label
-                key={key}
-                className="inline-flex items-center gap-2 text-xs font-medium text-[#222222] cursor-pointer"
-              >
-                <input
-                  type="checkbox"
-                  checked={form.informedTo[key]}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      informedTo: { ...form.informedTo, [key]: e.target.checked },
-                    })
-                  }
-                  className="accent-[#F28C00] w-4 h-4"
-                />
-                <span>{label}</span>
-              </label>
-            ))}
+          <div className="pt-4 border-t border-[#E5E7EB] flex flex-wrap items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-6">
+              <span className="text-xs font-semibold text-[#222222]">Informed to:</span>
+              {(
+                [
+                  ['customer', 'Customer'],
+                  ['marketing', 'Marketing'],
+                  ['planning', 'Planning'],
+                  ['production', 'Production'],
+                  ['qa', 'QA'],
+                  ['qc', 'QC'],
+                ] as const
+              ).map(([key, label]) => (
+                <label
+                  key={key}
+                  className="inline-flex items-center gap-2 text-xs font-medium text-[#222222] cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    checked={form.informedTo[key]}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        informedTo: { ...form.informedTo, [key]: e.target.checked },
+                      })
+                    }
+                    className="accent-[#F28C00] w-4 h-4"
+                  />
+                  <span>{label}</span>
+                </label>
+              ))}
+            </div>
+            <span className="text-xs font-bold tracking-wider text-[#606770] uppercase">
+              CFT &amp; PLANNING
+            </span>
           </div>
 
-          {/* Core Team Approval Records (Name & Date) */}
-          <div className="pt-4 border-t border-[#E5E7EB] space-y-3">
-            <h5 className="text-xs font-semibold text-[#606770] uppercase tracking-wider">
-              Core Team Approvals
-            </h5>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {form.signOffs.map((s, idx) => {
-                const isApproved = Boolean(s.name || s.sign);
-                return (
-                  <div
-                    key={idx}
-                    className={`p-3.5 rounded-md border space-y-1 ${
-                      isApproved
-                        ? 'bg-[#F0FDF9] border-[#156F5C]/30'
-                        : 'bg-[#F8F9FA] border-[#E5E7EB]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-semibold text-[#222222]">Approver {idx + 1}</span>
-                      <span
-                        className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
-                          isApproved ? 'text-[#156F5C]' : 'text-[#64748B]'
-                        }`}
-                      >
-                        {isApproved ? (
-                          <>
-                            <CheckCircle2 className="w-3.5 h-3.5" /> Approved
-                          </>
-                        ) : (
-                          <>
-                            <Clock className="w-3.5 h-3.5" /> Pending
-                          </>
-                        )}
-                      </span>
-                    </div>
-                    <p className="text-xs font-medium text-[#222222]">
-                      {isApproved
-                        ? s.name && s.sign && s.name !== s.sign
-                          ? `${s.name} · ${s.sign}`
-                          : s.name || s.sign
-                        : 'Pending'}
-                    </p>
-                    {s.title && <p className="text-[11px] text-[#606770]">{s.title}</p>}
-                  </div>
-                );
-              })}
-            </div>
+          {/* Core Team Approval Records (CFT Meeting Selector & Stamp) */}
+          <div className="pt-4 border-t border-[#E5E7EB]">
+            <CoreTeamCftSelector
+              slots={form.signOffs.map((s) => ({
+                name: s.name || '',
+                titleOrDate: s.sign ? `${s.title ? `${s.title} · ` : ''}${s.sign}` : s.title || '',
+                signed: Boolean(s.name && s.sign),
+              }))}
+              reviewers={reviewers}
+              readOnly={readOnly}
+              heading="Core Team Approvals (CFT Members Meeting Sign-Off)"
+              slotLabelPrefix="Approver"
+              onSelectSlot={(idx, name, rev) =>
+                setForm((prev) => ({
+                  ...prev,
+                  signOffs: prev.signOffs.map((s, i) =>
+                    i === idx
+                      ? {
+                          name,
+                          title: rev?.processArea || '',
+                          sign: '',
+                        }
+                      : s,
+                  ),
+                }))
+              }
+              onApproveAll={(date) =>
+                setForm((prev) => ({
+                  ...prev,
+                  preparedOnDate: prev.preparedOnDate || date,
+                  signOffs: prev.signOffs.map((s) =>
+                    s.name.trim()
+                      ? {
+                          ...s,
+                          sign: date,
+                          title: s.title || 'CFT Member',
+                        }
+                      : s,
+                  ),
+                }))
+              }
+            />
           </div>
         </div>
       </fieldset>
 
-      {/* Stage Change Item Selection Popup */}
+      {/* Page Change Item Selection Popup */}
       <OptionPickerModal
         open={Boolean(activeModalStageMeta && !readOnly)}
         code={activeModalStageMeta?.code || ''}
         title={activeModalStageMeta?.title || ''}
-        subtitle="Select the affected change items for this stage, then click Done."
+        subtitle="Select the affected change items for this page, then click Done."
         options={modalPickerData.options}
         selectedIds={modalPickerData.selectedIds}
         customPlaceholder={

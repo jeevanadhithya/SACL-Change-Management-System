@@ -3,7 +3,7 @@ const { canUserEditStageForm } = require('../utils/formSync');
 const { fetchFullPCRF } = require('./processChangeRequisitionFormController');
 
 const VALID_CATEGORIES = ['Man', 'Method', 'Machine', 'Material', 'Cost', 'Quality', 'Delivery'];
-const VALID_RISK_LEVELS = ['HIGH', 'MEDIUM', 'LOW'];
+const VALID_RISK_LEVELS = ['HIGH', 'MEDIUM', 'LOW', 'NA'];
 
 function sanitizeRiskRows(rawRows) {
   if (!Array.isArray(rawRows)) return [];
@@ -67,7 +67,7 @@ exports.saveRiskAnalysisCheckSheet = async (req, res) => {
     });
     if (missingLevelRow) {
       return res.status(400).json({
-        error: `Please select a risk level (HIGH, MEDIUM, or LOW) for "${missingLevelRow.riskPoint}".`,
+        error: `Please select a risk level (HIGH, MEDIUM, LOW, or NA) for "${missingLevelRow.riskPoint}".`,
       });
     }
 

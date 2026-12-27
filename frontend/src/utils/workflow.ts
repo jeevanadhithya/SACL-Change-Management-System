@@ -667,12 +667,15 @@ export function getActiveRiskRows(riskRows: RiskPointRow[] | undefined | null): 
     .filter((row) => {
       if (!row || !row.riskPoint?.trim()) return false;
       const lvl = String((row as { riskLevel?: string }).riskLevel ?? '').trim().toUpperCase();
-      return lvl === '' || lvl === 'HIGH' || lvl === 'MEDIUM' || lvl === 'LOW';
+      return lvl === '' || lvl === 'HIGH' || lvl === 'MEDIUM' || lvl === 'LOW' || lvl === 'NA';
     })
     .map((row) => {
       const normalized = String(row.riskLevel ?? '').trim().toUpperCase();
       const riskLevel: RiskPointRow['riskLevel'] =
-        normalized === 'HIGH' || normalized === 'MEDIUM' || normalized === 'LOW'
+        normalized === 'HIGH' ||
+        normalized === 'MEDIUM' ||
+        normalized === 'LOW' ||
+        normalized === 'NA'
           ? normalized
           : '';
       return {
@@ -893,6 +896,7 @@ export function computeOverallRisk(riskRows: RiskPointRow[]): {
   highCount: number;
   mediumCount: number;
   lowCount: number;
+  naCount: number;
   unratedCount: number;
   evaluatedCount: number;
   overallRiskLevel: 'H' | 'M' | 'L';
@@ -901,6 +905,7 @@ export function computeOverallRisk(riskRows: RiskPointRow[]): {
   let highCount = 0;
   let mediumCount = 0;
   let lowCount = 0;
+  let naCount = 0;
   let unratedCount = 0;
 
   for (const row of activeRows) {
@@ -910,12 +915,14 @@ export function computeOverallRisk(riskRows: RiskPointRow[]): {
       mediumCount += 1;
     } else if (row.riskLevel === 'LOW') {
       lowCount += 1;
+    } else if (row.riskLevel === 'NA') {
+      naCount += 1;
     } else {
       unratedCount += 1;
     }
   }
 
-  const evaluatedCount = highCount + mediumCount + lowCount;
+  const evaluatedCount = highCount + mediumCount + lowCount + naCount;
   const overallRiskLevel: 'H' | 'M' | 'L' =
     highCount > 0 ? 'H' : mediumCount > 0 ? 'M' : 'L';
 
@@ -923,6 +930,7 @@ export function computeOverallRisk(riskRows: RiskPointRow[]): {
     highCount,
     mediumCount,
     lowCount,
+    naCount,
     unratedCount,
     evaluatedCount,
     overallRiskLevel,
@@ -1880,20 +1888,25 @@ export function applyWorkflowDecision(
       signOffs,
     };
   } else if (record.currentStage === 'FEASIBILITY') {
+    const existingComments = (updatedForm2.comments || '').trim();
+    const mergedComments =
+      existingComments && trimmedComments && !existingComments.includes(trimmedComments)
+        ? `${existingComments} | CFT Leader (${actorName}): ${trimmedComments}`
+        : trimmedComments || existingComments;
     if (decision === 'APPROVE') {
       updatedForm2 = {
         ...updatedForm2,
         conclusion: 'FEASIBLE',
         acknowledgementStatus: 'Acknowledged',
         acknowledgementDate: now,
-        comments: trimmedComments || updatedForm2.comments,
+        comments: mergedComments,
         cftSignatures: stampCftSignatureSlot(updatedForm2.cftSignatures || [], actorName, now),
       };
     } else if (decision === 'REJECT') {
       updatedForm2 = {
         ...updatedForm2,
         conclusion: 'NOT FEASIBLE',
-        comments: trimmedComments || updatedForm2.comments,
+        comments: mergedComments,
         cftSignatures: stampCftSignatureSlot(updatedForm2.cftSignatures || [], actorName, now),
       };
     }
@@ -2118,10 +2131,7 @@ export function normalizeChangeRequestRecord(raw: ChangeRequestRecord): ChangeRe
     form3: {
       ...base.form3,
       ...f3,
-      riskRows:
-        Array.isArray(f3.riskRows) && f3.riskRows.length > 0
-          ? f3.riskRows
-          : createDefaultRiskPoints(),
+      riskRows: Array.isArray(f3.riskRows) ? f3.riskRows : [],
       cftSignatures:
         Array.isArray(f3.cftSignatures) && f3.cftSignatures.length > 0
           ? f3.cftSignatures
@@ -2154,6 +2164,8 @@ export function normalizeChangeRequestRecord(raw: ChangeRequestRecord): ChangeRe
       cftMembers: Array.from({ length: 6 }, (_, idx) =>
         Array.isArray(f4.cftMembers) ? String(f4.cftMembers[idx] ?? '') : '',
       ),
+      cftMembersApproved: Boolean(f4.cftMembersApproved),
+      cftMembersApprovedDate: f4.cftMembersApprovedDate || '',
       goForNextPhase: f4.goForNextPhase || 'Pending',
     },
     form5: {

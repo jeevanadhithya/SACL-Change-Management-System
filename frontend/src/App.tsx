@@ -89,6 +89,7 @@ export default function App() {
   const [printPreview, setPrintPreview] = useState<{
     pcrfId: string;
     formKey: PrintFormSelection;
+    draftRecord?: ChangeRequestRecord;
   } | null>(null);
   const [blankTemplatePreview, setBlankTemplatePreview] = useState<PrintFormSelection | null>(null);
 
@@ -305,6 +306,7 @@ export default function App() {
     pcrfId: string,
     formKey: K,
     data: ChangeRequestRecord[K],
+    options?: { silent?: boolean },
   ) {
     if (!user) return;
     try {
@@ -312,7 +314,7 @@ export default function App() {
       const normalized = normalizeChangeRequestRecord(pcrf);
       setPcrfs((prev) => prev.map((item) => (item.id === normalized.id ? normalized : item)));
     } catch (err) {
-      if (!isUnauthorizedError(err)) {
+      if (!isUnauthorizedError(err) && !options?.silent) {
         notifyError(err instanceof Error ? err.message : 'Save failed.');
       }
       throw err;
@@ -562,13 +564,14 @@ export default function App() {
               key={`${selectedPcrf.id}-${detailsInitialTab}`}
               record={selectedPcrf}
               user={user}
+              reviewers={reviewers}
               initialTab={detailsInitialTab}
               onBack={() => setSelectedPcrfId(null)}
               onSaveForm={handleSaveForm}
               onSubmitStage={handleSubmitStage}
               onDecision={handleDecision}
-              onOpenPrintModal={(formKey) =>
-                setPrintPreview({ pcrfId: selectedPcrf.id, formKey })
+              onOpenPrintModal={(formKey, draftRecord) =>
+                setPrintPreview({ pcrfId: selectedPcrf.id, formKey, draftRecord })
               }
             />
           ) : (
@@ -824,7 +827,7 @@ export default function App() {
           onGoHome={() => setPrintPreview(null)}
         >
           <OfficialFormPrintModal
-            record={printRecord}
+            record={printPreview.draftRecord || printRecord}
             initialForm={printPreview.formKey}
             onClose={() => setPrintPreview(null)}
           />

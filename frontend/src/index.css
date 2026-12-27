@@ -724,19 +724,19 @@
     width: 100%;
     height: 100%;
     border-collapse: collapse;
-    border: hidden;
+    border: none;
   }
 
   .official-paper-table.official-filler-table td {
-    border-top: hidden !important;
-    border-bottom: hidden !important;
-    border-right: hidden !important;
+    border-top: none !important;
+    border-bottom: none !important;
+    border-right: none !important;
     border-left: 1px solid #1a1a1a;
     padding: 0 !important;
   }
 
   .official-paper-table.official-filler-table td:first-child {
-    border-left: hidden !important;
+    border-left: none !important;
   }
 
   .official-form-frame > .official-paper-table.official-table-fixed-footer {

@@ -231,7 +231,7 @@ export interface RiskPointRow {
   category: RiskCategoryName;
   riskPoint: string;
   controlMethod: string;
-  riskLevel: 'HIGH' | 'LOW' | 'MEDIUM' | '';
+  riskLevel: 'HIGH' | 'LOW' | 'MEDIUM' | 'NA' | '';
   effectOnQCD: string;
   actions: string;
 }
@@ -277,6 +277,8 @@ export interface Form4TimingPlan {
   activities: TimingPlanActivityRow[];
   reviewMode: Array<'Initial Plan' | 'Actual Status' | 'Plan for Remaining'>;
   cftMembers: string[]; // 6 members
+  cftMembersApproved?: boolean;
+  cftMembersApprovedDate?: string;
   remarks: string;
   goForNextPhase: 'Yes' | 'No' | 'Pending';
   cftLeaderSign: string;

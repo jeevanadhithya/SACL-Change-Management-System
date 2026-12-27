@@ -1,19 +1,22 @@
 import React, { useMemo, useState } from 'react';
-import { CheckCheck, CheckCircle2, Clock, Plus, Save, Trash2 } from 'lucide-react';
+import { CheckCheck, Clock, Plus, Save, Trash2 } from 'lucide-react';
 import type {
   FeasibilityRequirementItem,
   Form2Feasibility,
+  ReviewerRecord,
   StagePhase,
   UserAccount,
 } from '../../types/pcms';
 import { Select } from '../ui/Select';
 import { useSilentFormAutoSave } from '../../utils/useSilentFormAutoSave';
+import { CftMembersApprovalSection } from './CftMembersApprovalSection';
 
 interface FeasibilityReportForChangeRequestProps {
   data: Form2Feasibility;
   currentUser?: UserAccount;
   stagePhase?: StagePhase;
   initiatorName?: string;
+  reviewers?: ReviewerRecord[];
   saving: boolean;
   readOnly?: boolean;
   onSave: (updated: Form2Feasibility) => Promise<void>;
@@ -40,6 +43,7 @@ const CATEGORY_DROPDOWN = [
 export function FeasibilityReportForChangeRequest({
   data,
   stagePhase,
+  reviewers = [],
   saving,
   readOnly = false,
   onSave,
@@ -400,58 +404,14 @@ export function FeasibilityReportForChangeRequest({
           </div>
         </div>
 
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="text-xs font-bold text-[#606770] uppercase tracking-wider">
-              6 CFT Members Approval Record (Name &amp; Date)
-            </h4>
-            <span className="text-xs text-[#606770]">
-              Automatically stamped with approver Name &amp; Date upon stage approval.
-            </span>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {form.cftSignatures.map((sig) => {
-              const isApproved = Boolean(sig.signed && sig.name);
-              return (
-                <div
-                  key={sig.slot}
-                  className={`p-4 rounded-lg border space-y-1.5 ${
-                    isApproved
-                      ? 'bg-emerald-50/70 border-emerald-200'
-                      : 'bg-[#F8F9FA] border-[#E5E7EB]'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-bold text-[#222222]">
-                      {sig.slot}. {sig.department}
-                    </span>
-                    <span
-                      className={`inline-flex items-center gap-1 text-[11px] font-bold ${
-                        isApproved ? 'text-emerald-700' : 'text-[#606770]'
-                      }`}
-                    >
-                      {isApproved ? (
-                        <>
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Approved
-                        </>
-                      ) : (
-                        <>
-                          <Clock className="w-3.5 h-3.5" /> Pending
-                        </>
-                      )}
-                    </span>
-                  </div>
-                  <p className="text-xs font-semibold text-[#222222]">
-                    {isApproved ? sig.name : 'Pending Approval'}
-                  </p>
-                  <p className="text-[11px] font-mono text-[#606770]">
-                    {isApproved && sig.date ? `Approved on ${sig.date}` : 'Date recorded on approval'}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <CftMembersApprovalSection
+          signatures={form.cftSignatures}
+          reviewers={reviewers}
+          readOnly={readOnly}
+          onChange={(nextSignatures) =>
+            setForm((prev) => ({ ...prev, cftSignatures: nextSignatures }))
+          }
+        />
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 border-t border-[#E5E7EB]">
           <div>

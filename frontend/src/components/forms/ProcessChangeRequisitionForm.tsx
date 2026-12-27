@@ -3,6 +3,7 @@ import { CheckCircle2, Clock, Plus, Save, Trash2 } from 'lucide-react';
 import type {
   ChangeCategoryType,
   Classification4M,
+  FacilityScope,
   Form1PCRF,
   PCRFParticularRow,
   UserAccount,
@@ -262,8 +263,8 @@ export function ProcessChangeRequisitionForm({
             </div>
           </div>
 
-          {/* Classification + Change Category (3 types) */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-6 border-t border-[#E5E7EB]">
+          {/* Classification + Change Category + Facility Scope (CFT Comments) */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 pt-6 border-t border-[#E5E7EB]">
             <div>
               <span className="field-label">Classification (4M)</span>
               <div className="flex flex-wrap gap-2">
@@ -310,6 +311,47 @@ export function ProcessChangeRequisitionForm({
                     {t}
                   </button>
                 ))}
+              </div>
+            </div>
+
+            <div>
+              <span className="field-label">Facility Scope (CFT Comments)</span>
+              <div className="flex flex-wrap gap-2">
+                {(
+                  [
+                    { scope: 'Foundry', label: 'Foundry' },
+                    { scope: 'Machine Shop', label: 'Machine Shop' },
+                    { scope: 'Foundry & Machine Shop', label: 'Both (F & M)' },
+                  ] as Array<{ scope: FacilityScope; label: string }>
+                ).map(({ scope, label }) => {
+                  const active = form.facilityScope === scope;
+                  return (
+                    <button
+                      key={scope}
+                      type="button"
+                      disabled={readOnly}
+                      onClick={() => {
+                        if (readOnly) return;
+                        const mappedReasonScope: Form1PCRF['reasonFacilityApplicable'] =
+                          scope === 'Foundry & Machine Shop' ? 'Both' : scope;
+                        setForm((prev) => ({
+                          ...prev,
+                          facilityScope: scope,
+                          reasonFacilityApplicable: mappedReasonScope,
+                        }));
+                      }}
+                      className={`h-8 px-3 rounded-lg text-xs font-semibold border transition-colors ${
+                        readOnly ? 'cursor-default' : 'cursor-pointer'
+                      } ${
+                        active
+                          ? 'bg-[#171717] text-white border-[#171717]'
+                          : 'bg-white text-[#222222] border-[#E5E7EB] hover:border-[#222222]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>

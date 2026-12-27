@@ -823,6 +823,60 @@ test('normalizeChangeRequestRecord fills missing Timing Plan arrays from sparse 
   assert.equal(normalized.form4.activities[0].plannedWeeks.length, 24);
 });
 
+test('CFT Leader approval preserves all 6 selected CFT Members meeting signatures and Form 2 CFT Team comments', () => {
+  const rec = makeDummyRecord();
+  rec.currentStage = 'FEASIBILITY';
+  rec.stagePhase = 'AWAITING_APPROVAL';
+  rec.form2.comments = 'Tooling trial and CMM gauge capacity verified in meeting.';
+  rec.form2.cftSignatures = [
+    { slot: 1, name: 'Mr.V.M.Krishnan', department: 'Foundry', signed: true, date: '2026-12-26' },
+    { slot: 2, name: 'Mr.R.Samidurai', department: 'Machine Shop', signed: true, date: '2026-12-26' },
+    { slot: 3, name: 'Mr.S.Baskaran', department: 'Quality Assurance', signed: true, date: '2026-12-26' },
+    { slot: 4, name: 'Mr.K.Dharmaraja', department: 'Engineering', signed: true, date: '2026-12-26' },
+    { slot: 5, name: 'E.Murugasamy', department: 'Maintenance', signed: true, date: '2026-12-26' },
+    { slot: 6, name: 'Mr.P.Sanaulla', department: 'Planning', signed: true, date: '2026-12-26' },
+  ];
+
+  const approved = applyWorkflowDecision(
+    rec,
+    'APPROVE',
+    'Mr. P.A.J.Abdulnassir',
+    'CFT_LEADER',
+    'Reviewed and approved for Risk Analysis.',
+  );
+
+  assert.equal(approved.currentStage, 'RISK_ANALYSIS');
+  assert.equal(approved.form2.cftSignatures.length, 6);
+  assert.equal(approved.form2.cftSignatures[0].name, 'Mr.V.M.Krishnan');
+  assert.equal(approved.form2.cftSignatures[5].name, 'Mr.P.Sanaulla');
+  assert.match(approved.form2.comments, /Tooling trial and CMM gauge capacity verified in meeting/);
+  assert.match(approved.form2.comments, /Reviewed and approved for Risk Analysis/);
+});
+
+test('normalizeChangeRequestRecord keeps empty Form 3 riskRows empty (user adds risk points selectively) and computeOverallRisk supports NA', () => {
+  const rec = makeDummyRecord();
+  rec.form3.riskRows = [];
+  const normalized = normalizeChangeRequestRecord(rec);
+  assert.equal(normalized.form3.riskRows.length, 0);
+
+  const naStats = computeOverallRisk([
+    {
+      id: 'risk-na-1',
+      category: 'Man',
+      riskPoint: 'Insufficient Skill',
+      controlMethod: '',
+      riskLevel: 'NA',
+      effectOnQCD: '',
+      actions: '',
+    },
+  ]);
+  assert.equal(naStats.naCount, 1);
+  assert.equal(naStats.evaluatedCount, 1);
+  assert.equal(naStats.unratedCount, 0);
+  assert.equal(naStats.overallRiskLevel, 'L');
+});
+
+
 
 
 

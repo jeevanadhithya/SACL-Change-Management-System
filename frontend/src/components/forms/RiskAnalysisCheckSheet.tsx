@@ -2,7 +2,6 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
-  CheckCircle2,
   Clock,
   Plus,
   Save,
@@ -10,8 +9,10 @@ import {
 } from 'lucide-react';
 import type {
   Form3RiskAnalysis,
+  ReviewerRecord,
   RiskCategoryName,
   RiskPointRow,
+  StagePhase,
   UserAccount,
 } from '../../types/pcms';
 import {
@@ -23,10 +24,13 @@ import {
 import { Select } from '../ui/Select';
 import { OptionPickerModal, type PickerModalOption } from '../ui/OptionPickerModal';
 import { useSilentFormAutoSave } from '../../utils/useSilentFormAutoSave';
+import { CftMembersApprovalSection } from './CftMembersApprovalSection';
 
 interface RiskAnalysisCheckSheetProps {
   data: Form3RiskAnalysis;
   currentUser?: UserAccount;
+  stagePhase?: StagePhase;
+  reviewers?: ReviewerRecord[];
   saving: boolean;
   readOnly?: boolean;
   onSave: (updated: Form3RiskAnalysis) => Promise<void>;
@@ -84,6 +88,8 @@ function normalizeFormData(data: Form3RiskAnalysis): Form3RiskAnalysis {
 
 export function RiskAnalysisCheckSheet({
   data,
+  stagePhase,
+  reviewers = [],
   saving,
   readOnly = false,
   onSave,
@@ -94,6 +100,7 @@ export function RiskAnalysisCheckSheet({
   const [form, setForm] = useState<Form3RiskAnalysis>(normalizedData);
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | RiskCategoryName>('ALL');
   const [modalCategory, setModalCategory] = useState<RiskCategoryName | null>(null);
+  const [pendingSelection, setPendingSelection] = useState<Partial<Record<RiskCategoryName, string>>>({});
   const [missingRiskRowId, setMissingRiskRowId] = useState<string | null>(null);
 
   const rowRefs = useRef<Map<string, HTMLTableRowElement>>(new Map());
@@ -139,6 +146,40 @@ export function RiskAnalysisCheckSheet({
     applyRowsUpdate((rows) => rows.filter((r) => r.id !== id));
   }
 
+  function addSelectedCatalogRisk(category: RiskCategoryName) {
+    if (readOnly) return;
+    const selectedId = pendingSelection[category];
+    if (!selectedId) return;
+    const catalogItem = STANDARD_RISK_CATALOG.find(
+      (item) => item.category === category && item.id === selectedId,
+    );
+    if (!catalogItem) return;
+
+    applyRowsUpdate((prevRows) => {
+      const exists = prevRows.some(
+        (r) =>
+          r.category === category &&
+          (r.id === catalogItem.id ||
+            r.riskPoint.trim().toLowerCase() === catalogItem.riskPoint.trim().toLowerCase()),
+      );
+      if (exists) return prevRows;
+      return [
+        ...prevRows,
+        {
+          id: catalogItem.id,
+          category,
+          riskPoint: catalogItem.riskPoint,
+          controlMethod: '',
+          riskLevel: '',
+          effectOnQCD: '',
+          actions: '',
+        },
+      ];
+    });
+
+    setPendingSelection((prev) => ({ ...prev, [category]: '' }));
+  }
+
   function handleSaveClick() {
     const firstUnrated = form.riskRows.find((r) => !r.riskLevel);
     if (firstUnrated) {
@@ -156,7 +197,6 @@ export function RiskAnalysisCheckSheet({
     void onSave(form);
   }
 
-  // Modal state calculation for currently opened category
   const activeModalMeta = modalCategory
     ? RISK_CATEGORY_ORDER.find((c) => c.category === modalCategory) || null
     : null;
@@ -213,7 +253,6 @@ export function RiskAnalysisCheckSheet({
       const currentCategoryRows = prevRows.filter((r) => r.category === category);
       const nextCategoryRows: RiskPointRow[] = [];
 
-      // Keep or add standard catalog items that are selected (newly added rows have riskLevel: '')
       for (const catalogItem of catalogItems) {
         if (!selectedSet.has(catalogItem.id)) continue;
         const existing = currentCategoryRows.find(
@@ -236,7 +275,6 @@ export function RiskAnalysisCheckSheet({
         }
       }
 
-      // Keep existing custom items that remained checked
       for (const row of currentCategoryRows) {
         const isCatalog = catalogItems.some(
           (c) =>
@@ -248,7 +286,6 @@ export function RiskAnalysisCheckSheet({
         }
       }
 
-      // Append brand-new custom labels added inside the modal (riskLevel starts unset '')
       addedCustomLabels.forEach((label, idx) => {
         const clean = label.trim();
         if (!clean) return;
@@ -328,25 +365,31 @@ export function RiskAnalysisCheckSheet({
           )}
         </div>
 
-        {/* Band 2: Compact 4-Column Risk Metrics */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#E8ECF2] border-b border-[#E8ECF2]">
-          <div className="px-6 py-3 flex items-baseline justify-between gap-2">
+        {/* Band 2: Compact 5-Column Risk Metrics */}
+        <div className="grid grid-cols-2 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-[#E8ECF2] border-b border-[#E8ECF2]">
+          <div className="px-5 py-3 flex items-baseline justify-between gap-2">
             <span className="text-xs font-medium text-[#606770]">High Risk</span>
             <span className="text-xl font-bold text-red-600 tabular-nums">{stats.highCount}</span>
           </div>
-          <div className="px-6 py-3 flex items-baseline justify-between gap-2">
+          <div className="px-5 py-3 flex items-baseline justify-between gap-2">
             <span className="text-xs font-medium text-[#606770]">Medium Risk</span>
             <span className="text-xl font-bold text-[#D97706] tabular-nums">
               {stats.mediumCount}
             </span>
           </div>
-          <div className="px-6 py-3 flex items-baseline justify-between gap-2">
+          <div className="px-5 py-3 flex items-baseline justify-between gap-2">
             <span className="text-xs font-medium text-[#606770]">Low Risk</span>
             <span className="text-xl font-bold text-emerald-700 tabular-nums">
               {stats.lowCount}
             </span>
           </div>
-          <div className="px-6 py-3 flex items-baseline justify-between gap-2">
+          <div className="px-5 py-3 flex items-baseline justify-between gap-2">
+            <span className="text-xs font-medium text-[#606770]">N/A</span>
+            <span className="text-xl font-bold text-[#475569] tabular-nums">
+              {stats.naCount}
+            </span>
+          </div>
+          <div className="px-5 py-3 flex items-baseline justify-between gap-2">
             <span className="text-xs font-medium text-[#606770]">Overall Risk</span>
             <span
               className={`text-xl font-bold tabular-nums ${
@@ -395,15 +438,72 @@ export function RiskAnalysisCheckSheet({
         </div>
       </div>
 
-      <fieldset disabled={readOnly} className="space-y-5 min-w-0">
+      {/* Empty-State Readiness Banner (Matches Form 2 Feasibility Pattern) */}
+      {form.riskRows.length === 0 && (
+        <div
+          className={`surface-card px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+            readOnly && stagePhase === 'FILLING'
+              ? 'bg-[#EFF6FF]/60 border-[#BFDBFE]'
+              : 'bg-[#F8F9FA] border-[#E5E7EB]'
+          }`}
+        >
+          <div className="flex items-start gap-3">
+            <Clock
+              className={`w-4 h-4 shrink-0 mt-0.5 ${
+                readOnly && stagePhase === 'FILLING' ? 'text-[#1D4ED8]' : 'text-[#D97706]'
+              }`}
+            />
+            <div className="space-y-0.5">
+              <p className="text-xs font-bold text-[#222222]">
+                {readOnly && stagePhase === 'FILLING'
+                  ? 'Under Processing — Awaiting Risk Analysis from CFT Team'
+                  : readOnly
+                    ? 'No Risk Analysis Data Entered'
+                    : 'Risk Analysis Initialized — Ready for Entry'}
+              </p>
+              <p className="text-xs text-[#606770]">
+                {readOnly && stagePhase === 'FILLING'
+                  ? `Stage 03 (QF/07/MKT-14) is currently open for the CFT Team to select applicable risk points and record controls for ${form.partNo || 'this change request'}.`
+                  : readOnly
+                    ? 'No risk points have been recorded on this check sheet yet.'
+                    : 'No default risk points are pre-populated. Select a specific risk point from the dropdown or click "+ Add Risk" under any category below.'}
+              </p>
+            </div>
+          </div>
+          <span
+            className={`text-[11px] font-semibold whitespace-nowrap shrink-0 ${
+              readOnly && stagePhase === 'FILLING'
+                ? 'text-[#1D4ED8]'
+                : readOnly
+                  ? 'text-[#606770]'
+                  : 'text-[#D97706]'
+            }`}
+          >
+            {readOnly && stagePhase === 'FILLING'
+              ? 'Under Processing'
+              : readOnly
+                ? 'No Data Entered'
+                : 'Awaiting Entry'}
+          </span>
+        </div>
+      )}
 
-        {/* 7 Category Sections — Popup Picker + Minimalist Active Table */}
+      <fieldset disabled={readOnly} className="space-y-5 min-w-0">
+        {/* 7 Category Sections — Dropdown + Modal Picker + Active Table */}
         <div className="space-y-5">
           {visibleCategories.map((catMeta) => {
             const catalogItems = STANDARD_RISK_CATALOG.filter(
               (item) => item.category === catMeta.category,
             );
             const addedItems = form.riskRows.filter((row) => row.category === catMeta.category);
+            const unselectedCatalogItems = catalogItems.filter(
+              (c) =>
+                !addedItems.some(
+                  (r) =>
+                    r.id === c.id ||
+                    r.riskPoint.trim().toLowerCase() === c.riskPoint.trim().toLowerCase(),
+                ),
+            );
             const customAddedCount = addedItems.filter(
               (row) =>
                 !catalogItems.some(
@@ -413,6 +513,7 @@ export function RiskAnalysisCheckSheet({
                 ),
             ).length;
             const totalAvailable = catalogItems.length + customAddedCount;
+            const selectedCatalogId = pendingSelection[catMeta.category] || '';
 
             return (
               <section key={catMeta.category} className="surface-card overflow-visible">
@@ -430,34 +531,68 @@ export function RiskAnalysisCheckSheet({
                   </div>
 
                   {!readOnly && (
-                    <button
-                      type="button"
-                      onClick={() => setModalCategory(catMeta.category)}
-                      className="btn-secondary h-8 px-3 text-xs border-[#F28C00]/50 text-[#D97706] hover:border-[#F28C00] hover:bg-[#FFF7ED] shrink-0"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Add Risk</span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {unselectedCatalogItems.length > 0 && (
+                        <div className="flex items-center gap-1.5">
+                          <Select
+                            aria-label={`Select risk point under ${catMeta.title}`}
+                            value={selectedCatalogId}
+                            placeholder={`Select ${catMeta.title} risk point...`}
+                            onChange={(e) =>
+                              setPendingSelection((prev) => ({
+                                ...prev,
+                                [catMeta.category]: e.target.value,
+                              }))
+                            }
+                            className="h-8 w-56 px-2.5 border border-[#D1D5DB] rounded-md bg-white text-xs text-[#222222] hover:border-[#98A2B3]"
+                          >
+                            <option value="">Select {catMeta.title} risk point...</option>
+                            {unselectedCatalogItems.map((opt) => (
+                              <option key={opt.id} value={opt.id}>
+                                {opt.riskPoint}
+                              </option>
+                            ))}
+                          </Select>
+                          <button
+                            type="button"
+                            disabled={!selectedCatalogId}
+                            onClick={() => addSelectedCatalogRisk(catMeta.category)}
+                            className="h-8 px-2.5 rounded-md text-xs font-semibold bg-[#171717] text-white hover:bg-[#333333] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer inline-flex items-center gap-1 transition-colors shrink-0"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>Add</span>
+                          </button>
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setModalCategory(catMeta.category)}
+                        className="btn-secondary h-8 px-3 text-xs border-[#F28C00]/50 text-[#D97706] hover:border-[#F28C00] hover:bg-[#FFF7ED] shrink-0"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Add Risk</span>
+                      </button>
+                    </div>
                   )}
                 </div>
 
-                {/* Active Table — Only Added Risk Points (Example Placeholders on Row 1 Only) */}
+                {/* Active Table — Only Added Risk Points */}
                 {addedItems.length === 0 ? (
                   <div className="px-6 py-4 text-xs text-[#64748B]">
-                    No risk points selected for {catMeta.title}.
+                    No risk points selected for {catMeta.title}. Select a risk point above or click &ldquo;+ Add Risk&rdquo; to add one.
                   </div>
                 ) : (
                   <div className="overflow-x-auto overflow-y-visible no-scrollbar">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
                         <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
-                          <th className="h-9 px-4 min-w-[200px]">Risk Point</th>
-                          <th className="h-9 px-3 min-w-[180px]">Control Method</th>
-                          <th className="h-9 px-3 w-48">
+                          <th className="h-9 px-4 min-w-[190px]">Risk Point</th>
+                          <th className="h-9 px-3 min-w-[170px]">Control Method</th>
+                          <th className="h-9 px-3 w-56">
                             Risk Level <span className="text-red-500">*</span>
                           </th>
-                          <th className="h-9 px-3 w-40">Effect on QCD</th>
-                          <th className="h-9 px-3 min-w-[180px]">Actions</th>
+                          <th className="h-9 px-3 w-36">Effect on QCD</th>
+                          <th className="h-9 px-3 min-w-[170px]">Actions</th>
                           {!readOnly && <th className="h-9 px-4 w-12 text-right" />}
                         </tr>
                       </thead>
@@ -516,7 +651,7 @@ export function RiskAnalysisCheckSheet({
                                       className="absolute left-0 bottom-full mb-2 z-30 whitespace-nowrap rounded-md bg-[#171717] text-white px-2.5 py-1.5 text-[11px] font-medium shadow-lg flex items-center gap-1.5 pointer-events-none"
                                     >
                                       <AlertCircle className="w-3.5 h-3.5 text-[#F28C00] shrink-0" />
-                                      <span>Please select a risk level (High, Med, or Low)</span>
+                                      <span>Please select a risk level (High, Med, Low, or NA)</span>
                                       <span
                                         aria-hidden="true"
                                         className="absolute left-5 top-full w-2 h-2 bg-[#171717] rotate-45 -mt-1"
@@ -524,20 +659,22 @@ export function RiskAnalysisCheckSheet({
                                     </div>
                                   )}
                                   <div
-                                    className={`inline-flex rounded-md border overflow-hidden bg-white transition-all ${
+                                    className={`inline-flex rounded-md border overflow-hidden bg-white transition-all whitespace-nowrap ${
                                       isMissingLevel
                                         ? 'border-red-500 ring-2 ring-red-500/30'
                                         : 'border-[#D1D5DB]'
                                     }`}
                                   >
-                                    {(['HIGH', 'MEDIUM', 'LOW'] as const).map((lvl) => {
+                                    {(['HIGH', 'MEDIUM', 'LOW', 'NA'] as const).map((lvl) => {
                                       const active = row.riskLevel === lvl;
                                       const activeStyle =
                                         lvl === 'HIGH'
                                           ? 'bg-red-600 text-white'
                                           : lvl === 'MEDIUM'
                                           ? 'bg-[#F28C00] text-white'
-                                          : 'bg-emerald-600 text-white';
+                                          : lvl === 'LOW'
+                                          ? 'bg-emerald-600 text-white'
+                                          : 'bg-[#475569] text-white';
                                       return (
                                         <button
                                           key={lvl}
@@ -652,60 +789,14 @@ export function RiskAnalysisCheckSheet({
             </div>
           </div>
 
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-xs font-bold text-[#606770] uppercase tracking-wider">
-                6 CFT Members Approval Record (Name &amp; Date)
-              </h4>
-              <span className="text-xs text-[#606770]">
-                Automatically populated with approver Name &amp; Date on approval.
-              </span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {form.cftSignatures.map((sig) => {
-                const isApproved = Boolean(sig.signed && sig.name);
-                return (
-                  <div
-                    key={sig.slot}
-                    className={`p-4 rounded-lg border space-y-1.5 ${
-                      isApproved
-                        ? 'bg-emerald-50/70 border-emerald-200'
-                        : 'bg-[#F8F9FA] border-[#E5E7EB]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-bold text-[#222222]">
-                        {sig.slot}. {sig.department}
-                      </span>
-                      <span
-                        className={`inline-flex items-center gap-1 text-[11px] font-bold ${
-                          isApproved ? 'text-emerald-700' : 'text-[#606770]'
-                        }`}
-                      >
-                        {isApproved ? (
-                          <>
-                            <CheckCircle2 className="w-3.5 h-3.5" /> Approved
-                          </>
-                        ) : (
-                          <>
-                            <Clock className="w-3.5 h-3.5" /> Pending
-                          </>
-                        )}
-                      </span>
-                    </div>
-                    <p className="text-xs font-semibold text-[#222222]">
-                      {isApproved ? sig.name : 'Pending Approval'}
-                    </p>
-                    <p className="text-[11px] font-mono text-[#606770]">
-                      {isApproved && sig.date
-                        ? `Approved on ${sig.date}`
-                        : 'Date recorded on approval'}
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          <CftMembersApprovalSection
+            signatures={form.cftSignatures}
+            reviewers={reviewers}
+            readOnly={readOnly}
+            onChange={(nextSignatures) =>
+              setForm((prev) => ({ ...prev, cftSignatures: nextSignatures }))
+            }
+          />
         </div>
       </fieldset>
 

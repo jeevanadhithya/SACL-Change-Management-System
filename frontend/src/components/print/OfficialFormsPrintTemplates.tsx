@@ -154,16 +154,16 @@ export function PrintForm1PCRF({
   const isDense = rowCount >= 8 || totalChars >= 1500;
   const densityClass = isDense ? ' official-table-compact' : '';
   const rowMinHeightClass = isBlankTemplate
-    ? 'min-h-[58px]'
+    ? 'min-h-[120px]'
     : rowCount <= 2 && totalChars < 700
-      ? 'min-h-[54px]'
+      ? 'min-h-[115px]'
       : rowCount <= 4 && totalChars < 1000
-        ? 'min-h-[36px]'
+        ? 'min-h-[60px]'
         : '';
   const boxMinHeightClass = isBlankTemplate
-    ? 'min-h-[68px]'
+    ? 'min-h-[110px]'
     : rowCount <= 4 && totalChars < 750
-      ? 'min-h-[52px]'
+      ? 'min-h-[95px]'
       : '';
 
   return (
@@ -175,36 +175,36 @@ export function PrintForm1PCRF({
         {/* Requisition Metadata Table */}
         <table className={`official-paper-table${densityClass} table-fixed`}>
           <colgroup>
-            <col style={{ width: '14%' }} />
-            <col style={{ width: '18%' }} />
-            <col style={{ width: '21%' }} />
-            <col style={{ width: '19%' }} />
-            <col style={{ width: '12%' }} />
             <col style={{ width: '16%' }} />
+            <col style={{ width: '16%' }} />
+            <col style={{ width: '23%' }} />
+            <col style={{ width: '17%' }} />
+            <col style={{ width: '11%' }} />
+            <col style={{ width: '17%' }} />
           </colgroup>
           <tbody>
             <tr>
-              <td className="font-bold align-middle">REQUISITION BY :</td>
+              <td className="font-bold align-middle whitespace-nowrap">REQUISITION BY :</td>
               <td className="align-middle break-words">{f.requisitionBy}</td>
-              <td className="font-bold align-middle">REQUISITIONER SIGN :</td>
+              <td className="font-bold align-middle whitespace-nowrap">REQUISITIONER SIGN :</td>
               <td className="align-middle break-words">{f.requisitionerSign}</td>
-              <td className="font-bold align-middle">PCRF NO. :</td>
+              <td className="font-bold align-middle whitespace-nowrap">PCRF NO. :</td>
               <td className="font-bold align-middle break-words">{f.pcrfNo}</td>
             </tr>
             <tr>
-              <td className="font-bold align-middle">DEPARTMENT :</td>
+              <td className="font-bold align-middle whitespace-nowrap">DEPARTMENT :</td>
               <td className="align-middle break-words">{f.department}</td>
-              <td className="font-bold align-middle">REQUISITIONER HOD SIGN :</td>
+              <td className="font-bold align-middle whitespace-nowrap">REQUISITIONER HOD SIGN :</td>
               <td className="align-middle break-words">{f.requisitionerHodSign}</td>
-              <td className="font-bold align-middle">DATE :</td>
+              <td className="font-bold align-middle whitespace-nowrap">DATE :</td>
               <td className="align-middle">{f.date}</td>
             </tr>
             <tr>
-              <td className="font-bold align-middle">CUSTOMER :</td>
+              <td className="font-bold align-middle whitespace-nowrap">CUSTOMER :</td>
               <td className="align-middle break-words">{f.customer}</td>
-              <td className="font-bold align-middle">PART NAME :</td>
+              <td className="font-bold align-middle whitespace-nowrap">PART NAME :</td>
               <td className="align-middle break-words">{f.partName}</td>
-              <td className="font-bold align-middle">PART NO. :</td>
+              <td className="font-bold align-middle whitespace-nowrap">PART NO. :</td>
               <td className="align-middle break-words">{f.partNo}</td>
             </tr>
             <tr>
@@ -252,7 +252,7 @@ export function PrintForm1PCRF({
                 </td>
               </tr>
             ) : (
-              partRows.map((row) => (
+              partRows.map((row, rowIdx) => (
                 <tr key={row.id}>
                   <td className="align-top whitespace-pre-wrap break-words leading-snug py-1.5">
                     <div className={rowMinHeightClass}>
@@ -265,7 +265,43 @@ export function PrintForm1PCRF({
                     <div className={rowMinHeightClass}>{row.currentStatus}</div>
                   </td>
                   <td className="align-top whitespace-pre-wrap break-words leading-snug py-1.5">
-                    <div className={rowMinHeightClass}>{row.changeRequired}</div>
+                    <div className={`${rowMinHeightClass} flex justify-between gap-2`}>
+                      <div className="whitespace-pre-wrap break-words flex-1">
+                        {row.changeRequired}
+                      </div>
+                      {rowIdx === 0 && (
+                        <div className="shrink-0 flex flex-col gap-1 text-[9px] font-bold pl-1.5 border-l border-black/15">
+                          <span className="inline-flex items-center justify-between gap-1">
+                            <span>F</span>
+                            <Box
+                              checked={
+                                !isBlankTemplate &&
+                                (row.targetFacility === 'F' || f.facilityScope === 'Foundry')
+                              }
+                            />
+                          </span>
+                          <span className="inline-flex items-center justify-between gap-1">
+                            <span>M</span>
+                            <Box
+                              checked={
+                                !isBlankTemplate &&
+                                (row.targetFacility === 'M' || f.facilityScope === 'Machine Shop')
+                              }
+                            />
+                          </span>
+                          <span className="inline-flex items-center justify-between gap-1">
+                            <span>F&amp;M</span>
+                            <Box
+                              checked={
+                                !isBlankTemplate &&
+                                (row.targetFacility === 'F&M' ||
+                                  f.facilityScope === 'Foundry & Machine Shop')
+                              }
+                            />
+                          </span>
+                        </div>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))
@@ -282,8 +318,21 @@ export function PrintForm1PCRF({
                     <span className="inline-flex items-center">
                       <Box checked={!isBlankTemplate && f.changeType === 'Product'} /> Product
                     </span>
-                    <span className="inline-flex items-center">
-                      <Box checked={!isBlankTemplate && f.changeType === 'Process'} /> Process
+                    <span className="inline-flex items-center gap-2">
+                      <span className="inline-flex items-center">
+                        <Box checked={!isBlankTemplate && f.changeType === 'Process'} /> Process
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 text-[9px] font-normal">
+                        (
+                        <span className="inline-flex items-center">
+                          <Box checked={!isBlankTemplate && f.facilityScope !== 'Machine Shop'} /> F
+                        </span>
+                        <span>/</span>
+                        <span className="inline-flex items-center">
+                          <Box checked={!isBlankTemplate && f.facilityScope !== 'Foundry'} /> M
+                        </span>
+                        )
+                      </span>
                     </span>
                     <span className="inline-flex items-center">
                       <Box checked={!isBlankTemplate && f.changeType === 'Process & Product'} /> Process &amp; Product
@@ -417,10 +466,8 @@ export function PrintForm1PCRF({
           </tbody>
         </table>
 
-        <div className="flex-1 bg-white min-h-0" />
-
-        {/* INTERNAL APPROVAL & CUSTOMER COMMUNICATION DETAIL (Anchored to bottom of A4 sheet) */}
-        <table className={`official-paper-table${densityClass} official-table-footer-separated table-fixed`}>
+        {/* INTERNAL APPROVAL */}
+        <table className={`official-paper-table${densityClass} table-fixed`}>
           <colgroup>
             <col style={{ width: '50%' }} />
             <col style={{ width: '25%' }} />
@@ -486,14 +533,20 @@ export function PrintForm1PCRF({
                 ) : null}
               </td>
             </tr>
+          </tbody>
+        </table>
+
+        {/* CUSTOMER COMMUNICATION DETAIL (Fills remaining bottom space per PDF Page 1) */}
+        <table className={`official-paper-table${densityClass} official-table-fill table-fixed`}>
+          <tbody>
             <tr className="official-shade-bar">
-              <td colSpan={3} className="text-center font-bold uppercase align-middle">
+              <td className="text-center font-bold uppercase align-middle">
                 CUSTOMER COMMUNICATION DETAIL
               </td>
             </tr>
-            <tr>
-              <td colSpan={3} className="bg-white align-top py-1.5">
-                <div className={`flex flex-col justify-between ${isBlankTemplate ? 'min-h-[76px]' : boxMinHeightClass}`}>
+            <tr className="h-full">
+              <td className="bg-white align-top py-2 h-full">
+                <div className={`flex flex-col justify-between h-full ${isBlankTemplate ? 'min-h-[90px]' : 'min-h-[80px]'}`}>
                   <div className="whitespace-pre-wrap break-words leading-snug">
                     {f.customerCommunicationDetail}
                   </div>
@@ -875,7 +928,7 @@ export function PrintForm3RiskAnalysis({
       : riskRowCount >= 11 || riskChars >= 1400
         ? 'py-1'
         : 'py-2';
-  const riskColWidths = ['11%', '19.5%', '15%', '6.5%', '6.5%', '6.5%', '14%', '21%'];
+  const riskColWidths = ['11%', '18.5%', '14%', '5.5%', '5.5%', '5.5%', '5.5%', '14%', '20.5%'];
 
   return (
     <div className="official-paper-sheet official-page-portrait">
@@ -927,7 +980,7 @@ export function PrintForm3RiskAnalysis({
                 <br />
                 METHOD
               </th>
-              <th colSpan={3} className="align-middle">
+              <th colSpan={4} className="align-middle">
                 RISK
               </th>
               <th className="align-middle">EFFECT ON</th>
@@ -939,13 +992,14 @@ export function PrintForm3RiskAnalysis({
               <th className="text-[8.5px] align-middle px-0.5">HIGH</th>
               <th className="text-[8.5px] align-middle px-0.5">LOW</th>
               <th className="text-[8.5px] align-middle px-0.5">MEDIUM</th>
+              <th className="text-[8.5px] align-middle px-0.5">NA</th>
               <th className="text-[8.5px] align-middle">QCD</th>
             </tr>
           </thead>
           <tbody>
             {groupedMeta.length === 0 ? (
               <tr>
-                <td colSpan={8} className="py-8 text-center text-[10px] text-[#444444] bg-white">
+                <td colSpan={9} className="py-8 text-center text-[10px] text-[#444444] bg-white">
                   No applicable risk points added for this change request.
                 </td>
               </tr>
@@ -967,6 +1021,9 @@ export function PrintForm3RiskAnalysis({
                   </td>
                   <td className="text-center align-middle font-bold text-[12px] bg-white">
                     {!isBlankTemplate && row.riskLevel === 'MEDIUM' ? '✓' : ''}
+                  </td>
+                  <td className="text-center align-middle font-bold text-[12px] bg-white">
+                    {!isBlankTemplate && row.riskLevel === 'NA' ? '✓' : ''}
                   </td>
                   <td className={`bg-white align-top whitespace-pre-wrap break-words ${riskCellPy}`}>{row.effectOnQCD}</td>
                   <td className={`bg-white align-top whitespace-pre-wrap break-words ${riskCellPy}`}>{row.actions}</td>
@@ -1256,10 +1313,10 @@ export function PrintForm4TimingPlan({
                 {wks.map((on, i) => (
                   <td
                     key={i}
-                    className={!isBlankTemplate && on ? 'bg-[#334155]' : 'bg-white'}
+                    className={!isBlankTemplate && on ? 'bg-[#3B82F6]' : 'bg-white'}
                     style={
                       !isBlankTemplate && on
-                        ? { backgroundColor: '#334155', boxShadow: 'inset 0 0 0 999px #334155' }
+                        ? { backgroundColor: '#3B82F6', boxShadow: 'inset 0 0 0 999px #3B82F6' }
                         : undefined
                     }
                   />
@@ -1323,7 +1380,7 @@ export function PrintForm4TimingPlan({
                   <td rowSpan={2} className="text-center text-[8px] px-1 align-middle bg-white">
                     {act.applicability}
                   </td>
-                  <td className="text-center font-bold px-1 w-4 align-middle bg-white">P</td>
+                  <td className="text-center font-bold px-0.5 align-middle bg-white">P</td>
                   {act.plannedWeeks.map((on, i) => (
                     <td
                       key={i}
@@ -1340,14 +1397,14 @@ export function PrintForm4TimingPlan({
                   </td>
                 </tr>
                 <tr>
-                  <td className="text-center font-bold px-1 w-4 align-middle bg-white">A</td>
+                  <td className="text-center font-bold px-0.5 align-middle bg-white">A</td>
                   {act.actualWeeks.map((on, i) => (
                     <td
                       key={i}
-                      className={!isBlankTemplate && on ? 'bg-[#334155]' : 'bg-white'}
+                      className={!isBlankTemplate && on ? 'bg-[#16A34A]' : 'bg-white'}
                       style={
                         !isBlankTemplate && on
-                          ? { backgroundColor: '#334155', boxShadow: 'inset 0 0 0 999px #334155' }
+                          ? { backgroundColor: '#16A34A', boxShadow: 'inset 0 0 0 999px #16A34A' }
                           : undefined
                       }
                     />
@@ -1389,9 +1446,32 @@ export function PrintForm4TimingPlan({
                       <Box checked={!isBlankTemplate && f.reviewMode.includes('Plan for Remaining')} />
                     </span>
                   </div>
-                  <span className="text-[8.5px]">
-                    <strong>*** =</strong> Critical process, it will affect the customer milestone
-                  </span>
+                  <div className="flex flex-wrap items-center gap-3 text-[8.5px]">
+                    <span className="inline-flex items-center gap-1">
+                      <span
+                        className="inline-block w-2.5 h-2.5 border border-[#1a1a1a]"
+                        style={{ backgroundColor: '#3B82F6', boxShadow: 'inset 0 0 0 999px #3B82F6' }}
+                      />
+                      Milestones
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span
+                        className="inline-block w-2.5 h-2.5 border border-[#1a1a1a]"
+                        style={{ backgroundColor: '#F28C00', boxShadow: 'inset 0 0 0 999px #F28C00' }}
+                      />
+                      P : Planned
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span
+                        className="inline-block w-2.5 h-2.5 border border-[#1a1a1a]"
+                        style={{ backgroundColor: '#16A34A', boxShadow: 'inset 0 0 0 999px #16A34A' }}
+                      />
+                      A : Actual
+                    </span>
+                    <span className="ml-1">
+                      <strong>*** =</strong> Critical process, it will affect the customer milestone
+                    </span>
+                  </div>
                 </div>
               </td>
             </tr>
@@ -1468,16 +1548,17 @@ export function PrintForm5Checklist({
   isBlankTemplate?: boolean;
 }) {
   const f = record.form5;
+  const sortedItems = [...f.items].sort((a, b) => a.page - b.page);
+  const evaluatedItems = sortedItems.filter((i) => i.isAffected === 'Yes' || i.isAffected === 'No');
   const displayedItems = isBlankTemplate
-    ? [...f.items].sort((a, b) => a.page - b.page)
-    : [...f.items].filter((i) => i.isAffected === 'Yes').sort((a, b) => a.page - b.page);
+    ? sortedItems
+    : evaluatedItems.length > 0
+      ? evaluatedItems
+      : sortedItems.filter((i) => i.isAffected === 'Yes');
 
-  const stageShortLabel: Record<1 | 2 | 3 | 4, string> = {
-    1: 'Stage 01',
-    2: 'Stage 02',
-    3: 'Stage 03',
-    4: 'Stage 04',
-  };
+  const coreSignOffs = [0, 1, 2].map(
+    (idx) => f.signOffs?.[idx] || { sign: '', name: '', title: '' },
+  );
 
   // Paginate onto exact A4 Landscape sheets with text-aware height estimation
   const pages: Array<{ items: typeof displayedItems; showFooter: boolean }> = (() => {
@@ -1535,7 +1616,7 @@ export function PrintForm5Checklist({
   })();
 
   const totalPages = pages.length;
-  const checklistColWidths = ['8%', '24%', '20%', '12%', '7%', '7%', '6%', '6%', '10%'];
+  const checklistColWidths = ['23%', '4.5%', '4.5%', '20%', '12%', '7%', '7%', '6%', '6%', '10%'];
 
   return (
     <>
@@ -1557,56 +1638,52 @@ export function PrintForm5Checklist({
                 leftWidth="24%"
               />
 
-              <table className="official-paper-table official-table-compact table-fixed">
-                <colgroup>
-                  <col style={{ width: '50%' }} />
-                  <col style={{ width: '50%' }} />
-                </colgroup>
-                <tbody>
-                  <tr>
-                    <td className="bg-white align-middle break-words">
-                      <strong>PRODUCT CODE :-</strong> {f.productCode}
-                    </td>
-                    <td className="bg-white align-middle break-words">
-                      <strong>CUSTOMER NAME :-</strong> {f.customerName}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="bg-white align-middle break-words">
-                      <strong>PRODUCT DESCRIPTION :-</strong> {f.productDescription}
-                    </td>
-                    <td className="bg-white align-middle break-words">
-                      <strong>CUSTOMER PART NO :-</strong> {f.customerPartNo}
-                      {!isBlankTemplate && f.changeCategoryType ? (
-                        <>
-                          {' '}
-                          &nbsp;|&nbsp; <strong>CHANGE TYPE :-</strong> {f.changeCategoryType}
-                        </>
-                      ) : null}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+              {pageIdx === 0 && (
+                <table className="official-paper-table official-table-compact table-fixed">
+                  <colgroup>
+                    <col style={{ width: '50%' }} />
+                    <col style={{ width: '50%' }} />
+                  </colgroup>
+                  <tbody>
+                    <tr>
+                      <td className="bg-white align-middle break-words">
+                        <strong>PRODUCT CODE :-</strong> {f.productCode}
+                      </td>
+                      <td className="bg-white align-middle break-words">
+                        <strong>CUSTOMER NAME :-</strong> {f.customerName}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="bg-white align-middle break-words">
+                        <strong>PRODUCT DESCRIPTION :-</strong> {f.productDescription}
+                      </td>
+                      <td className="bg-white align-middle break-words">
+                        <strong>CUSTOMER PART NO :-</strong> {f.customerPartNo}
+                        {!isBlankTemplate && f.changeCategoryType ? (
+                          <>
+                            {' '}
+                            &nbsp;|&nbsp; <strong>CHANGE TYPE :-</strong> {f.changeCategoryType}
+                          </>
+                        ) : null}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              )}
 
               <table className="official-paper-table official-table-compact table-fixed">
                 <colgroup>
-                  <col style={{ width: '8%' }} />
-                  <col style={{ width: '24%' }} />
-                  <col style={{ width: '20%' }} />
-                  <col style={{ width: '12%' }} />
-                  <col style={{ width: '7%' }} />
-                  <col style={{ width: '7%' }} />
-                  <col style={{ width: '6%' }} />
-                  <col style={{ width: '6%' }} />
-                  <col style={{ width: '10%' }} />
+                  {checklistColWidths.map((w, idx) => (
+                    <col key={idx} style={{ width: w }} />
+                  ))}
                 </colgroup>
                 <thead>
                   <tr className="text-center bg-white">
                     <th rowSpan={2} className="align-middle">
-                      Stage
-                    </th>
-                    <th rowSpan={2} className="align-middle">
                       Impact of Change to be considered on
+                    </th>
+                    <th colSpan={2} className="align-middle">
+                      Is affected ?
                     </th>
                     <th rowSpan={2} className="align-middle">
                       Action Comments
@@ -1625,6 +1702,8 @@ export function PrintForm5Checklist({
                     </th>
                   </tr>
                   <tr className="text-center bg-white">
+                    <th className="align-middle">Yes</th>
+                    <th className="align-middle">No</th>
                     <th className="align-middle">Reqd.</th>
                     <th className="align-middle">Actual</th>
                     <th className="align-middle">Doc. No.</th>
@@ -1634,18 +1713,21 @@ export function PrintForm5Checklist({
                 <tbody>
                   {pg.items.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className="text-center py-6 italic bg-white align-middle">
+                      <td colSpan={10} className="text-center py-6 italic bg-white align-middle">
                         No affected changes added across Stages 1 to 4.
                       </td>
                     </tr>
                   ) : (
                     pg.items.map((item) => (
                       <tr key={item.id}>
-                        <td className={`text-center font-bold bg-white align-middle ${checklistPadY}`}>
-                          {stageShortLabel[item.page] || `Stage 0${item.page}`}
-                        </td>
                         <td className={`bg-white align-top whitespace-pre-wrap break-words ${checklistPadY}`}>
                           {item.impactArea}
+                        </td>
+                        <td className={`text-center font-bold bg-white align-middle ${checklistPadY}`}>
+                          {!isBlankTemplate && item.isAffected === 'Yes' ? '✓' : ''}
+                        </td>
+                        <td className={`text-center font-bold bg-white align-middle ${checklistPadY}`}>
+                          {!isBlankTemplate && item.isAffected === 'No' ? '✓' : ''}
                         </td>
                         <td className={`bg-white align-top whitespace-pre-wrap break-words ${checklistPadY}`}>
                           {item.actionComments}
@@ -1694,8 +1776,7 @@ export function PrintForm5Checklist({
                       <td colSpan={4} className="bg-white align-top whitespace-pre-wrap break-words py-1.5">
                         <div className={isBlankTemplate ? 'min-h-[26px]' : ''}>
                           <strong>
-                            Actions taken / Proposed on the Stock produce prior to modification (By CFT &amp;
-                            Planning):
+                            Actions taken / Proposed on the Stock produce prior to modification (Product changes only):
                           </strong>{' '}
                           {f.actionsOnStockProduced}
                         </div>
@@ -1755,7 +1836,7 @@ export function PrintForm5Checklist({
                           ON ( DATE ) : {isBlankTemplate ? '' : f.actualImplementationDate}
                         </div>
                       </td>
-                      {f.signOffs.map((s, idx) => (
+                      {coreSignOffs.map((s, idx) => (
                         <td key={idx} className="bg-white align-middle break-words">
                           <div>
                             <strong>SIGN :</strong> {s.sign}

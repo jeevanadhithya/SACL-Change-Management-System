@@ -1,12 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, Clock, Save } from 'lucide-react';
-import type { Form7PPAP, UserAccount } from '../../types/pcms';
+import { Save } from 'lucide-react';
+import type { Form7PPAP, ReviewerRecord, UserAccount } from '../../types/pcms';
 import { Select } from '../ui/Select';
 import { useSilentFormAutoSave } from '../../utils/useSilentFormAutoSave';
+import { CoreTeamCftSelector } from './CftMembersApprovalSection';
 
 interface PpapInitiationFormCumProductionReportProps {
   data: Form7PPAP;
   currentUser?: UserAccount;
+  reviewers?: ReviewerRecord[];
   saving: boolean;
   readOnly?: boolean;
   onSave: (updated: Form7PPAP) => Promise<void>;
@@ -17,6 +19,7 @@ interface PpapInitiationFormCumProductionReportProps {
 
 export function PpapInitiationFormCumProductionReport({
   data,
+  reviewers = [],
   saving,
   readOnly = false,
   onSave,
@@ -441,58 +444,35 @@ export function PpapInitiationFormCumProductionReport({
             </div>
           </div>
 
-          {/* 3 Core Team Automatic Approval Records */}
-          <div className="space-y-3 pt-6 border-t border-[#E5E7EB]">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h5 className="text-xs font-bold text-[#606770] uppercase tracking-wider">
-                Core Team PPAP Approval Record (Name &amp; Date)
-              </h5>
-              <span className="text-xs text-[#606770]">
-                Automatically stamped with approver Name &amp; Date upon PPAP stage approval.
-              </span>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {form.coreTeamSignOffs.map((s, idx) => {
-                const isApproved = Boolean(s.name || s.sign);
-                return (
-                  <div
-                    key={idx}
-                    className={`p-4 rounded-lg border space-y-1.5 ${
-                      isApproved
-                        ? 'bg-emerald-50/70 border-emerald-200'
-                        : 'bg-[#F8F9FA] border-[#E5E7EB]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-bold text-[#222222]">
-                        Core Team Approval {idx + 1}
-                      </span>
-                      <span
-                        className={`inline-flex items-center gap-1 text-[11px] font-bold ${
-                          isApproved ? 'text-emerald-700' : 'text-[#606770]'
-                        }`}
-                      >
-                        {isApproved ? (
-                          <>
-                            <CheckCircle2 className="w-3.5 h-3.5" /> Approved
-                          </>
-                        ) : (
-                          <>
-                            <Clock className="w-3.5 h-3.5" /> Pending
-                          </>
-                        )}
-                      </span>
-                    </div>
-                    <p className="text-xs font-semibold text-[#222222]">
-                      {isApproved ? s.name || s.sign : 'Pending Approval'}
-                    </p>
-                    <p className="text-[11px] font-mono text-[#606770]">
-                      {isApproved && s.date ? `Approved on ${s.date}` : 'Date recorded on approval'}
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
+          {/* 3 Core Team CFT Meeting Approval Records */}
+          <div className="pt-6 border-t border-[#E5E7EB]">
+            <CoreTeamCftSelector
+              slots={form.coreTeamSignOffs.map((s) => ({
+                name: s.name || '',
+                titleOrDate: s.date ? `Approved on ${s.date}` : '',
+                signed: Boolean(s.name && s.date),
+              }))}
+              reviewers={reviewers}
+              readOnly={readOnly}
+              heading="Core Team PPAP Approval Record (CFT Members Meeting Sign-Off)"
+              slotLabelPrefix="Core Team Approval"
+              onSelectSlot={(idx, name) =>
+                setForm((prev) => ({
+                  ...prev,
+                  coreTeamSignOffs: prev.coreTeamSignOffs.map((s, i) =>
+                    i === idx ? { name, sign: name, date: '' } : s,
+                  ),
+                }))
+              }
+              onApproveAll={(date) =>
+                setForm((prev) => ({
+                  ...prev,
+                  coreTeamSignOffs: prev.coreTeamSignOffs.map((s) =>
+                    s.name.trim() ? { ...s, sign: s.name, date } : s,
+                  ),
+                }))
+              }
+            />
           </div>
         </div>
       </fieldset>

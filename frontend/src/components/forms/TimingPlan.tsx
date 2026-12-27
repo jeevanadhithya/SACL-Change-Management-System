@@ -1,13 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import { CheckCircle2, Clock, Save } from 'lucide-react';
-import type { Form4TimingPlan, UserAccount, WorkflowStageKey } from '../../types/pcms';
+import type { Form4TimingPlan, ReviewerRecord, UserAccount, WorkflowStageKey } from '../../types/pcms';
 import { useSilentFormAutoSave } from '../../utils/useSilentFormAutoSave';
+import { CftTimingMembersApproval } from './CftMembersApprovalSection';
 
 interface TimingPlanProps {
   data: Form4TimingPlan;
   currentUser?: UserAccount;
   currentStage?: WorkflowStageKey;
   overallStatus?: string;
+  reviewers?: ReviewerRecord[];
   saving: boolean;
   readOnly?: boolean;
   onSave: (updated: Form4TimingPlan) => Promise<void>;
@@ -67,6 +69,8 @@ function normalizeTimingPlan(raw: Partial<Form4TimingPlan> | undefined | null): 
     activities,
     reviewMode: Array.isArray(src.reviewMode) ? src.reviewMode : [],
     cftMembers,
+    cftMembersApproved: Boolean(src.cftMembersApproved),
+    cftMembersApprovedDate: src.cftMembersApprovedDate || '',
     remarks: src.remarks || '',
     goForNextPhase:
       src.goForNextPhase === 'Yes' || src.goForNextPhase === 'No' ? src.goForNextPhase : 'Pending',
@@ -79,6 +83,7 @@ export function TimingPlan({
   data,
   currentStage,
   overallStatus,
+  reviewers = [],
   saving,
   readOnly = false,
   onSave,
@@ -107,6 +112,44 @@ export function TimingPlan({
       activities: prev.activities.map((act) =>
         act.id === actId ? { ...act, [type]: buildWeeksArray(weeksCount) } : act,
       ),
+    }));
+  }
+
+  function toggleActivityWeek(
+    actId: string,
+    type: 'plannedWeeks' | 'actualWeeks',
+    weekIndex: number,
+  ) {
+    setForm((prev) => ({
+      ...prev,
+      activities: prev.activities.map((act) =>
+        act.id === actId
+          ? {
+              ...act,
+              [type]: act[type].map((on, idx) => (idx === weekIndex ? !on : on)),
+            }
+          : act,
+      ),
+    }));
+  }
+
+  function toggleMilestoneWeek(
+    field: 'customerTimelineWeeks' | 'internalTimelineWeeks' | 'tier2TimelineWeeks',
+    weekIndex: number,
+  ) {
+    setForm((prev) => ({
+      ...prev,
+      [field]: prev[field].map((on, idx) => (idx === weekIndex ? !on : on)),
+    }));
+  }
+
+  function updateMilestoneWeekCount(
+    field: 'customerTimelineWeeks' | 'internalTimelineWeeks' | 'tier2TimelineWeeks',
+    weeksCount: number,
+  ) {
+    setForm((prev) => ({
+      ...prev,
+      [field]: buildWeeksArray(weeksCount),
     }));
   }
 
@@ -295,7 +338,7 @@ export function TimingPlan({
       </div>
 
       <fieldset disabled={readOnly} className="space-y-5 min-w-0">
-        {/* Major Milestones — Stakeholder Timeline Alignment Notes */}
+        {/* Major Milestones — Stakeholder Timeline Alignment Notes & 24-Week Milestone Bars */}
         <section className="surface-card overflow-hidden">
           <div className="px-6 py-3.5 bg-[#F8F9FA] border-b border-[#E5E7EB] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
@@ -305,46 +348,94 @@ export function TimingPlan({
                 Activity (Major Milestones) — Timeline Alignment
               </h4>
             </div>
-            <span className="text-xs text-[#606770]">
-              Customer, internal CFT, and sub-supplier milestone notes
-            </span>
+            <div className="flex items-center gap-2 text-xs text-[#606770]">
+              <span className="inline-block w-2.5 h-2.5 rounded-xs bg-[#3B82F6]" />
+              <span>Major Milestone Weeks (Click cells or enter weeks)</span>
+            </div>
           </div>
 
-          <div className="p-6 grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div>
-              <label className="field-label">Customer Time line</label>
-              <input
-                type="text"
-                value={form.customerTimelineRemarks}
-                onChange={(e) => setForm({ ...form, customerTimelineRemarks: e.target.value })}
-                placeholder="e.g. Customer PPAP / SOP target"
-                className="field-input"
-              />
-            </div>
-            <div>
-              <label className="field-label">Internal time line</label>
-              <input
-                type="text"
-                value={form.internalTimelineRemarks}
-                onChange={(e) => setForm({ ...form, internalTimelineRemarks: e.target.value })}
-                placeholder="e.g. Tooling, PTR & QA readiness"
-                className="field-input"
-              />
-            </div>
-            <div>
-              <label className="field-label">Tier 2 (Sub supplier) Time line if applicable</label>
-              <input
-                type="text"
-                value={form.tier2TimelineRemarks}
-                onChange={(e) => setForm({ ...form, tier2TimelineRemarks: e.target.value })}
-                placeholder="e.g. Sub-supplier / casting alignment"
-                className="field-input"
-              />
-            </div>
+          <div className="p-6 space-y-4">
+            {(
+              [
+                {
+                  label: 'Customer Time line',
+                  weeksField: 'customerTimelineWeeks' as const,
+                  remarksField: 'customerTimelineRemarks' as const,
+                  placeholder: 'e.g. Customer PPAP / SOP target',
+                },
+                {
+                  label: 'Internal time line',
+                  weeksField: 'internalTimelineWeeks' as const,
+                  remarksField: 'internalTimelineRemarks' as const,
+                  placeholder: 'e.g. Tooling, PTR & QA readiness',
+                },
+                {
+                  label: 'Tier 2 (Sub supplier) Time line if applicable',
+                  weeksField: 'tier2TimelineWeeks' as const,
+                  remarksField: 'tier2TimelineRemarks' as const,
+                  placeholder: 'e.g. Sub-supplier / casting alignment',
+                },
+              ] as const
+            ).map((row) => {
+              const wks = form[row.weeksField] || buildWeeksArray(0);
+              const count = wks.filter(Boolean).length;
+              return (
+                <div
+                  key={row.weeksField}
+                  className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center pb-3 border-b border-[#F1F5F9] last:border-b-0 last:pb-0"
+                >
+                  <div className="lg:col-span-3">
+                    <label className="field-label mb-1">{row.label}</label>
+                    <input
+                      type="text"
+                      value={form[row.remarksField]}
+                      onChange={(e) => setForm({ ...form, [row.remarksField]: e.target.value })}
+                      placeholder={row.placeholder}
+                      className="field-input h-9 text-xs"
+                    />
+                  </div>
+                  <div className="lg:col-span-1">
+                    <span className="block text-[11px] font-semibold text-[#606770] mb-1">Wks</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={24}
+                      aria-label={`Weeks for ${row.label}`}
+                      value={count}
+                      onChange={(e) => updateMilestoneWeekCount(row.weeksField, Number(e.target.value))}
+                      className="w-full h-9 px-2 text-center font-mono text-xs border border-[#CBD5E1] rounded bg-white tabular-nums focus:outline-none focus:border-[#F28C00]"
+                    />
+                  </div>
+                  <div className="lg:col-span-8">
+                    <div className="flex items-center justify-between text-[11px] text-[#606770] mb-1">
+                      <span>24-Week Schedule ({count} wks)</span>
+                      <span className="font-mono text-[10px]">M1 – M6</span>
+                    </div>
+                    <div className="grid grid-cols-24 gap-px bg-[#CBD5E1] border border-[#CBD5E1] rounded overflow-hidden">
+                      {wks.map((on, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          disabled={readOnly}
+                          title={`${row.label} · Week ${idx + 1}`}
+                          aria-label={`${row.label} Week ${idx + 1}`}
+                          onClick={() => toggleMilestoneWeek(row.weeksField, idx)}
+                          className={`h-6 transition-colors ${
+                            on
+                              ? 'bg-[#3B82F6] hover:bg-[#2563EB]'
+                              : 'bg-white hover:bg-[#EFF6FF]'
+                          } ${readOnly ? 'cursor-default' : 'cursor-pointer'}`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </section>
 
-        {/* APQP Phase I Activity Schedule Table — Unified Light Enterprise Theme (No Controls Column) */}
+        {/* APQP Phase I Activity Schedule Table — Unified Light Enterprise Theme with Color Bars */}
         <section className="surface-card overflow-hidden">
           <div className="px-6 py-3.5 bg-[#F8F9FA] border-b border-[#E5E7EB] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
@@ -352,21 +443,32 @@ export function TimingPlan({
               <span className="text-[#D1D5DB]">/</span>
               <h4 className="text-sm font-bold text-[#222222]">APQP Phase I — Activity Schedule</h4>
             </div>
-            <span className="text-xs text-[#606770] tabular-nums">
-              {totalActual} actual / {totalPlanned} planned weeks
-            </span>
+            <div className="flex flex-wrap items-center gap-4 text-xs text-[#606770]">
+              <span className="inline-flex items-center gap-1.5 font-medium text-[#222222]">
+                <span className="inline-block w-2.5 h-2.5 rounded-xs bg-[#F28C00]" />
+                P : Planned
+              </span>
+              <span className="inline-flex items-center gap-1.5 font-medium text-[#222222]">
+                <span className="inline-block w-2.5 h-2.5 rounded-xs bg-[#16A34A]" />
+                A : Actual
+              </span>
+              <span className="tabular-nums text-[#606770]">
+                {totalActual} actual / {totalPlanned} planned weeks
+              </span>
+            </div>
           </div>
 
           <div className="overflow-x-auto no-scrollbar">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
-                  <th className="h-9 px-6 min-w-[240px]">APQP Phase / Activity</th>
-                  <th className="h-9 px-4 w-32">Applicability</th>
-                  <th className="h-9 px-4 w-32 text-center">Planned (Wks)</th>
-                  <th className="h-9 px-4 w-32 text-center">Actual (Wks)</th>
-                  <th className="h-9 px-4 w-32">Status</th>
-                  <th className="h-9 px-6 min-w-[220px]">Remarks</th>
+                  <th className="h-9 px-6 min-w-[210px]">APQP Phase / Activity</th>
+                  <th className="h-9 px-3 w-24">Applicability</th>
+                  <th className="h-9 px-3 w-24 text-center">Planned (Wks)</th>
+                  <th className="h-9 px-3 w-24 text-center">Actual (Wks)</th>
+                  <th className="h-9 px-4 min-w-[220px]">24-Week P / A Timeline</th>
+                  <th className="h-9 px-3 w-28">Status</th>
+                  <th className="h-9 px-6 min-w-[190px]">Remarks</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E5E7EB]">
@@ -381,10 +483,10 @@ export function TimingPlan({
                           <span className="ml-1.5 text-red-600 font-bold">***</span>
                         )}
                       </td>
-                      <td className="py-2.5 px-4 font-mono text-xs text-[#606770] whitespace-nowrap">
+                      <td className="py-2.5 px-3 font-mono text-xs text-[#606770] whitespace-nowrap">
                         {act.applicability}
                       </td>
-                      <td className="py-2.5 px-4 text-center">
+                      <td className="py-2.5 px-3 text-center">
                         <input
                           type="number"
                           min={0}
@@ -394,10 +496,10 @@ export function TimingPlan({
                           onChange={(e) =>
                             updateActivityWeekCount(act.id, 'plannedWeeks', Number(e.target.value))
                           }
-                          className="w-16 h-8 px-2 text-center font-mono text-xs border border-[#CBD5E1] rounded bg-white tabular-nums focus:outline-none focus:border-[#F28C00]"
+                          className="w-14 h-8 px-1.5 text-center font-mono text-xs border border-[#CBD5E1] rounded bg-white tabular-nums focus:outline-none focus:border-[#F28C00]"
                         />
                       </td>
-                      <td className="py-2.5 px-4 text-center">
+                      <td className="py-2.5 px-3 text-center">
                         <input
                           type="number"
                           min={0}
@@ -407,10 +509,54 @@ export function TimingPlan({
                           onChange={(e) =>
                             updateActivityWeekCount(act.id, 'actualWeeks', Number(e.target.value))
                           }
-                          className="w-16 h-8 px-2 text-center font-mono text-xs border border-[#CBD5E1] rounded bg-white tabular-nums focus:outline-none focus:border-[#F28C00]"
+                          className="w-14 h-8 px-1.5 text-center font-mono text-xs border border-[#CBD5E1] rounded bg-white tabular-nums focus:outline-none focus:border-[#F28C00]"
                         />
                       </td>
-                      <td className="py-2.5 px-4 text-xs font-semibold whitespace-nowrap">
+                      <td className="py-2 px-4">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="w-3 text-[10px] font-bold text-[#B45309]">P</span>
+                            <div className="flex-1 grid grid-cols-24 gap-px bg-[#E2E8F0] border border-[#CBD5E1] rounded-xs overflow-hidden">
+                              {(act.plannedWeeks || []).map((on, i) => (
+                                <button
+                                  key={i}
+                                  type="button"
+                                  disabled={readOnly}
+                                  title={`${act.activity} Planned Wk ${i + 1}`}
+                                  aria-label={`${act.activity} Planned Week ${i + 1}`}
+                                  onClick={() => toggleActivityWeek(act.id, 'plannedWeeks', i)}
+                                  className={`h-3 transition-colors ${
+                                    on
+                                      ? 'bg-[#F28C00] hover:bg-[#D97706]'
+                                      : 'bg-white hover:bg-[#FFF7ED]'
+                                  } ${readOnly ? 'cursor-default' : 'cursor-pointer'}`}
+                                />
+                              ))}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <span className="w-3 text-[10px] font-bold text-[#15803D]">A</span>
+                            <div className="flex-1 grid grid-cols-24 gap-px bg-[#E2E8F0] border border-[#CBD5E1] rounded-xs overflow-hidden">
+                              {(act.actualWeeks || []).map((on, i) => (
+                                <button
+                                  key={i}
+                                  type="button"
+                                  disabled={readOnly}
+                                  title={`${act.activity} Actual Wk ${i + 1}`}
+                                  aria-label={`${act.activity} Actual Week ${i + 1}`}
+                                  onClick={() => toggleActivityWeek(act.id, 'actualWeeks', i)}
+                                  className={`h-3 transition-colors ${
+                                    on
+                                      ? 'bg-[#16A34A] hover:bg-[#15803D]'
+                                      : 'bg-white hover:bg-[#F0FDF4]'
+                                  } ${readOnly ? 'cursor-default' : 'cursor-pointer'}`}
+                                />
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3 text-xs font-semibold whitespace-nowrap">
                         {aCount >= pCount && pCount > 0 ? (
                           <span className="text-emerald-700">On Schedule</span>
                         ) : aCount > 0 ? (
@@ -494,26 +640,21 @@ export function TimingPlan({
           </div>
 
           <div className="p-6 space-y-5">
-            <div className="space-y-2">
-              <span className="field-label">CFT Members (1 – 6)</span>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {form.cftMembers.map((mem, idx) => (
-                  <input
-                    key={idx}
-                    type="text"
-                    value={mem}
-                    onChange={(e) =>
-                      setForm((prev) => ({
-                        ...prev,
-                        cftMembers: prev.cftMembers.map((m, i) => (i === idx ? e.target.value : m)),
-                      }))
-                    }
-                    placeholder={`e.g. CFT Member ${idx + 1}`}
-                    className="field-input"
-                  />
-                ))}
-              </div>
-            </div>
+            <CftTimingMembersApproval
+              members={form.cftMembers}
+              approved={Boolean(form.cftMembersApproved)}
+              approvedDate={form.cftMembersApprovedDate || ''}
+              reviewers={reviewers}
+              readOnly={readOnly}
+              onChange={(members, approved, approvedDate) =>
+                setForm((prev) => ({
+                  ...prev,
+                  cftMembers: members,
+                  cftMembersApproved: approved,
+                  cftMembersApprovedDate: approvedDate,
+                }))
+              }
+            />
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 border-t border-[#E8ECF2]">
               <div>

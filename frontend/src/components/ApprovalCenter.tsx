@@ -217,19 +217,256 @@ export function ApprovalCenter({
                       <p className="font-semibold text-[#222222] mb-1">Reason for Change</p>
                       <p className="text-[#606770] leading-5">{selected.form1.reasonForChange}</p>
                     </div>
-                    <div className="grid grid-cols-2 gap-4 pt-3 border-t border-[#E5E7EB]">
-                      <div>
-                        <span className="text-[#606770] block">Feasibility</span>
-                        <span className="font-semibold text-[#222222]">
-                          {selected.form2.conclusion}
+
+                    {/* Submitted Stage Data Summary (visible immediately in Approval Center) */}
+                    <div className="rounded-lg border border-[#E5E7EB] bg-[#F8F9FA] p-3.5 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2 border-b border-[#E5E7EB] pb-2">
+                        <span className="font-bold text-[#222222]">
+                          Submitted {stageMeta?.shortLabel || selected.currentStage} Details
                         </span>
+                        <button
+                          type="button"
+                          onClick={() => onOpenPCRF(selected.id)}
+                          className="text-[11px] font-semibold text-[#D97706] hover:underline cursor-pointer"
+                        >
+                          View / Edit Full Form
+                        </button>
                       </div>
-                      <div>
-                        <span className="text-[#606770] block">Overall Risk</span>
-                        <span className="font-semibold text-[#222222]">
-                          Level {selected.form3.overallRiskLevel} ({selected.form3.conclusion})
-                        </span>
-                      </div>
+
+                      {selected.currentStage === 'PCRF' && (
+                        <div className="space-y-1.5 text-[#374151]">
+                          <p>
+                            <span className="font-semibold">Part:</span> {selected.form1.partNo} —{' '}
+                            {selected.form1.partName} ({selected.form1.changeType})
+                          </p>
+                          {(selected.form1.particularsRows || []).map((row) => (
+                            <div
+                              key={row.id}
+                              className="p-2 rounded bg-white border border-[#E5E7EB] space-y-0.5"
+                            >
+                              <p className="font-semibold text-[#222222]">
+                                {row.particulars === 'Any Other' && row.customParticular
+                                  ? row.customParticular
+                                  : row.particulars}
+                              </p>
+                              <p className="text-[11px] text-[#606770]">
+                                Current: {row.currentStatus || '—'} → Required:{' '}
+                                {row.changeRequired || '—'}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {selected.currentStage === 'FEASIBILITY' && (
+                        <div className="space-y-2 text-[#374151]">
+                          <div className="flex items-center justify-between gap-2">
+                            <span>Conclusion:</span>
+                            <span className="font-bold text-[#222222]">
+                              {selected.form2.conclusion || 'PENDING'}
+                            </span>
+                          </div>
+                          {selected.form2.requirements.length === 0 ? (
+                            <p className="text-[#606770]">No requirement lines entered.</p>
+                          ) : (
+                            <div className="space-y-1 max-h-40 overflow-y-auto pr-1">
+                              {selected.form2.requirements.map((req) => (
+                                <div
+                                  key={req.id}
+                                  className="p-2 rounded bg-white border border-[#E5E7EB] flex items-start justify-between gap-2"
+                                >
+                                  <div className="min-w-0">
+                                    <p className="text-[10.5px] font-semibold text-[#606770]">
+                                      {req.section}
+                                    </p>
+                                    <p className="text-[#222222] break-words">
+                                      {req.description || '—'}
+                                    </p>
+                                  </div>
+                                  <span
+                                    className={`text-[11px] font-bold shrink-0 ${
+                                      req.decision === 'Feasible'
+                                        ? 'text-emerald-700'
+                                        : req.decision === 'Not Feasible'
+                                          ? 'text-red-600'
+                                          : 'text-[#606770]'
+                                    }`}
+                                  >
+                                    {req.decision}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                          {selected.form2.additionalResourceRequirement && (
+                            <p>
+                              <span className="font-semibold">Additional Resource:</span>{' '}
+                              {selected.form2.additionalResourceRequirement}
+                            </p>
+                          )}
+                          {selected.form2.comments && (
+                            <p>
+                              <span className="font-semibold">CFT Comments:</span>{' '}
+                              {selected.form2.comments}
+                            </p>
+                          )}
+                          {(() => {
+                            const signedMembers = (selected.form2.cftSignatures || []).filter(
+                              (s) => s.signed && s.name,
+                            );
+                            return (
+                              <div>
+                                <span className="font-semibold block mb-1">
+                                  CFT Members Approved ({signedMembers.length}/6):
+                                </span>
+                                {signedMembers.length > 0 ? (
+                                  <div className="flex flex-wrap gap-1">
+                                    {signedMembers.map((s) => (
+                                      <span
+                                        key={s.slot}
+                                        className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-medium"
+                                      >
+                                        {s.slot}. {s.name}
+                                      </span>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <span className="text-[#606770]">None recorded</span>
+                                )}
+                              </div>
+                            );
+                          })()}
+                        </div>
+                      )}
+
+                      {selected.currentStage === 'RISK_ANALYSIS' && (
+                        <div className="space-y-2 text-[#374151]">
+                          <div className="flex items-center justify-between gap-2">
+                            <span>Overall Risk / Conclusion:</span>
+                            <span className="font-bold text-[#222222]">
+                              Level {selected.form3.overallRiskLevel} ({selected.form3.conclusion})
+                            </span>
+                          </div>
+                          <div className="space-y-1 max-h-40 overflow-y-auto pr-1">
+                            {(selected.form3.riskRows || []).map((row) => (
+                              <div
+                                key={row.id}
+                                className="p-2 rounded bg-white border border-[#E5E7EB] flex items-start justify-between gap-2"
+                              >
+                                <div className="min-w-0">
+                                  <p className="text-[10.5px] font-semibold text-[#606770]">
+                                    {row.category}
+                                  </p>
+                                  <p className="text-[#222222]">{row.riskPoint}</p>
+                                  {row.controlMethod && (
+                                    <p className="text-[11px] text-[#606770]">
+                                      Control: {row.controlMethod}
+                                    </p>
+                                  )}
+                                </div>
+                                <span className="font-bold text-[11px] shrink-0">
+                                  {row.riskLevel || 'Pending'}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                          {(() => {
+                            const signedMembers = (selected.form3.cftSignatures || []).filter(
+                              (s) => s.signed && s.name,
+                            );
+                            return (
+                              <p>
+                                <span className="font-semibold">
+                                  CFT Members ({signedMembers.length}/6):
+                                </span>{' '}
+                                {signedMembers.map((s) => s.name).join(', ') || 'Pending'}
+                              </p>
+                            );
+                          })()}
+                        </div>
+                      )}
+
+                      {(selected.currentStage === 'CHANGE_CHECKLIST' ||
+                        selected.currentStage === 'CLOSEOUT_SOPS') && (
+                        <div className="space-y-1.5 text-[#374151]">
+                          <p>
+                            <span className="font-semibold">Affected Items:</span>{' '}
+                            {selected.form5.items.filter((i) => i.isAffected === 'Yes').length} item(s)
+                            {selected.form5.actualImplementationDate
+                              ? ` · Impl Date: ${selected.form5.actualImplementationDate}`
+                              : ''}
+                          </p>
+                          {selected.form5.otherRemarks && (
+                            <p>
+                              <span className="font-semibold">Remarks:</span>{' '}
+                              {selected.form5.otherRemarks}
+                            </p>
+                          )}
+                          <p>
+                            <span className="font-semibold">Core Team Signs:</span>{' '}
+                            {selected.form5.signOffs
+                              .filter((s) => s.name)
+                              .map((s) => s.name)
+                              .join(', ') || 'Pending'}
+                          </p>
+                        </div>
+                      )}
+
+                      {selected.currentStage === 'TIMING_PLAN' && (
+                        <div className="space-y-1.5 text-[#374151]">
+                          <p>
+                            <span className="font-semibold">Project:</span>{' '}
+                            {selected.form4.projectName || selected.form4.productName} ·{' '}
+                            <span className="font-semibold">Go Next Phase:</span>{' '}
+                            {selected.form4.goForNextPhase}
+                          </p>
+                          {selected.form4.remarks && (
+                            <p>
+                              <span className="font-semibold">Remarks:</span>{' '}
+                              {selected.form4.remarks}
+                            </p>
+                          )}
+                          <p>
+                            <span className="font-semibold">CFT Members:</span>{' '}
+                            {(selected.form4.cftMembers || []).filter(Boolean).join(', ') ||
+                              'Pending'}
+                          </p>
+                        </div>
+                      )}
+
+                      {selected.currentStage === 'PTR' && (
+                        <div className="space-y-1.5 text-[#374151]">
+                          <p>
+                            <span className="font-semibold">PTR 1:</span> Qty{' '}
+                            {selected.form6.ptr1.quantityProduced || '—'} · Sample Status:{' '}
+                            {selected.form6.ptr1.sampleStatus}
+                          </p>
+                          {selected.form6.cftComments && (
+                            <p>
+                              <span className="font-semibold">CFT Comments:</span>{' '}
+                              {selected.form6.cftComments}
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      {selected.currentStage === 'PPAP' && (
+                        <div className="space-y-1.5 text-[#374151]">
+                          <p>
+                            <span className="font-semibold">First Production Qty:</span>{' '}
+                            {selected.form7.quantityProduced || '—'} ·{' '}
+                            <span className="font-semibold">Submission Status:</span>{' '}
+                            {selected.form7.submissionStatus}
+                          </p>
+                          <p>
+                            <span className="font-semibold">Core Team Signs:</span>{' '}
+                            {(selected.form7.coreTeamSignOffs || [])
+                              .filter((s) => s.name)
+                              .map((s) => s.name)
+                              .join(', ') || 'Pending'}
+                          </p>
+                        </div>
+                      )}
                     </div>
                   </div>
 

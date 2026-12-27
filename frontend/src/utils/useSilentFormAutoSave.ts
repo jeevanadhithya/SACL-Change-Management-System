@@ -37,6 +37,7 @@ export function useSilentFormAutoSave<T>({
   readOnlyRef.current = readOnly;
 
   const lastSavedJsonRef = useRef<string>(JSON.stringify(externalData));
+  const pendingExternalSyncJsonRef = useRef<string | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Sync external data into local state only when it did not originate from our own save
@@ -44,18 +45,34 @@ export function useSilentFormAutoSave<T>({
     const incomingJson = JSON.stringify(externalData);
     if (incomingJson !== lastSavedJsonRef.current) {
       lastSavedJsonRef.current = incomingJson;
+      pendingExternalSyncJsonRef.current = incomingJson;
       onSyncExternalRef.current(externalData);
     }
   }, [externalData]);
 
   // Notify parent of latest draft and schedule debounced silent save
   useEffect(() => {
-    onDraftChangeRef.current?.(form);
-
-    if (readOnly || !onSilentSaveRef.current) return;
+    if (readOnly) {
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+      return;
+    }
 
     const currentJson = JSON.stringify(form);
+    if (pendingExternalSyncJsonRef.current !== null) {
+      if (currentJson === pendingExternalSyncJsonRef.current) {
+        pendingExternalSyncJsonRef.current = null;
+      }
+      return;
+    }
+
     if (currentJson === lastSavedJsonRef.current) return;
+
+    onDraftChangeRef.current?.(form);
+
+    if (!onSilentSaveRef.current) return;
 
     if (timerRef.current) {
       clearTimeout(timerRef.current);
@@ -80,7 +97,7 @@ export function useSilentFormAutoSave<T>({
     };
   }, [form, readOnly, delayMs]);
 
-  // Flush any unsaved edits immediately on unmount (e.g. switching to Printable Format)
+  // Flush any unsaved edits immediately on unmount (e.g. switching tabs or closing)
   useEffect(() => {
     return () => {
       if (timerRef.current) {
@@ -88,6 +105,7 @@ export function useSilentFormAutoSave<T>({
         timerRef.current = null;
       }
       if (readOnlyRef.current || !onSilentSaveRef.current) return;
+      if (pendingExternalSyncJsonRef.current !== null) return;
       const snapshot = latestFormRef.current;
       const snapshotJson = JSON.stringify(snapshot);
       if (snapshotJson !== lastSavedJsonRef.current) {

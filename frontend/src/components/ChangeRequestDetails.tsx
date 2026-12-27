@@ -16,9 +16,10 @@ import {
 import type {
   ChangeRequestRecord,
   FormIdentifier,
+  ReviewerRecord,
   UserAccount,
 } from '../types/pcms';
-import { OfficialFormRenderer, type PrintFormSelection } from './print/OfficialFormsPrintTemplates';
+import type { PrintFormSelection } from './print/OfficialFormsPrintTemplates';
 import {
   canUserApproveFacilityTrack,
   canUserApproveStage,
@@ -63,12 +64,14 @@ export type DetailsTabKey =
 interface ChangeRequestDetailsProps {
   record: ChangeRequestRecord;
   user: UserAccount;
+  reviewers?: ReviewerRecord[];
   initialTab?: DetailsTabKey;
   onBack: () => void;
   onSaveForm: <K extends FormIdentifier>(
     pcrfId: string,
     formKey: K,
     data: ChangeRequestRecord[K],
+    options?: { silent?: boolean },
   ) => Promise<void>;
   onSubmitStage?: (pcrfId: string, comments?: string) => Promise<void>;
   onDecision: (
@@ -77,7 +80,7 @@ interface ChangeRequestDetailsProps {
     comments: string,
     facilityTrack?: 'Foundry' | 'Machine Shop',
   ) => Promise<void>;
-  onOpenPrintModal: (formKey: PrintFormSelection) => void;
+  onOpenPrintModal: (formKey: PrintFormSelection, draftRecord?: ChangeRequestRecord) => void;
 }
 
 const BASE_FORM_TABS: Array<{ key: DetailsTabKey; label: string; fullTitle: string }> = [
@@ -93,6 +96,7 @@ const BASE_FORM_TABS: Array<{ key: DetailsTabKey; label: string; fullTitle: stri
 export function ChangeRequestDetails({
   record,
   user,
+  reviewers = [],
   initialTab = 'overview',
   onBack,
   onSaveForm,
@@ -101,15 +105,32 @@ export function ChangeRequestDetails({
   onOpenPrintModal,
 }: ChangeRequestDetailsProps) {
   const [activeTab, setActiveTab] = useState<DetailsTabKey>(initialTab);
-  const [formViewMode, setFormViewMode] = useState<'entry' | 'print'>('entry');
   const [formDrafts, setFormDrafts] = useState<Partial<Pick<ChangeRequestRecord, FormIdentifier>>>({});
   useEffect(() => {
     setFormDrafts({});
   }, [record.id]);
-  const recordWithDrafts = useMemo(
-    () => ({ ...record, ...formDrafts }),
-    [record, formDrafts],
-  );
+  const recordWithDrafts = useMemo(() => {
+    const editableDrafts: Partial<Pick<ChangeRequestRecord, FormIdentifier>> = {};
+    for (const key of Object.keys(formDrafts) as FormIdentifier[]) {
+      if (
+        formDrafts[key] !== undefined &&
+        canUserEditStageForm(
+          {
+            role: user.role,
+            employeeId: user.employeeId,
+            name: user.name,
+            companyId: user.companyId,
+            facility: user.facility,
+          },
+          record,
+          key,
+        )
+      ) {
+        (editableDrafts as Record<string, unknown>)[key] = formDrafts[key];
+      }
+    }
+    return { ...record, ...editableDrafts };
+  }, [record, formDrafts, user.role, user.employeeId, user.name, user.companyId, user.facility]);
   const [saving, setSaving] = useState(false);
   const [submittingStage, setSubmittingStage] = useState(false);
   const [decisionComments, setDecisionComments] = useState('');
@@ -267,7 +288,7 @@ export function ChangeRequestDetails({
       (isCurrent && record.overallStatus === 'Returned' && effectivePhase === 'FILLING')
     ) {
       return {
-        statusText: 'Returned',
+        statusText: 'Returned for Edit',
         textColor: 'text-[#C2410C]',
         pillClass: 'bg-[#FFEDD5] text-[#9A3412] border-[#FDBA74]',
         dotClass: 'bg-[#EA580C] text-white',
@@ -281,7 +302,7 @@ export function ChangeRequestDetails({
     if (isCurrent) {
       if (effectivePhase === 'FILLING') {
         return {
-          statusText: 'Currently Processing',
+          statusText: 'In Progress',
           textColor: 'text-[#1D4ED8]',
           pillClass: 'bg-[#DBEAFE] text-[#1E40AF] border-[#93C5FD]',
           dotClass: 'bg-[#2563EB] text-white',
@@ -292,10 +313,10 @@ export function ChangeRequestDetails({
         };
       }
       return {
-        statusText: stageKey === 'CLOSURE' ? 'For Plant Head' : 'For Approval',
+        statusText: stageKey === 'CLOSURE' ? 'Waiting for Plant Head' : 'Waiting for Approval',
         textColor: 'text-[#B45309]',
         pillClass: 'bg-[#FEF3C7] text-[#92400E] border-[#FCD34D]',
-        dotClass: 'bg-[#D97706] text-white',
+        dotClass: 'bg-[#F28C00] text-white',
         isCompleted: false,
         isCurrent: true,
         isRejected: false,
@@ -305,7 +326,7 @@ export function ChangeRequestDetails({
 
     if (step?.status === 'IN_PROGRESS') {
       return {
-        statusText: 'Currently Processing',
+        statusText: 'In Progress',
         textColor: 'text-[#1D4ED8]',
         pillClass: 'bg-[#DBEAFE] text-[#1E40AF] border-[#93C5FD]',
         dotClass: 'bg-[#2563EB] text-white',
@@ -317,7 +338,7 @@ export function ChangeRequestDetails({
     }
 
     return {
-      statusText: 'Pending',
+      statusText: 'Not Started',
       textColor: 'text-[#64748B]',
       pillClass: 'bg-[#F1F5F9] text-[#475569] border-[#CBD5E1]',
       dotClass: 'bg-[#E2E8F0] text-[#475569]',
@@ -357,20 +378,6 @@ export function ChangeRequestDetails({
       }
     }
   }, [record.currentStage, effectivePhase, canSubmitStage, recommendedTab]);
-
-  // Default to Printable Format when CFT Leader / approving authority reviews a submitted form
-  useEffect(() => {
-    const isFormTab = /^form[1-7]$/.test(activeTab);
-    if (!isFormTab) {
-      setFormViewMode('entry');
-      return;
-    }
-    if (isUnderReview && roleCanApproveStage && activeTab === recommendedTab) {
-      setFormViewMode('print');
-    } else {
-      setFormViewMode('entry');
-    }
-  }, [record.id, record.currentStage, effectivePhase, activeTab, user.role, roleCanApproveStage, isUnderReview, recommendedTab]);
 
   // Show only initiated/active/completed/rejected form tabs and place Review & Approve adjacent to active form
   const orderedTabs: Array<{
@@ -428,6 +435,40 @@ export function ChangeRequestDetails({
     );
   }
 
+  async function flushEditableDrafts(targetKey?: FormIdentifier, options?: { silent?: boolean }) {
+    const keysToFlush = (
+      targetKey ? [targetKey] : (Object.keys(formDrafts) as FormIdentifier[])
+    ).filter((key) => formDrafts[key] !== undefined && isFormEditable(key));
+
+    for (const key of keysToFlush) {
+      const draft = formDrafts[key];
+      if (draft !== undefined) {
+        await onSaveForm(record.id, key, draft as ChangeRequestRecord[typeof key], options);
+      }
+    }
+
+    if (keysToFlush.length > 0) {
+      setFormDrafts((prev) => {
+        const next = { ...prev };
+        for (const key of keysToFlush) {
+          delete next[key];
+        }
+        return next;
+      });
+    }
+  }
+
+  async function handleOpenPrintView(formKey: PrintFormSelection) {
+    if (formKey !== 'complete') {
+      try {
+        await flushEditableDrafts(formKey, { silent: true });
+      } catch {
+        // Still open Print View with live in-memory draft if partial edits are not yet submittable
+      }
+    }
+    onOpenPrintModal(formKey, recordWithDrafts);
+  }
+
   async function handleSave<K extends FormIdentifier>(key: K, val: ChangeRequestRecord[K]) {
     if (!isFormEditable(key)) {
       notifyError('Form is read-only.');
@@ -436,6 +477,11 @@ export function ChangeRequestDetails({
     setSaving(true);
     try {
       await onSaveForm(record.id, key, val);
+      setFormDrafts((prev) => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
       notifySuccess('Form saved.');
     } finally {
       setSaving(false);
@@ -444,21 +490,75 @@ export function ChangeRequestDetails({
 
   async function handleSilentSave<K extends FormIdentifier>(key: K, val: ChangeRequestRecord[K]) {
     if (!isFormEditable(key)) return;
-    await onSaveForm(record.id, key, val);
+    await onSaveForm(record.id, key, val, { silent: true });
   }
 
   async function handleStageSubmit() {
     if (!onSubmitStage) return;
     if (
       record.currentStage === 'RISK_ANALYSIS' &&
-      record.form3.riskRows.some((row) => !row.riskLevel)
+      recordWithDrafts.form3.riskRows.some((row) => !row.riskLevel)
     ) {
       setActiveTab('form3');
       notifyError('Select Risk Level for all rows.');
       return;
     }
+
+    if (user.role === 'CFT') {
+      if (record.currentStage === 'FEASIBILITY') {
+        const approvedCft = (recordWithDrafts.form2.cftSignatures || []).filter(
+          (s) => s.signed && s.name.trim(),
+        ).length;
+        if (approvedCft < 6) {
+          setActiveTab('form2');
+          requestAnimationFrame(() => {
+            document
+              .getElementById('cft-members-approval-section')
+              ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          });
+          notifyError(
+            'Please select all 6 CFT Members and click Approve as CFT Members before submitting to the CFT Leader.',
+          );
+          return;
+        }
+      } else if (record.currentStage === 'RISK_ANALYSIS') {
+        const approvedCft = (recordWithDrafts.form3.cftSignatures || []).filter(
+          (s) => s.signed && s.name.trim(),
+        ).length;
+        if (approvedCft < 6) {
+          setActiveTab('form3');
+          requestAnimationFrame(() => {
+            document
+              .getElementById('cft-members-approval-section')
+              ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          });
+          notifyError(
+            'Please select all 6 CFT Members and click Approve as CFT Members before submitting to the CFT Leader.',
+          );
+          return;
+        }
+      } else if (record.currentStage === 'TIMING_PLAN') {
+        const selectedMembers = (recordWithDrafts.form4.cftMembers || []).filter((m) =>
+          m.trim(),
+        ).length;
+        if (!recordWithDrafts.form4.cftMembersApproved || selectedMembers < 6) {
+          setActiveTab('form4');
+          requestAnimationFrame(() => {
+            document
+              .getElementById('cft-members-approval-section')
+              ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          });
+          notifyError(
+            'Please select all 6 CFT Members and click Approve as CFT Members before submitting to the CFT Leader.',
+          );
+          return;
+        }
+      }
+    }
+
     setSubmittingStage(true);
     try {
+      await flushEditableDrafts();
       await onSubmitStage(record.id);
     } finally {
       setSubmittingStage(false);
@@ -478,7 +578,9 @@ export function ChangeRequestDetails({
         ? selectedFacilityTrack || approvableTracks[0] || defaultTrack
         : undefined;
     try {
+      await flushEditableDrafts();
       await onDecision(record.id, decision, decisionComments.trim(), activeTrack);
+      setFormDrafts({});
       setDecisionComments('');
       notifySuccess('Decision recorded.');
     } catch (err) {
@@ -573,7 +675,7 @@ export function ChangeRequestDetails({
               <p className="text-[#606770]">
                 {record.currentStage === 'PCRF'
                   ? `${currentStageMeta?.label} is open for ${record.createdBy} to revise and resubmit directly to ${currentApproverLabel}.`
-                  : `${currentStageMeta?.label} is open for the CFT Team (cft_team@sakthiauto.com) to fill and submit directly to ${currentApproverLabel} for Printable Format review and approval.`}
+                  : `${currentStageMeta?.label} is open for the CFT Team (cft_team@sakthiauto.com) to fill, confirm 6 CFT Members meeting approval, and submit directly to ${currentApproverLabel} for review and approval.`}
               </p>
             </div>
             {canSubmitStage && (
@@ -710,6 +812,9 @@ export function ChangeRequestDetails({
     );
   }
 
+  const currentStepNumber =
+    WORKFLOW_STAGE_ORDER.findIndex((s) => s.key === record.currentStage) + 1 || 1;
+
   return (
     <div className="space-y-5">
       {/* Top Return Navigation */}
@@ -717,71 +822,70 @@ export function ChangeRequestDetails({
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-2 text-xs font-semibold text-[#606770] hover:text-[#222222] transition-colors cursor-pointer"
+          className="inline-flex items-center gap-2 text-[13px] font-semibold text-[#52525B] hover:text-[#111113] transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Back to Change Requests</span>
         </button>
       </div>
 
-      {/* Executive Summary Header + Clean 9-Step Progress Bar */}
-      <div className="surface-card p-6 space-y-6">
+      {/* Clear Request Summary Card + High-Contrast Step Progress */}
+      <div className="surface-card p-6 space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
-          <div className="space-y-1.5 min-w-0">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[#606770]">
-              <span className="font-mono font-bold text-[#222222]">{record.pcrfNo}</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-semibold text-[#222222]">{record.form1.customer}</span>
-              <span aria-hidden="true">·</span>
-              <span>{record.form1.department}</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-semibold text-[#D97706]">{record.priority} Priority</span>
+          <div className="space-y-2 min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2.5 text-[13px]">
+              <span className="font-mono font-bold text-[#111113] bg-[#F4F4F5] px-2.5 py-0.5 rounded border border-[#E4E4E7]">
+                {record.pcrfNo}
+              </span>
+              <span
+                className={`inline-flex items-center px-2.5 py-0.5 rounded text-xs font-semibold border ${
+                  record.priority === 'Critical'
+                    ? 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]'
+                    : 'bg-[#FFF7ED] text-[#B45309] border-[#FED7AA]'
+                }`}
+              >
+                {record.priority} Priority
+              </span>
             </div>
-            <h2 className="text-xl leading-7 font-bold text-[#222222] tracking-tight">
+            <h2 className="text-2xl leading-8 font-bold text-[#111113] tracking-tight">
               {record.title}
             </h2>
-            <p className="text-xs text-[#606770]">
-              Component: <strong className="text-[#222222]">{record.form1.partName}</strong> (
-              <span className="font-mono">{record.form1.partNo}</span>) · Scope:{' '}
-              <strong className="text-[#222222]">
-                {record.form1.changeType} · {record.form1.facilityScope}
-              </strong>{' '}
-              · Initiated by <strong className="text-[#222222]">{record.createdBy}</strong>
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-4 shrink-0">
-            <div className="lg:text-right">
-              <p className="text-[11px] font-bold uppercase tracking-[0.06em] text-[#606770]">
-                Current Stage
+            <div className="lg:text-right space-y-1">
+              <p className="text-xs font-semibold text-[#52525B]">
+                Current Step ({currentStepNumber} of {WORKFLOW_STAGE_ORDER.length})
               </p>
-              <p className="text-xs font-bold text-[#222222] mt-0.5">
-                {currentStageMeta?.stageNumber} · {currentStageMeta?.label || record.currentStage}
+              <p className="text-[15px] font-bold text-[#111113]">
+                {currentStageMeta?.label || record.currentStage}
               </p>
-              <div className="flex items-center lg:justify-end gap-2 mt-0.5">
+              <div className="flex items-center lg:justify-end">
                 {isActiveStageClosedOrRejected ? (
                   <span
-                    className={`text-[11px] font-semibold ${
-                      record.overallStatus === 'Closed' ? 'text-[#15803D]' : 'text-[#DC2626]'
+                    className={`inline-flex items-center px-2.5 py-1 rounded-md border text-xs font-semibold ${
+                      record.overallStatus === 'Closed'
+                        ? 'bg-[#DCFCE7] text-[#166534] border-[#86EFAC]'
+                        : 'bg-[#FEE2E2] text-[#991B1B] border-[#FCA5A5]'
                     }`}
                   >
                     {record.overallStatus === 'Closed' ? 'Approved & Closed' : 'Rejected'}
                   </span>
                 ) : (
                   <span
-                    className={`text-[11px] font-semibold ${
+                    className={`inline-flex items-center px-2.5 py-1 rounded-md border text-xs font-semibold ${
                       effectivePhase === 'FILLING'
-                        ? 'text-[#1D4ED8]'
-                        : 'text-[#C2410C]'
+                        ? 'bg-[#DBEAFE] text-[#1E40AF] border-[#93C5FD]'
+                        : 'bg-[#FEF3C7] text-[#92400E] border-[#FCD34D]'
                     }`}
                   >
                     {effectivePhase === 'FILLING'
                       ? record.currentStage === 'PCRF'
-                        ? 'Currently Processing (With Initiator)'
-                        : 'Currently Processing (With CFT Team)'
+                        ? 'Waiting for Initiator Edit'
+                        : 'With CFT Team (Form Entry)'
                       : record.currentStage === 'CLOSURE'
-                        ? 'For Plant Head Approval'
-                        : 'For CFT Leader Approval'}
+                        ? 'Waiting for Plant Head Approval'
+                        : 'Waiting for CFT Leader Approval'}
                   </span>
                 )}
               </div>
@@ -799,9 +903,60 @@ export function ChangeRequestDetails({
           </div>
         </div>
 
-        {/* 7 Stages + 2 Close-Out Steps Horizontal Stepper */}
-        <div className="pt-5 border-t border-[#E5E7EB]">
-          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-9 gap-2">
+        {/* 4 Clean Key-Value Tiles for Instant Reading */}
+        <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg p-3.5">
+          <div className="min-w-0">
+            <dt className="text-xs font-medium text-[#52525B]">Part / Component</dt>
+            <dd className="text-[13.5px] font-bold text-[#111113] mt-0.5 leading-snug">
+              {record.form1.partName}
+              <span className="block text-xs font-mono font-semibold text-[#52525B] mt-0.5">
+                {record.form1.partNo}
+              </span>
+            </dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-xs font-medium text-[#52525B]">Customer</dt>
+            <dd className="text-[13.5px] font-bold text-[#111113] mt-0.5 leading-snug">
+              {record.form1.customer}
+            </dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-xs font-medium text-[#52525B]">Department &amp; Plant</dt>
+            <dd className="text-[13.5px] font-bold text-[#111113] mt-0.5 leading-snug">
+              {record.form1.department} · {record.form1.facilityScope}
+            </dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-xs font-medium text-[#52525B]">Requested By</dt>
+            <dd className="text-[13.5px] font-bold text-[#111113] mt-0.5 leading-snug">
+              {record.createdBy}
+            </dd>
+          </div>
+        </dl>
+
+        {/* High-Contrast 9-Step Progress Tracker */}
+        <div className="pt-4 border-t border-[#E5E7EB] space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-[13px] font-bold text-[#111113]">
+              Progress Tracker
+            </h3>
+            <div className="flex flex-wrap items-center gap-4 text-xs text-[#52525B]">
+              <span className="inline-flex items-center gap-1.5 font-medium">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#16A34A]" />
+                Approved
+              </span>
+              <span className="inline-flex items-center gap-1.5 font-medium">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#F28C00]" />
+                Current Step
+              </span>
+              <span className="inline-flex items-center gap-1.5 font-medium">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#CBD5E1]" />
+                Not Started
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-9 gap-2.5">
             {WORKFLOW_STAGE_ORDER.map((meta, idx) => {
               const display = getStageDisplayMeta(meta.key);
               const stageReachable = isStageVisible(meta.key);
@@ -812,7 +967,7 @@ export function ChangeRequestDetails({
                   content={
                     meta.stageNumber.startsWith('C')
                       ? `Close-Out: ${meta.label}`
-                      : `Stage ${meta.stageNumber}: ${meta.label}`
+                      : `Step ${meta.stageNumber}: ${meta.label}`
                   }
                   description={[meta.gateQuestion, meta.formCode, display.statusText]
                     .filter(Boolean)
@@ -823,46 +978,52 @@ export function ChangeRequestDetails({
                     type="button"
                     disabled={!stageReachable}
                     onClick={() => stageReachable && setActiveTab(targetTab)}
-                    className={`flex flex-col text-left group rounded-lg p-2 transition-colors min-w-0 ${
-                      stageReachable ? 'cursor-pointer' : 'cursor-default'
+                    className={`flex flex-col text-left group rounded-lg p-2.5 transition-all min-w-0 ${
+                      stageReachable ? 'cursor-pointer' : 'cursor-default opacity-75'
                     } ${
                       display.isCurrent
                         ? effectivePhase === 'FILLING'
-                          ? 'bg-[#EFF6FF]/70 border border-[#93C5FD]'
-                          : 'bg-[#FFF7ED] border border-[#F28C00]/50'
-                        : stageReachable
-                          ? 'hover:bg-[#F8F9FA] border border-transparent'
-                          : 'border border-transparent'
+                          ? 'bg-[#EFF6FF] border-2 border-[#2563EB] shadow-xs'
+                          : 'bg-[#FFF7ED] border-2 border-[#F28C00] shadow-xs'
+                        : display.isCompleted
+                          ? 'bg-[#F0FDF4]/60 border border-[#BBF7D0] hover:border-[#16A34A]'
+                          : stageReachable
+                            ? 'bg-white border border-[#E5E7EB] hover:bg-[#F8F9FA]'
+                            : 'bg-[#FAFAFA] border border-[#E5E7EB]'
                     }`}
                   >
                     <div className="flex items-center gap-1.5 mb-2 w-full">
                       <span
                         className={`w-6 h-6 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 tabular-nums ${display.dotClass}`}
                       >
-                        {meta.stageNumber}
+                        {display.isCompleted ? '✓' : meta.stageNumber}
                       </span>
                       {idx < WORKFLOW_STAGE_ORDER.length - 1 && (
                         <div
-                          className={`h-[2px] flex-1 rounded-full ${
-                            display.isCompleted ? 'bg-[#16A34A]' : 'bg-[#E5E7EB]'
+                          className={`h-[3px] flex-1 rounded-full ${
+                            display.isCompleted
+                              ? 'bg-[#16A34A]'
+                              : display.isCurrent
+                                ? 'bg-[#FDBA74]'
+                                : 'bg-[#E2E8F0]'
                           }`}
                         />
                       )}
                     </div>
                     <p
-                      className={`text-[11.5px] font-semibold leading-4 truncate ${
+                      className={`text-[12px] font-bold leading-4 ${
                         display.isCurrent
                           ? effectivePhase === 'FILLING'
-                            ? 'text-[#1D4ED8]'
-                            : 'text-[#D97706]'
+                            ? 'text-[#1E40AF]'
+                            : 'text-[#B45309]'
                           : display.isCompleted
-                            ? 'text-[#222222]'
-                            : 'text-[#606770]'
+                            ? 'text-[#111113]'
+                            : 'text-[#52525B]'
                       } ${stageReachable ? 'group-hover:text-[#D97706]' : ''}`}
                     >
                       {meta.shortLabel}
                     </p>
-                    <p className={`text-[11px] mt-0.5 font-medium ${display.textColor}`}>
+                    <p className={`text-[11px] mt-1 font-semibold leading-tight ${display.textColor}`}>
                       {display.statusText}
                     </p>
                   </button>
@@ -873,114 +1034,139 @@ export function ChangeRequestDetails({
         </div>
       </div>
 
-      {/* Turn-Based Action Guidance Bar */}
-      <div className="surface-card px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5 text-xs">
-          {isActiveStageClosedOrRejected ? (
-            <>
-              <span
-                className={`inline-flex items-center px-2.5 py-0.5 rounded border text-[11px] font-semibold ${
-                  record.overallStatus === 'Closed'
-                    ? 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
-                    : 'bg-[#FEF2F2] text-[#DC2626] border-[#FECACA]'
-                }`}
-              >
-                {record.overallStatus === 'Closed' ? 'Approved & Closed' : 'Rejected'}
-              </span>
-              <p className="font-semibold text-[#222222]">
-                {record.overallStatus === 'Closed'
-                  ? 'All Forms (1–7) and Plant Head Final Approval completed.'
-                  : `Rejected at ${currentStageMeta?.label || record.currentStage}.`}
-              </p>
-            </>
-          ) : effectivePhase === 'FILLING' ? (
-            <>
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded border text-[11px] font-semibold bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]">
-                Currently Processing
-              </span>
-              <p className="font-bold text-[#222222]">
-                {canSubmitStage
-                  ? `Complete ${currentStageMeta?.label} and submit to ${currentApproverLabel}`
-                  : record.currentStage === 'PCRF'
-                    ? `With Initiator (${record.createdBy}) — ${currentStageMeta?.label}`
-                    : `With CFT Team (cft_team@sakthiauto.com) — ${currentStageMeta?.label}`}
-              </p>
-            </>
-          ) : record.currentStage === 'CLOSURE' ? (
-            <>
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded border text-[11px] font-semibold bg-[#FFF7ED] text-[#C2410C] border-[#FDBA74]">
-                For Plant Head Approval
-              </span>
-              <p className="font-bold text-[#222222]">
-                {canApproveCurrent
-                  ? 'All Forms (1–7) Completed — Pending Your Plant Head Final Approval'
-                  : 'All Forms (1–7) Completed — Sent to Plant Head for Final Approval'}
-              </p>
-            </>
-          ) : (
-            <>
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded border text-[11px] font-semibold bg-[#FFF7ED] text-[#C2410C] border-[#FDBA74]">
-                For Approval
-              </span>
-              <p className="font-bold text-[#222222]">
-                {canApproveCurrent
-                  ? `Pending Your Approval — ${currentStageMeta?.label}`
-                  : `Sent to ${currentApproverLabel} — ${currentStageMeta?.label}`}
-              </p>
-            </>
-          )}
-        </div>
+      {/* Clear Guided "What's Happening Now" Banner */}
+      {(() => {
+        const userMustAct = canApproveCurrent || canSubmitStage;
+        const bannerStyle = isActiveStageClosedOrRejected
+          ? record.overallStatus === 'Closed'
+            ? 'border-[#BBF7D0] border-l-4 border-l-[#16A34A] bg-[#F0FDF4]/60'
+            : 'border-[#FECACA] border-l-4 border-l-[#DC2626] bg-[#FEF2F2]/60'
+          : userMustAct
+            ? 'border-[#FED7AA] border-l-4 border-l-[#F28C00] bg-[#FFF7ED]'
+            : 'border-[#CBD5E1] border-l-4 border-l-[#2563EB] bg-[#F8FAFC]';
 
-        {!isActiveStageClosedOrRejected && (
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {effectivePhase === 'FILLING' && activeTab !== recommendedTab && (
-              <button
-                type="button"
-                onClick={() => setActiveTab(recommendedTab)}
-                className="btn-dark"
-              >
-                {canSubmitStage
-                  ? `Fill ${currentStageMeta?.shortLabel}`
-                  : `View ${currentStageMeta?.shortLabel}`}
-              </button>
-            )}
-            {effectivePhase === 'FILLING' && canSubmitStage && (
-              <button
-                type="button"
-                disabled={submittingStage}
-                onClick={handleStageSubmit}
-                className="btn-primary"
-              >
-                <Send className="w-3.5 h-3.5" />
-                <span>{submittingStage ? 'Submitting...' : 'Submit to CFT Leader'}</span>
-              </button>
-            )}
-            {effectivePhase === 'AWAITING_APPROVAL' &&
-              activeTab !== recommendedTab &&
-              recommendedTab !== 'approval' && (
-                <button
-                  type="button"
-                  onClick={() => setActiveTab(recommendedTab)}
-                  className="btn-secondary"
-                >
-                  Review Form
-                </button>
+        return (
+          <div
+            className={`surface-card px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${bannerStyle}`}
+          >
+            <div className="space-y-1 min-w-0">
+              <p className="text-[11px] font-bold uppercase tracking-[0.06em] text-[#52525B]">
+                {isActiveStageClosedOrRejected
+                  ? 'Final Status'
+                  : userMustAct
+                    ? 'Your Action Needed'
+                    : "What's Happening Now"}
+              </p>
+
+              {isActiveStageClosedOrRejected ? (
+                <>
+                  <p className="text-[15px] font-bold text-[#111113]">
+                    {record.overallStatus === 'Closed'
+                      ? 'Completed: All 7 Forms and Plant Head Approval are finished.'
+                      : `Request Rejected at ${currentStageMeta?.label || record.currentStage}.`}
+                  </p>
+                  <p className="text-[13px] text-[#52525B]">
+                    {record.overallStatus === 'Closed'
+                      ? 'You can view, download, or print any form from the Overview or Documents tab.'
+                      : 'Check the History tab or Review section to read the rejection remarks.'}
+                  </p>
+                </>
+              ) : effectivePhase === 'FILLING' ? (
+                <>
+                  <p className="text-[15px] font-bold text-[#111113]">
+                    {canSubmitStage
+                      ? `Please fill ${currentStageMeta?.label} and submit it for approval`
+                      : record.currentStage === 'PCRF'
+                        ? `Waiting for ${record.createdBy} (Initiator) to update ${currentStageMeta?.label}`
+                        : `CFT Team is currently filling ${currentStageMeta?.label}`}
+                  </p>
+                  <p className="text-[13px] text-[#52525B]">
+                    {canSubmitStage
+                      ? `Fill in the required fields, then click "Submit to CFT Leader" when ready.`
+                      : `Once filled and submitted, it will move to ${currentApproverLabel} for approval.`}
+                  </p>
+                </>
+              ) : record.currentStage === 'CLOSURE' ? (
+                <>
+                  <p className="text-[15px] font-bold text-[#111113]">
+                    {canApproveCurrent
+                      ? 'All 7 Forms are Complete — Please give Plant Head Final Approval'
+                      : 'Waiting for Plant Head Final Approval'}
+                  </p>
+                  <p className="text-[13px] text-[#52525B]">
+                    {canApproveCurrent
+                      ? 'Review the completed forms and record your final sign-off to close this change request.'
+                      : 'All engineering and quality forms (1–7) are finished and awaiting Plant Head sign-off.'}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="text-[15px] font-bold text-[#111113]">
+                    {canApproveCurrent
+                      ? `Please review and approve ${currentStageMeta?.label}`
+                      : `Waiting for ${currentApproverLabel} to approve ${currentStageMeta?.label}`}
+                  </p>
+                  <p className="text-[13px] text-[#52525B]">
+                    {canApproveCurrent
+                      ? 'Check the form details below, make edits if needed, and choose Approve, Return, or Reject.'
+                      : `Form ${currentStageMeta?.stageNumber} (${currentStageMeta?.label}) has been submitted. You can view the submitted form while waiting.`}
+                  </p>
+                </>
               )}
-            {canApproveCurrent && activeTab !== 'approval' && (
-              <button
-                type="button"
-                onClick={jumpToReviewPanel}
-                className="btn-primary"
-              >
-                <CheckCircle2 className="w-4 h-4" />
-                <span>Review &amp; Approve</span>
-              </button>
+            </div>
+
+            {!isActiveStageClosedOrRejected && (
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                {effectivePhase === 'FILLING' && activeTab !== recommendedTab && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab(recommendedTab)}
+                    className={canSubmitStage ? 'btn-dark' : 'btn-secondary'}
+                  >
+                    {canSubmitStage
+                      ? `Fill ${currentStageMeta?.shortLabel}`
+                      : `View ${currentStageMeta?.shortLabel}`}
+                  </button>
+                )}
+                {effectivePhase === 'FILLING' && canSubmitStage && (
+                  <button
+                    type="button"
+                    disabled={submittingStage}
+                    onClick={handleStageSubmit}
+                    className="btn-primary"
+                  >
+                    <Send className="w-4 h-4" />
+                    <span>{submittingStage ? 'Submitting...' : 'Submit to CFT Leader'}</span>
+                  </button>
+                )}
+                {effectivePhase === 'AWAITING_APPROVAL' &&
+                  activeTab !== recommendedTab &&
+                  recommendedTab !== 'approval' && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab(recommendedTab)}
+                      className={canApproveCurrent ? 'btn-secondary' : 'btn-dark'}
+                    >
+                      {canApproveCurrent ? 'Inspect Form' : 'View Submitted Form'}
+                    </button>
+                  )}
+                {canApproveCurrent && activeTab !== 'approval' && (
+                  <button
+                    type="button"
+                    onClick={jumpToReviewPanel}
+                    className="btn-primary"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Review &amp; Approve</span>
+                  </button>
+                )}
+              </div>
             )}
           </div>
-        )}
-      </div>
+        );
+      })()}
 
-      {/* Clean Tabs Strip */}
+      {/* Clean, Easy-to-Read Tabs Strip */}
       <div className="surface-card p-1.5 overflow-hidden">
         <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
           {orderedTabs.map((t) => {
@@ -995,14 +1181,14 @@ export function ChangeRequestDetails({
                 <button
                   type="button"
                   onClick={() => setActiveTab(t.key)}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                     isActive
                       ? t.key === 'approval' && t.highlight
                         ? 'bg-[#F28C00] text-white'
                         : 'bg-[#171717] text-white'
                       : t.key === 'approval' && t.highlight
                         ? 'bg-[#FFF7ED] text-[#C2410C] border border-[#F28C00]/50 hover:bg-[#F28C00] hover:text-white'
-                        : 'text-[#606770] hover:text-[#222222] hover:bg-[#F5F6F7]'
+                        : 'text-[#52525B] hover:text-[#111113] hover:bg-[#F5F6F7]'
                   }`}
                 >
                   <span>{t.label}</span>
@@ -1017,11 +1203,11 @@ export function ChangeRequestDetails({
                   )}
                   {t.key === 'approval' && !t.highlight && isUnderReview && (
                     <span
-                      className={`px-1.5 py-0.5 rounded-[4px] text-[10px] font-semibold leading-none tabular-nums ${
-                        isActive ? 'bg-white/15 text-white' : 'bg-[#F1F5F9] text-[#475569]'
+                      className={`px-1.5 py-0.5 rounded-[4px] text-[10.5px] font-semibold leading-none tabular-nums ${
+                        isActive ? 'bg-white/15 text-white' : 'bg-[#FEF3C7] text-[#92400E]'
                       }`}
                     >
-                      Pending
+                      Waiting
                     </span>
                   )}
                 </button>
@@ -1036,52 +1222,77 @@ export function ChangeRequestDetails({
         const allFormsFlow = [
           {
             fKey: 'form1' as FormIdentifier,
-            stepNum: '01',
-            title: 'Process Change Requisition Form',
+            stepNum: '1',
+            title: 'Change Initiation',
             code: 'QF/07/MRO-15',
-            summary: `${(record.form1?.particularsRows || []).length} item(s)`,
+            ownerHint: `By ${record.createdBy}`,
+            summary: `${(record.form1?.particularsRows || []).length} change item(s) listed`,
           },
           {
             fKey: 'form2' as FormIdentifier,
-            stepNum: '02',
+            stepNum: '2',
             title: 'Feasibility Report',
             code: 'QF/07/MRO-02',
-            summary: record.form2?.conclusion || 'Pending',
+            ownerHint: 'By CFT Team',
+            summary:
+              record.form2?.conclusion && record.form2.conclusion !== 'PENDING'
+                ? `Result: ${record.form2.conclusion}`
+                : 'Checks technical & resource feasibility',
           },
           {
             fKey: 'form3' as FormIdentifier,
-            stepNum: '03',
-            title: 'Risk Analysis Check Sheet',
+            stepNum: '3',
+            title: 'Risk Analysis',
             code: 'QF/07/MKT-14',
-            summary: `Risk ${record.form3?.overallRiskLevel || 'L'} · ${riskStats.evaluatedCount} pt(s)`,
+            ownerHint: 'By CFT Team',
+            summary:
+              riskStats.evaluatedCount > 0
+                ? `Risk Level ${record.form3?.overallRiskLevel} · ${riskStats.evaluatedCount} checked`
+                : 'Evaluates Man, Machine, Material & Method risks',
           },
           {
             fKey: 'form5' as FormIdentifier,
-            stepNum: '04',
-            title: 'Change Tracking Sheet',
+            stepNum: '4',
+            title: 'Change Tracking',
             code: 'QF/07/MRO-03',
-            summary: `${checklistStats.completedAffected}/${checklistStats.affectedYes} completed`,
+            ownerHint: 'By CFT Team',
+            summary:
+              checklistStats.affectedYes > 0
+                ? `${checklistStats.completedAffected} of ${checklistStats.affectedYes} actions done`
+                : 'Tracks drawing, process & document updates',
           },
           {
             fKey: 'form4' as FormIdentifier,
-            stepNum: '05',
+            stepNum: '5',
             title: 'Timing Plan',
             code: 'QF/07/MKT-08',
-            summary: `Next Phase: ${record.form4?.goForNextPhase || 'Pending'}`,
+            ownerHint: 'By CFT Team',
+            summary:
+              record.form4?.goForNextPhase && record.form4.goForNextPhase !== 'Pending'
+                ? `Go for Next Phase: ${record.form4.goForNextPhase}`
+                : 'Weekly APQP schedule & milestone dates',
           },
           {
             fKey: 'form6' as FormIdentifier,
-            stepNum: '06',
-            title: 'PTR Initiation Form',
+            stepNum: '6',
+            title: 'PTR Trial Run',
             code: 'QF/07/MRO-16',
-            summary: `PTR1: ${record.form6?.ptr1?.sampleStatus || 'Pending'}`,
+            ownerHint: 'By CFT Team',
+            summary:
+              record.form6?.ptr1?.sampleStatus && record.form6.ptr1.sampleStatus !== 'Pending'
+                ? `Trial 1 Status: ${record.form6.ptr1.sampleStatus}`
+                : 'Production trial run & sample verification',
           },
           {
             fKey: 'form7' as FormIdentifier,
-            stepNum: '07',
-            title: 'PPAP Initiation Report',
+            stepNum: '7',
+            title: 'PPAP Production Report',
             code: 'QF/07/MRO-05',
-            summary: record.form7?.submissionStatus || 'Pending',
+            ownerHint: 'By CFT Team',
+            summary:
+              record.form7?.submissionStatus && record.form7.submissionStatus !== 'Pending'
+                ? `Status: ${record.form7.submissionStatus}`
+                : 'Final production run & despatch clearance',
           },
         ];
 
@@ -1094,10 +1305,12 @@ export function ChangeRequestDetails({
           const isReachable = isStageVisible(stageKey);
 
           const cardTheme = stageMeta.isCurrent
-            ? 'bg-white border-[#F28C00] hover:border-[#D97706]'
-            : stageMeta.isCompleted || isReachable
-              ? 'bg-white border-[#E5E7EB] hover:border-[#D1D5DB]'
-              : 'bg-white border-[#E5E7EB]';
+            ? 'bg-white border-2 border-[#F28C00] shadow-xs'
+            : stageMeta.isCompleted
+              ? 'bg-[#F0FDF4]/35 border border-[#BBF7D0] hover:border-[#16A34A]'
+              : isReachable
+                ? 'bg-white border border-[#D4D4D8] hover:border-[#111113]'
+                : 'bg-[#FAFAFA] border border-[#E5E7EB] opacity-80';
 
           const handleCardClick = () => {
             if (stageMeta.isCompleted) {
@@ -1112,70 +1325,74 @@ export function ChangeRequestDetails({
           return (
             <div key={item.fKey} className="relative flex min-w-0 h-full">
               <div
-                className={`flex-1 min-w-0 rounded-lg border px-3.5 py-3 flex flex-col justify-between gap-2 transition-colors ${cardTheme}`}
+                className={`flex-1 min-w-0 rounded-lg p-4 flex flex-col justify-between gap-3 transition-colors ${cardTheme}`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span
-                      className={`text-[11px] font-mono font-bold tabular-nums shrink-0 ${
-                        stageMeta.isCurrent
-                          ? 'text-[#D97706]'
-                          : stageMeta.isCompleted
-                            ? 'text-[#15803D]'
-                            : 'text-[#606770]'
-                      }`}
-                    >
-                      {item.stepNum}
+                <div className="space-y-2 min-w-0">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="text-[11.5px] font-semibold text-[#52525B]">
+                      Step {item.stepNum} · {item.ownerHint}
                     </span>
-                    <span className="text-[10.5px] font-mono text-[#9CA3AF] truncate">
-                      {item.code}
+                    <span
+                      className={`inline-flex items-center px-2 py-0.5 rounded border text-[11px] font-semibold whitespace-nowrap shrink-0 ${stageMeta.pillClass}`}
+                    >
+                      {stageMeta.statusText}
                     </span>
                   </div>
-                  <span
-                    className={`text-[11px] font-semibold leading-none whitespace-nowrap shrink-0 ${stageMeta.textColor}`}
-                  >
-                    {stageMeta.statusText}
-                  </span>
-                </div>
 
-                <div className="min-w-0">
-                  {stageMeta.isCompleted ? (
-                    <AppTooltip content={`Open Print View — ${item.title}`} side="top">
+                  <div className="min-w-0">
+                    {stageMeta.isCompleted || isReachable ? (
                       <button
                         type="button"
                         onClick={handleCardClick}
-                        className="inline-flex items-center gap-1.5 text-left text-[13px] leading-4 font-bold text-[#222222] hover:text-[#15803D] hover:underline cursor-pointer max-w-full"
+                        className="block w-full text-left text-[15px] leading-5 font-bold text-[#111113] hover:text-[#D97706] cursor-pointer"
                       >
-                        <Printer className="w-3.5 h-3.5 text-[#15803D] shrink-0" />
-                        <span className="truncate">{item.title}</span>
+                        {item.title}
                       </button>
-                    </AppTooltip>
+                    ) : (
+                      <p className="text-[15px] leading-5 font-bold text-[#52525B]">
+                        {item.title}
+                      </p>
+                    )}
+                    <p className="text-[12.5px] text-[#52525B] mt-1 leading-4">
+                      {item.summary}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="pt-2.5 border-t border-[#E5E7EB]/80 flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-mono text-[#71717A]">{item.code}</span>
+                  {stageMeta.isCompleted ? (
+                    <button
+                      type="button"
+                      onClick={handleCardClick}
+                      className="inline-flex items-center gap-1 text-xs font-bold text-[#15803D] hover:underline cursor-pointer"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      <span>View / Print</span>
+                    </button>
                   ) : isReachable ? (
                     <button
                       type="button"
                       onClick={handleCardClick}
-                      className="block w-full text-left text-[13px] leading-4 font-bold text-[#222222] hover:text-[#D97706] hover:underline cursor-pointer truncate"
+                      className="inline-flex items-center gap-1 text-xs font-bold text-[#D97706] hover:underline cursor-pointer"
                     >
-                      {item.title}
+                      <span>Open Form</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   ) : (
-                    <p className="text-[13px] leading-4 font-semibold text-[#606770] truncate">
-                      {item.title}
-                    </p>
+                    <span className="text-[11.5px] font-medium text-[#71717A]">
+                      Unlocks later
+                    </span>
                   )}
                 </div>
-
-                <p className="text-[11px] text-[#606770] truncate">
-                  {stageMeta.isCompleted ? 'Click form name to print' : item.summary}
-                </p>
               </div>
 
               {showArrow && (
                 <div
                   aria-hidden="true"
-                  className="hidden xl:flex items-center justify-center pointer-events-none absolute top-1/2 -translate-y-1/2 -right-3.5 w-3 text-[#D1D5DB]"
+                  className="hidden xl:flex items-center justify-center pointer-events-none absolute top-1/2 -translate-y-1/2 -right-3.5 w-3 text-[#CBD5E1]"
                 >
-                  <ArrowRight className="w-3 h-3" />
+                  <ArrowRight className="w-3.5 h-3.5" />
                 </div>
               )}
             </div>
@@ -1187,40 +1404,30 @@ export function ChangeRequestDetails({
 
         return (
           <div className="space-y-5">
-            {/* Compact Uniform 4 : 3 Forms Flow */}
-            <div className="surface-card p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3">
+            {/* Step-by-Step Forms Checklist (1 to 7) */}
+            <div className="surface-card p-5 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3.5">
                 <div>
-                  <h3 className="text-sm font-bold text-[#222222]">
-                    Change Management Forms Flow
+                  <h3 className="text-base font-bold text-[#111113]">
+                    Step-by-Step Forms (Forms 1 to 7)
                   </h3>
-                  <p className="text-[11.5px] text-[#606770] mt-0.5">
-                    Click an <strong className="text-[#15803D]">Approved</strong> form name to open
-                    its Print View, or select an active form to edit or review.
+                  <p className="text-[13px] text-[#52525B] mt-0.5">
+                    Click <strong className="text-[#111113]">Open Form</strong> on the active step to
+                    view or edit, or click <strong className="text-[#15803D]">View / Print</strong>{' '}
+                    on completed forms.
                   </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
-                  <span className="text-[#15803D]">Approved</span>
-                  <span aria-hidden="true" className="text-[#D1D5DB]">·</span>
-                  <span className="text-[#1D4ED8]">Processing</span>
-                  <span aria-hidden="true" className="text-[#D1D5DB]">·</span>
-                  <span className="text-[#D97706]">For Approval</span>
-                  <span aria-hidden="true" className="text-[#D1D5DB]">·</span>
-                  <span className="text-[#606770]">Pending</span>
-                  <span aria-hidden="true" className="text-[#D1D5DB]">·</span>
-                  <span className="text-[#DC2626]">Rejected</span>
                 </div>
               </div>
 
-              <div className="space-y-3">
-                {/* Row 1: 4 Equal-Width Forms */}
+              <div className="space-y-4">
+                {/* Row 1: Forms 1 to 4 */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 items-stretch">
                   {firstRowForms.map((item, idx) =>
                     renderFlowCard(item, idx < firstRowForms.length - 1),
                   )}
                 </div>
 
-                {/* Row 2: 3 Equal-Width Forms Centered to Match Row 1 Geometry */}
+                {/* Row 2: Forms 5 to 7 */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 xl:flex xl:justify-center gap-4 items-stretch">
                   {secondRowForms.map((item, idx) => (
                     <div key={item.fKey} className="xl:w-[calc((100%-48px)/4)] min-w-0">
@@ -1231,17 +1438,19 @@ export function ChangeRequestDetails({
               </div>
             </div>
 
-            {/* Symmetrical Bottom Row: Equal-Height Facility CFT Approvals & Requisition Summary */}
+            {/* Symmetrical Bottom Row: Clear Facility Approvals & Reason for Change */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-stretch">
-              <div className="surface-card p-5 flex flex-col justify-between gap-4 h-full">
+              <div className="surface-card p-5 sm:p-6 flex flex-col justify-between gap-4 h-full">
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2 border-b border-[#E5E7EB] pb-2.5">
-                    <h3 className="text-sm font-bold text-[#222222]">Facility CFT Approvals</h3>
-                    <span className="text-xs font-semibold text-[#D97706]">
+                  <div className="flex items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3">
+                    <h3 className="text-[15px] font-bold text-[#111113]">
+                      CFT Leader Approvals
+                    </h3>
+                    <span className="text-xs font-bold text-[#D97706]">
                       {record.form1.facilityScope}
                     </span>
                   </div>
-                  <div className="divide-y divide-[#E5E7EB] text-xs">
+                  <div className="divide-y divide-[#E5E7EB] text-[13px]">
                     {requiredTracks.map((track) => {
                       const status = getFacilityApprovalStatus(record.form1, track);
                       const signName =
@@ -1257,23 +1466,23 @@ export function ChangeRequestDetails({
                           ? record.form1.cftCommentsFoundry
                           : record.form1.cftCommentsMachineShop;
                       return (
-                        <div key={track} className="py-2 first:pt-0 last:pb-0 space-y-0.5">
+                        <div key={track} className="py-2.5 first:pt-0 last:pb-0 space-y-1">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-[#222222]">{track} CFT</span>
+                            <span className="font-bold text-[#111113]">{track} CFT Leader</span>
                             <StatusText status={status} />
                           </div>
                           {signName && (
-                            <p className="text-[11px] font-mono text-[#606770]">
-                              {signName}
-                              {signDate ? ` · ${signDate}` : ''}
+                            <p className="text-xs font-mono text-[#52525B]">
+                              Signed by {signName}
+                              {signDate ? ` on ${signDate}` : ''}
                             </p>
                           )}
                           <p
-                            className={`text-[11.5px] leading-4 ${
-                              cftComment ? 'text-[#606770]' : 'text-[#9CA3AF]'
+                            className={`text-[12.5px] leading-5 ${
+                              cftComment ? 'text-[#222222]' : 'text-[#71717A]'
                             }`}
                           >
-                            {cftComment || 'Pending review remarks'}
+                            {cftComment || 'No remarks recorded yet.'}
                           </p>
                         </div>
                       );
@@ -1283,59 +1492,63 @@ export function ChangeRequestDetails({
 
                 <dl className="grid grid-cols-3 gap-3 pt-3 border-t border-[#E5E7EB] text-xs">
                   <div>
-                    <dt className="text-[11px] text-[#606770]">CFT Leader Routing</dt>
-                    <dd className="font-semibold text-[#222222] mt-0.5 truncate">
+                    <dt className="text-xs text-[#52525B]">Approval Status</dt>
+                    <dd className="text-[13px] font-bold text-[#111113] mt-0.5 truncate">
                       {requiredTracks.every((t) => getFacilityApprovalStatus(record.form1, t) === 'Approved')
                         ? 'Approved'
                         : record.overallStatus === 'Returned' && record.currentStage === 'PCRF'
                           ? 'Returned'
-                          : 'Awaiting CFT Leader'}
+                          : 'Waiting'}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[11px] text-[#606770]">Scope</dt>
-                    <dd className="font-semibold text-[#222222] mt-0.5 truncate">
+                    <dt className="text-xs text-[#52525B]">Plant Scope</dt>
+                    <dd className="text-[13px] font-bold text-[#111113] mt-0.5 truncate">
                       {record.form1.facilityScope}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[11px] text-[#606770]">Initiator</dt>
-                    <dd className="font-semibold text-[#222222] mt-0.5 truncate">
+                    <dt className="text-xs text-[#52525B]">Initiator</dt>
+                    <dd className="text-[13px] font-bold text-[#111113] mt-0.5 truncate">
                       {record.createdBy}
                     </dd>
                   </div>
                 </dl>
               </div>
 
-              <div className="surface-card p-5 flex flex-col justify-between gap-4 h-full">
+              <div className="surface-card p-5 sm:p-6 flex flex-col justify-between gap-4 h-full">
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2 border-b border-[#E5E7EB] pb-2.5">
-                    <h3 className="text-sm font-bold text-[#222222]">Requisition Summary</h3>
-                    <span className="text-xs font-semibold text-[#606770]">
+                  <div className="flex items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3">
+                    <h3 className="text-[15px] font-bold text-[#111113]">
+                      Reason for Change &amp; Key Dates
+                    </h3>
+                    <span className="text-xs font-bold text-[#52525B]">
                       {record.form1.changeType}
                     </span>
                   </div>
-                  <p className="text-xs text-[#222222] leading-5">{record.form1.reasonForChange}</p>
+                  <p className="text-[13.5px] text-[#111113] leading-6">
+                    {record.form1.reasonForChange || 'No reason specified.'}
+                  </p>
                 </div>
 
                 <dl className="grid grid-cols-3 gap-3 pt-3 border-t border-[#E5E7EB] text-xs">
                   <div>
-                    <dt className="text-[11px] text-[#606770]">SOP Reflection</dt>
-                    <dd className="font-semibold text-[#222222] mt-0.5 truncate">
+                    <dt className="text-xs text-[#52525B]">SOP Update</dt>
+                    <dd className="text-[13px] font-bold text-[#111113] mt-0.5 break-words leading-snug">
                       {record.form1.changeReflectionInSOP
                         ? record.form1.sopDocumentRef || 'Updated'
                         : 'Pending'}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[11px] text-[#606770]">Target Due</dt>
-                    <dd className="font-mono font-semibold tabular-nums text-[#222222] mt-0.5">
+                    <dt className="text-xs text-[#52525B]">Target Date</dt>
+                    <dd className="text-[13px] font-mono font-bold tabular-nums text-[#111113] mt-0.5">
                       {record.dueDate}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[11px] text-[#606770]">Last Updated</dt>
-                    <dd className="font-mono font-semibold tabular-nums text-[#222222] mt-0.5">
+                    <dt className="text-xs text-[#52525B]">Last Updated</dt>
+                    <dd className="text-[13px] font-mono font-bold tabular-nums text-[#111113] mt-0.5">
                       {record.updatedAt}
                     </dd>
                   </div>
@@ -1356,52 +1569,22 @@ export function ChangeRequestDetails({
               roleCanApproveStage &&
               activeTab === recommendedTab && (
                 <span className="inline-flex items-center px-2 py-0.5 rounded border text-[10.5px] font-semibold bg-[#FFF7ED] text-[#C2410C] border-[#FED7AA]">
-                  {formViewMode === 'print'
-                    ? 'Printable Approval Review · Switch to Form Entry View to edit'
-                    : 'Approval Edit Mode · Save changes before approving'}
+                  Approval Edit Mode · Review or update entries below before deciding
                 </span>
               )}
           </div>
-          <div className="inline-flex items-center p-1 rounded-lg bg-[#F1F5F9] border border-[#E5E7EB] shrink-0">
-            <button
-              type="button"
-              onClick={() => setFormViewMode('entry')}
-              className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
-                formViewMode === 'entry'
-                  ? 'bg-white text-[#222222] shadow-xs'
-                  : 'text-[#606770] hover:text-[#222222]'
-              }`}
-            >
-              Form Entry View
-            </button>
-            <button
-              type="button"
-              onClick={() => setFormViewMode('print')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
-                formViewMode === 'print'
-                  ? 'bg-[#171717] text-white shadow-xs'
-                  : 'text-[#606770] hover:text-[#222222]'
-              }`}
-            >
-              <Printer className="w-3.5 h-3.5" />
-              <span>Printable Format</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => void handleOpenPrintView(activeTab as FormIdentifier)}
+            className="btn-secondary h-8 px-3 text-xs shrink-0"
+          >
+            <Printer className="w-3.5 h-3.5 text-[#D97706]" />
+            <span>Print View</span>
+          </button>
         </div>
       )}
 
-      {/^form[1-7]$/.test(activeTab) && formViewMode === 'print' && (
-        <div className="surface-card p-4 sm:p-6 bg-[#F1F5F9] official-inline-preview overflow-x-auto">
-          <div className="flex justify-center min-w-fit">
-            <OfficialFormRenderer
-              record={recordWithDrafts}
-              formKey={activeTab as FormIdentifier}
-            />
-          </div>
-        </div>
-      )}
-
-      {activeTab === 'form1' && formViewMode === 'entry' && (
+      {activeTab === 'form1' && (
         <ProcessChangeRequisitionForm
           data={recordWithDrafts.form1}
           currentUser={user}
@@ -1412,91 +1595,124 @@ export function ChangeRequestDetails({
           onSave={(val) => handleSave('form1', val)}
           onSilentSave={(val) => handleSilentSave('form1', val)}
           onDraftChange={(val) => setFormDrafts((prev) => ({ ...prev, form1: val }))}
-          onPrintOfficial={() => onOpenPrintModal('form1')}
+          onPrintOfficial={() => void handleOpenPrintView('form1')}
         />
       )}
 
-      {activeTab === 'form2' && formViewMode === 'entry' && (
+      {activeTab === 'form2' && (
         <FeasibilityReportForChangeRequest
           data={recordWithDrafts.form2}
           currentUser={user}
           stagePhase={effectivePhase}
           initiatorName={record.createdBy}
+          reviewers={reviewers}
           saving={saving}
           readOnly={!isFormEditable('form2')}
           onSave={(val) => handleSave('form2', val)}
           onSilentSave={(val) => handleSilentSave('form2', val)}
           onDraftChange={(val) => setFormDrafts((prev) => ({ ...prev, form2: val }))}
-          onPrintOfficial={() => onOpenPrintModal('form2')}
+          onPrintOfficial={() => void handleOpenPrintView('form2')}
         />
       )}
 
-      {activeTab === 'form3' && formViewMode === 'entry' && (
+      {activeTab === 'form3' && (
         <RiskAnalysisCheckSheet
           data={recordWithDrafts.form3}
           currentUser={user}
+          stagePhase={effectivePhase}
+          reviewers={reviewers}
           saving={saving}
           readOnly={!isFormEditable('form3')}
           onSave={(val) => handleSave('form3', val)}
           onSilentSave={(val) => handleSilentSave('form3', val)}
           onDraftChange={(val) => setFormDrafts((prev) => ({ ...prev, form3: val }))}
-          onPrintOfficial={() => onOpenPrintModal('form3')}
+          onPrintOfficial={() => void handleOpenPrintView('form3')}
         />
       )}
 
-      {activeTab === 'form4' && formViewMode === 'entry' && (
+      {activeTab === 'form4' && (
         <TimingPlan
           data={recordWithDrafts.form4}
           currentUser={user}
           currentStage={record.currentStage}
           overallStatus={record.overallStatus}
+          reviewers={reviewers}
           saving={saving}
           readOnly={!isFormEditable('form4')}
           onSave={(val) => handleSave('form4', val)}
           onSilentSave={(val) => handleSilentSave('form4', val)}
           onDraftChange={(val) => setFormDrafts((prev) => ({ ...prev, form4: val }))}
-          onPrintOfficial={() => onOpenPrintModal('form4')}
+          onPrintOfficial={() => void handleOpenPrintView('form4')}
         />
       )}
 
-      {activeTab === 'form5' && formViewMode === 'entry' && (
+      {activeTab === 'form5' && (
         <ChecklistForManagingAndTrackingChange
           data={recordWithDrafts.form5}
           currentUser={user}
+          reviewers={reviewers}
           saving={saving}
           readOnly={!isFormEditable('form5')}
           onSave={(val) => handleSave('form5', val)}
           onSilentSave={(val) => handleSilentSave('form5', val)}
           onDraftChange={(val) => setFormDrafts((prev) => ({ ...prev, form5: val }))}
-          onPrintOfficial={() => onOpenPrintModal('form5')}
+          onPrintOfficial={() => void handleOpenPrintView('form5')}
         />
       )}
 
-      {activeTab === 'form6' && formViewMode === 'entry' && (
+      {activeTab === 'form6' && (
         <PtrInitiationForm
           data={recordWithDrafts.form6}
           currentUser={user}
+          reviewers={reviewers}
           saving={saving}
           readOnly={!isFormEditable('form6')}
           onSave={(val) => handleSave('form6', val)}
           onSilentSave={(val) => handleSilentSave('form6', val)}
           onDraftChange={(val) => setFormDrafts((prev) => ({ ...prev, form6: val }))}
-          onPrintOfficial={() => onOpenPrintModal('form6')}
+          onPrintOfficial={() => void handleOpenPrintView('form6')}
         />
       )}
 
-      {activeTab === 'form7' && formViewMode === 'entry' && (
+      {activeTab === 'form7' && (
         <PpapInitiationFormCumProductionReport
           data={recordWithDrafts.form7}
           currentUser={user}
+          reviewers={reviewers}
           saving={saving}
           readOnly={!isFormEditable('form7')}
           onSave={(val) => handleSave('form7', val)}
           onSilentSave={(val) => handleSilentSave('form7', val)}
           onDraftChange={(val) => setFormDrafts((prev) => ({ ...prev, form7: val }))}
-          onPrintOfficial={() => onOpenPrintModal('form7')}
+          onPrintOfficial={() => void handleOpenPrintView('form7')}
         />
       )}
+
+      {/* CFT Meeting Workflow Step Guide (FILLING stage for CFT Team) */}
+      {user.role === 'CFT' &&
+        effectivePhase === 'FILLING' &&
+        activeTab === recommendedTab &&
+        /^form[2-7]$/.test(activeTab) && (
+          <div className="surface-card px-5 py-3.5 bg-[#FFFBF5] border-[#FED7AA] flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex flex-wrap items-center gap-2 font-semibold text-[#222222]">
+              <span className="text-[#D97706]">CFT Meeting Flow:</span>
+              <span className="px-2 py-0.5 rounded bg-white border border-[#E5E7EB]">
+                1. Fill Form Details
+              </span>
+              <ArrowRight className="w-3.5 h-3.5 text-[#9CA3AF]" />
+              <span className="px-2 py-0.5 rounded bg-white border border-[#E5E7EB]">
+                2. Select &amp; Approve CFT Members
+              </span>
+              <ArrowRight className="w-3.5 h-3.5 text-[#9CA3AF]" />
+              <span className="px-2 py-0.5 rounded bg-white border border-[#E5E7EB]">
+                3. Submit to CFT Leader
+              </span>
+            </div>
+            <span className="text-[#606770]">
+              After CFT Leader approval, the next form unlocks automatically.
+            </span>
+          </div>
+        )}
 
       {/* Active Stage Submit Bar + Sequential Form Navigation */}
       {currentFormIdx !== -1 && (
@@ -1518,7 +1734,7 @@ export function ChangeRequestDetails({
             {getStageDisplayMeta(formToStageMap[activeTab as FormIdentifier]).isCompleted && (
               <button
                 type="button"
-                onClick={() => onOpenPrintModal(activeTab as FormIdentifier)}
+                onClick={() => void handleOpenPrintView(activeTab as FormIdentifier)}
                 className="btn-secondary"
               >
                 <Printer className="w-3.5 h-3.5 text-[#16A34A]" />

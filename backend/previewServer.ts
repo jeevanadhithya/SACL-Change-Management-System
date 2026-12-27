@@ -546,11 +546,15 @@ function handleSaveForm(
     const form3Data = data as ChangeRequestRecord['form3'];
     const activeRows = getActiveRiskRows(form3Data?.riskRows);
     const missingRiskRow = activeRows.find(
-      (r) => r.riskLevel !== 'HIGH' && r.riskLevel !== 'MEDIUM' && r.riskLevel !== 'LOW',
+      (r) =>
+        r.riskLevel !== 'HIGH' &&
+        r.riskLevel !== 'MEDIUM' &&
+        r.riskLevel !== 'LOW' &&
+        r.riskLevel !== 'NA',
     );
     if (missingRiskRow) {
       res.status(400).json({
-        error: `Please select a risk level (HIGH, MEDIUM, or LOW) for "${missingRiskRow.riskPoint}".`,
+        error: `Please select a risk level (HIGH, MEDIUM, LOW, or NA) for "${missingRiskRow.riskPoint}".`,
       });
       return;
     }
@@ -1248,7 +1252,7 @@ async function startServer() {
       departments: db.departments,
       customers: db.customers,
       parts: db.parts,
-      reviewers: req.authUser?.role === 'ADMIN' ? db.reviewers : [],
+      reviewers: db.reviewers,
     });
   });
 

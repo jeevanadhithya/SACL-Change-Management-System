@@ -61,15 +61,12 @@ exports.getMasterData = async (req, res) => {
       });
     }
 
-    const isAdmin = req.user?.role === 'ADMIN';
     const [companies, departments, customers, parts, reviewers] = await Promise.all([
       query(`SELECT * FROM dbo.Companies WHERE active = 1 ORDER BY name ASC`),
       query(`SELECT * FROM dbo.Departments ORDER BY name ASC`),
       query(`SELECT * FROM dbo.Customers ORDER BY name ASC`),
       query(`SELECT * FROM dbo.Parts ORDER BY partNumber ASC`),
-      isAdmin
-        ? query(`SELECT id, name, email, processArea, createdAt FROM dbo.Reviewers ORDER BY processArea ASC, name ASC`)
-        : Promise.resolve({ recordset: [] }),
+      query(`SELECT id, name, email, processArea, createdAt FROM dbo.Reviewers ORDER BY processArea ASC, name ASC`),
     ]);
 
     return res.json({
@@ -535,12 +532,17 @@ exports.submitDecision = async (req, res) => {
       if (openIdx !== -1) signOffs[openIdx] = { name: actorName, title: actorRole, sign: now };
       form5Updated = { ...existing.form5, preparedOnDate: existing.form5.preparedOnDate || now, signOffs };
     } else if (existing.currentStage === 'FEASIBILITY' && existing.form2) {
+      const existingComments = (existing.form2.comments || '').trim();
+      const mergedComments =
+        existingComments && trimmedComments && !existingComments.includes(trimmedComments)
+          ? `${existingComments} | CFT Leader (${actorName}): ${trimmedComments}`
+          : trimmedComments || existingComments;
       form2Updated = {
         ...existing.form2,
         conclusion: decision === 'APPROVE' ? 'FEASIBLE' : decision === 'REJECT' ? 'NOT FEASIBLE' : existing.form2.conclusion,
         acknowledgementStatus: decision === 'APPROVE' ? 'Acknowledged' : existing.form2.acknowledgementStatus,
         acknowledgementDate: decision === 'APPROVE' ? now : existing.form2.acknowledgementDate,
-        comments: trimmedComments || existing.form2.comments,
+        comments: mergedComments,
         cftSignatures: stampCftMember(existing.form2.cftSignatures, actorName, now),
       };
     } else if (existing.currentStage === 'RISK_ANALYSIS' && decision === 'APPROVE' && existing.form3) {

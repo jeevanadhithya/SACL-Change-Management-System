@@ -219,9 +219,21 @@ export function AppShell({
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [logoLoadError, setLogoLoadError] = useState(false);
   const notifContainerRef = useRef<HTMLDivElement>(null);
+  const profileContainerRef = useRef<HTMLDivElement>(null);
+
+  const userInitials = (
+    user.avatarInitials ||
+    user.name
+      .split(' ')
+      .filter(Boolean)
+      .map((p) => p[0])
+      .join('')
+      .slice(0, 2)
+  ).toUpperCase();
 
   useEffect(() => {
     if (!logoutConfirmOpen) return;
@@ -235,15 +247,27 @@ export function AppShell({
   }, [logoutConfirmOpen]);
 
   useEffect(() => {
-    if (!notifOpen) return;
+    if (!notifOpen && !profileOpen) return;
     function handleOutsideClick(e: MouseEvent) {
-      if (notifContainerRef.current && !notifContainerRef.current.contains(e.target as Node)) {
+      if (
+        notifOpen &&
+        notifContainerRef.current &&
+        !notifContainerRef.current.contains(e.target as Node)
+      ) {
         setNotifOpen(false);
+      }
+      if (
+        profileOpen &&
+        profileContainerRef.current &&
+        !profileContainerRef.current.contains(e.target as Node)
+      ) {
+        setProfileOpen(false);
       }
     }
     function handleEscape(e: KeyboardEvent) {
       if (e.key === 'Escape') {
         setNotifOpen(false);
+        setProfileOpen(false);
       }
     }
     document.addEventListener('mousedown', handleOutsideClick);
@@ -252,13 +276,13 @@ export function AppShell({
       document.removeEventListener('mousedown', handleOutsideClick);
       document.removeEventListener('keydown', handleEscape);
     };
-  }, [notifOpen]);
+  }, [notifOpen, profileOpen]);
 
   const visibleItems = NAV_ITEMS.filter((item) => item.roles.includes(user.role));
-  const groups: Array<'Core' | 'Engineering & Forms' | 'Administration'> = [
+  const groups: Array<'Core' | 'Administration' | 'Engineering & Forms'> = [
     'Core',
-    'Engineering & Forms',
     'Administration',
+    'Engineering & Forms',
   ];
 
   const roleNotifs = notifications.filter(
@@ -474,92 +498,35 @@ export function AppShell({
           })}
         </nav>
 
-        {/* Account Footer */}
+        {/* Sidebar Logout Footer */}
         <div
           className={`border-t border-white/[0.08] bg-[#111111] shrink-0 ${
-            isNarrow ? 'p-2.5 flex flex-col items-center gap-2' : 'p-3.5'
+            isNarrow ? 'p-2 flex justify-center' : 'px-3 py-3'
           }`}
         >
           {isNarrow ? (
-            <>
-              <AppTooltip content={`My Profile · ${user.name}`} side="right" sideOffset={10}>
-                <button
-                  type="button"
-                  aria-label="Open My Profile"
-                  onClick={() => {
-                    onSelectNav('profile');
-                    setMobileOpen(false);
-                  }}
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
-                    activeNav === 'profile' ? 'bg-white/12' : 'hover:bg-white/[0.08]'
-                  }`}
-                >
-                  <div className="w-8 h-8 rounded-full bg-[#222222] border border-[#F28C00]/60 flex items-center justify-center text-[11px] font-bold text-[#F28C00] font-mono">
-                    {user.avatarInitials ||
-                      user.name
-                        .split(' ')
-                        .map((p) => p[0])
-                        .join('')
-                        .slice(0, 2)
-                        .toUpperCase()}
-                  </div>
-                </button>
-              </AppTooltip>
-              <AppTooltip content="Sign out" side="right" sideOffset={10}>
-                <button
-                  type="button"
-                  aria-label="Sign out"
-                  onClick={() => setLogoutConfirmOpen(true)}
-                  className="w-10 h-10 flex items-center justify-center rounded-xl text-neutral-400 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
-                >
-                  <LogOut className="w-4 h-4" />
-                </button>
-              </AppTooltip>
-            </>
-          ) : (
-            <div className="flex items-center gap-2">
+            <AppTooltip content="Log out" side="right" sideOffset={10}>
               <button
                 type="button"
-                aria-label="Open My Profile"
-                onClick={() => {
-                  onSelectNav('profile');
-                  setMobileOpen(false);
-                }}
-                className={`flex items-center gap-3 min-w-0 flex-1 text-left rounded-lg p-1.5 -m-1 transition-colors cursor-pointer ${
-                  activeNav === 'profile' ? 'bg-white/12' : 'hover:bg-white/[0.08]'
-                }`}
+                aria-label="Log out"
+                onClick={() => setLogoutConfirmOpen(true)}
+                className="w-10 h-10 flex items-center justify-center rounded-xl text-neutral-300 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
               >
-                <div className="w-9 h-9 rounded-full bg-[#222222] border border-[#F28C00]/50 flex items-center justify-center text-xs font-bold text-[#F28C00] shrink-0 font-mono">
-                  {user.avatarInitials ||
-                    user.name
-                      .split(' ')
-                      .map((p) => p[0])
-                      .join('')
-                      .slice(0, 2)
-                      .toUpperCase()}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[13px] leading-5 font-semibold text-white truncate">
-                    {user.name}
-                  </p>
-                  <p className="text-[11px] leading-4 text-neutral-400 truncate">
-                    {user.companyCode
-                      ? `${user.companyCode} · Company`
-                      : `${user.username || user.employeeId} · ${RoleDisplayLabel(user.role)}`}
-                  </p>
-                </div>
+                <LogOut className="w-[18px] h-[18px]" />
               </button>
-              <AppTooltip content="Sign out" side="top">
-                <button
-                  type="button"
-                  aria-label="Sign out"
-                  onClick={() => setLogoutConfirmOpen(true)}
-                  className="w-9 h-9 rounded-full flex items-center justify-center text-neutral-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
-                >
-                  <LogOut className="w-4 h-4" />
-                </button>
-              </AppTooltip>
-            </div>
+            </AppTooltip>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileOpen(false);
+                setLogoutConfirmOpen(true);
+              }}
+              className="group w-full min-h-[40px] py-2 px-3 rounded-lg flex items-center gap-3 text-[13px] leading-5 font-medium text-neutral-300 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer text-left"
+            >
+              <LogOut className="w-[18px] h-[18px] text-neutral-400 group-hover:text-white transition-colors shrink-0" />
+              <span className="truncate whitespace-nowrap">Log out</span>
+            </button>
           )}
         </div>
       </div>
@@ -658,7 +625,10 @@ export function AppShell({
                   type="button"
                   aria-label="Notifications"
                   aria-expanded={notifOpen}
-                  onClick={() => setNotifOpen((o) => !o)}
+                  onClick={() => {
+                    setProfileOpen(false);
+                    setNotifOpen((o) => !o);
+                  }}
                   className={`relative w-10 h-10 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
                     notifOpen
                       ? 'border-[#F28C00] bg-[#FFF7ED] text-[#D97706]'
@@ -777,29 +747,152 @@ export function AppShell({
               )}
             </div>
 
-            {/* Account Profile Trigger */}
-            <div className="hidden sm:block h-5 w-px bg-[#E5E7EB]" aria-hidden="true" />
-            <AppTooltip content="My Profile" side="bottom" align="end">
-              <button
-                type="button"
-                onClick={() => onSelectNav('profile')}
-                className="hidden sm:flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[#F5F6F7] transition-colors text-left cursor-pointer"
+            {/* Top-Right Profile Avatar & Account Dropdown */}
+            <div className="relative" ref={profileContainerRef}>
+              <AppTooltip
+                content={`${user.name} · ${
+                  user.role === 'COMPANY' && user.companyName
+                    ? user.companyName
+                    : RoleDisplayLabel(user.role)
+                }`}
+                side="bottom"
+                align="end"
+                disabled={profileOpen}
               >
-                <ShieldCheck className="w-4 h-4 text-[#F28C00] shrink-0" />
-                <div>
-                  <span className="block text-xs leading-4 font-semibold text-[#222222] whitespace-nowrap">
-                    {user.role === 'COMPANY' && user.companyName
-                      ? user.companyName
-                      : RoleDisplayLabel(user.role)}
-                  </span>
-                  {user.companyCode && (
-                    <span className="block text-[11px] leading-4 font-mono font-semibold text-[#606770] whitespace-nowrap">
-                      {user.companyCode}
+                <button
+                  type="button"
+                  aria-label={`Account profile menu (${user.name})`}
+                  aria-expanded={profileOpen}
+                  onClick={() => {
+                    setNotifOpen(false);
+                    setProfileOpen((o) => !o);
+                  }}
+                  className={`w-10 h-10 rounded-full border flex items-center justify-center text-xs font-bold tracking-tight transition-colors cursor-pointer ${
+                    profileOpen
+                      ? 'border-[#F28C00] bg-[#FFF7ED] text-[#D97706] ring-2 ring-[#F28C00]/20'
+                      : 'border-[#E5E7EB] bg-[#F4F4F5] hover:bg-[#FFF7ED] hover:border-[#F28C00]/60 text-[#222222]'
+                  }`}
+                >
+                  {userInitials}
+                </button>
+              </AppTooltip>
+
+              {profileOpen && (
+                <div
+                  role="menu"
+                  aria-label="Account profile options"
+                  className="fixed sm:absolute right-4 sm:right-0 top-[68px] sm:top-full sm:mt-2 w-[calc(100vw-2rem)] sm:w-72 bg-white border border-[#E5E7EB] rounded-xl shadow-xl z-50 overflow-hidden ux-panel-pop"
+                >
+                  {/* Profile Identity Header */}
+                  <div className="px-4 py-3.5 border-b border-[#E5E7EB] flex items-center gap-3">
+                    <div className="w-11 h-11 rounded-full bg-[#F4F4F5] border border-[#E5E7EB] flex items-center justify-center text-sm font-bold text-[#222222] shrink-0">
+                      {userInitials}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[13.5px] leading-5 font-bold text-[#111113] truncate">
+                        {user.name}
+                      </p>
+                      <p className="text-[12px] leading-4 text-[#606770] truncate">
+                        {user.email || user.username || user.employeeId}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Quick Role & Status Strip */}
+                  <div className="px-4 py-2.5 border-b border-[#E5E7EB] bg-[#FAFAFA] flex items-center justify-between gap-2 text-[11.5px]">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-[#222222] truncate">
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#F28C00] shrink-0" />
+                      <span className="truncate">
+                        {user.role === 'COMPANY' && user.companyName
+                          ? user.companyName
+                          : RoleDisplayLabel(user.role)}
+                      </span>
                     </span>
-                  )}
+                    <div className="flex items-center gap-2 shrink-0 font-mono text-[11px] font-semibold">
+                      <span
+                        title="Pending approvals"
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#EFF6FF] text-[#2563EB]"
+                      >
+                        <span className="w-2 h-2 rounded-xs bg-[#2563EB]" />
+                        {pendingApprovalCount}
+                      </span>
+                      <span
+                        title="Unread notifications"
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#FEF2F2] text-[#DC2626]"
+                      >
+                        <span className="w-2 h-2 rounded-xs bg-[#DC2626]" />
+                        {unreadCount}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Navigation Actions */}
+                  <div className="py-1.5">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setProfileOpen(false);
+                        onSelectNav('profile');
+                      }}
+                      className="w-full px-4 py-2.5 flex items-center gap-3 text-[13px] font-medium text-[#222222] hover:bg-[#F5F6F7] transition-colors cursor-pointer text-left"
+                    >
+                      <UserCircle className="w-4 h-4 text-[#606770] shrink-0" />
+                      <span>View Profile</span>
+                    </button>
+                    {visibleItems.some((item) => item.key === 'tasks') && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setProfileOpen(false);
+                          onSelectNav('tasks');
+                        }}
+                        className="w-full px-4 py-2.5 flex items-center gap-3 text-[13px] font-medium text-[#222222] hover:bg-[#F5F6F7] transition-colors cursor-pointer text-left"
+                      >
+                        <ListChecks className="w-4 h-4 text-[#606770] shrink-0" />
+                        <span>My Tasks</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setProfileOpen(false);
+                        onSelectNav('notifications');
+                      }}
+                      className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-[13px] font-medium text-[#222222] hover:bg-[#F5F6F7] transition-colors cursor-pointer text-left"
+                    >
+                      <span className="flex items-center gap-3">
+                        <Bell className="w-4 h-4 text-[#606770] shrink-0" />
+                        <span>Notifications</span>
+                      </span>
+                      {unreadCount > 0 && (
+                        <span className="text-[11px] font-mono font-semibold text-[#D97706]">
+                          {unreadCount}
+                        </span>
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Logout Row */}
+                  <div className="border-t border-[#E5E7EB] py-1.5">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setProfileOpen(false);
+                        setLogoutConfirmOpen(true);
+                      }}
+                      className="w-full px-4 py-2.5 flex items-center gap-3 text-[13px] font-semibold text-[#DC2626] hover:bg-[#FEF2F2] transition-colors cursor-pointer text-left"
+                    >
+                      <LogOut className="w-4 h-4 shrink-0" />
+                      <span>Logout</span>
+                    </button>
+                  </div>
                 </div>
-              </button>
-            </AppTooltip>
+              )}
+            </div>
           </div>
         </header>
 

@@ -4,6 +4,7 @@ import type {
   Form6PTR,
   PTRCoreTeamApproval,
   PTRStageDetail,
+  ReviewerRecord,
   UserAccount,
 } from '../../types/pcms';
 import { canAdvancePTRStage } from '../../utils/workflow';
@@ -13,6 +14,7 @@ import { useSilentFormAutoSave } from '../../utils/useSilentFormAutoSave';
 interface PtrInitiationFormProps {
   data: Form6PTR;
   currentUser?: UserAccount;
+  reviewers?: ReviewerRecord[];
   saving: boolean;
   readOnly?: boolean;
   onSave: (updated: Form6PTR) => Promise<void>;
@@ -66,12 +68,14 @@ function normalizePtrForm(raw: Form6PTR): Form6PTR {
 
 export function PtrInitiationForm({
   data,
+  reviewers = [],
   saving,
   readOnly = false,
   onSave,
   onSilentSave,
   onDraftChange,
 }: PtrInitiationFormProps) {
+  const today = new Date().toISOString().slice(0, 10);
   const normalizedData = useMemo(() => normalizePtrForm(data), [data]);
   const [form, setForm] = useState<Form6PTR>(normalizedData);
 
@@ -479,6 +483,35 @@ export function PtrInitiationForm({
                                   className="w-full h-7 px-2 text-[11px] border border-[#CBD5E1] rounded bg-white placeholder:text-[#98A2B3] focus:outline-none focus:border-[#F28C00] disabled:bg-[#F5F6F7]"
                                 />
                               </div>
+                              {!readOnly && !locked && reviewers.length > 0 && (
+                                <Select
+                                  aria-label={`${row.department} ${pKey.toUpperCase()} approving CFT member`}
+                                  value={signVal}
+                                  onChange={(e) =>
+                                    updateCoreTeamRow(row.department, {
+                                      [sgField]: e.target.value,
+                                      ...(e.target.value && statusVal === 'Pending'
+                                        ? { [stField]: 'OK' as const }
+                                        : {}),
+                                    })
+                                  }
+                                  className="w-full h-7 px-2 text-[11px] border border-[#D1D5DB] rounded bg-white text-[#222222]"
+                                >
+                                  <option value="">Select CFT Member Sign...</option>
+                                  {signVal &&
+                                    !reviewers.some((r) => `${r.name} (${today})` === signVal || r.name === signVal) && (
+                                      <option value={signVal}>{signVal}</option>
+                                    )}
+                                  {reviewers.map((rev) => {
+                                    const formatted = `${rev.name} (${today})`;
+                                    return (
+                                      <option key={rev.id} value={formatted}>
+                                        {rev.name} ({rev.processArea === 'Casting process' ? 'Casting' : 'Machining'})
+                                      </option>
+                                    );
+                                  })}
+                                </Select>
+                              )}
                               <div className="flex items-center gap-1.5 text-[11px] text-[#606770]">
                                 {isSignedOk ? (
                                   <>
@@ -506,6 +539,29 @@ export function PtrInitiationForm({
               </tbody>
             </table>
           </div>
+          {!readOnly && (
+            <div className="px-5 py-3 bg-[#F8F9FA] border-t border-[#E5E7EB] flex flex-wrap items-center justify-between gap-3 text-xs">
+              <span className="text-[#606770]">
+                Select the approving CFT Member for each department in the meeting, or click Approve as CFT Members to stamp selected departments.
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  setForm((prev) => ({
+                    ...prev,
+                    coreTeamApprovals: prev.coreTeamApprovals.map((row) => ({
+                      ...row,
+                      ptr1Status: row.ptr1Status === 'Pending' && row.ptr1Sign ? 'OK' : row.ptr1Status,
+                    })),
+                  }))
+                }
+                className="btn-secondary h-8 text-xs shrink-0"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Confirm Selected CFT Signs</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Final PTR Logistics Fields */}

@@ -73,7 +73,7 @@ export function OfficialFormPrintModal({
     );
   });
   const isSingleFormMode = initialForm !== 'complete';
-  const canPrint = isBlankTemplate || isCompleted || isSelectedFormCompleted;
+  const canPrint = isBlankTemplate || isCompleted || isSelectedFormCompleted || isSingleFormMode;
 
   const selectedOpt = FORM_OPTIONS.find((o) => o.key === activeForm);
   const isLandscape = selectedOpt?.orientation === 'landscape';
@@ -154,7 +154,7 @@ export function OfficialFormPrintModal({
           ? 'Blank Official Form Template Preview'
           : isCompleted
             ? 'Complete Change Process Report Print View'
-            : 'Approved Form Print View'
+            : 'Official Form Print View'
       }
       className="fixed inset-0 z-50 bg-[#1B1E24]/95 backdrop-blur-xs flex flex-col overflow-y-auto official-print-portal"
     >
