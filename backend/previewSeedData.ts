@@ -2062,9 +2062,8 @@ export function buildSeedDatabase(): DatabaseSchema {
     {
       id: 'notif-seed-planthead',
       type: 'Approval Required',
-      title: 'All Forms Completed — Plant Head Final Approval Required',
-      message:
-        'All forms (Forms 1–7) and SOP updates (SOP-MSH-5120-R02) are complete for SA-WH-5120/001/01. Routed to Plant Head for final approval & signature.',
+      title: 'Needs Plant Head Final Approval',
+      message: 'All 7 forms completed · Ready for Plant Head sign-off',
       pcrfId: seedPlantHead.id,
       pcrfNo: seedPlantHead.pcrfNo,
       targetRoles: ['PLANT_HEAD', 'ADMIN'],
@@ -2074,9 +2073,8 @@ export function buildSeedDatabase(): DatabaseSchema {
     {
       id: 'notif-seed-partial',
       type: 'New Task Assigned',
-      title: 'CFT Team Action: 04 Change Tracking Sheet',
-      message:
-        'SA-BD-2180/001/01 passed Feasibility and Risk Analysis. CFT Team should complete remaining Change Tracking checklist items and submit for CFT Leader approval.',
+      title: 'Fill 04 Change Tracking',
+      message: 'Feasibility & Risk approved · Ready for CFT Team',
       pcrfId: seedPartial.id,
       pcrfNo: seedPartial.pcrfNo,
       targetRoles: ['CFT', 'CFT_LEADER', 'ADMIN'],

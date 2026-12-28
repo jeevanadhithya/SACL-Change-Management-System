@@ -14,6 +14,7 @@ import type { UserAccount, UserRole } from '../types/pcms';
 import { notifyError, notifySuccess } from '../utils/notify';
 import { getAllowedProcessLabel } from '../utils/workflow';
 import { AppTooltip } from './ui/Tooltip';
+import sakthiLoginFoundryImg from '../assets/images/sakthi-login-foundry.webp';
 
 interface LoginPageProps {
   onLoginSuccess: (user: UserAccount) => void;
@@ -137,10 +138,13 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
         className="lg:w-1/2 w-full min-h-[240px] lg:min-h-screen flex flex-col items-center justify-center px-8 py-8 relative overflow-hidden bg-[#121417]"
       >
         <img
-          src="/assets/images/sakthi-login-foundry.jpg"
+          src={sakthiLoginFoundryImg}
           alt="Sakthi Auto automated iron casting foundry"
           referrerPolicy="no-referrer"
-          className="absolute inset-0 w-full h-full object-cover object-center opacity-45 scale-[1.01] transition-transform duration-700"
+          loading="eager"
+          decoding="async"
+          fetchPriority="high"
+          className="absolute inset-0 w-full h-full object-cover object-center opacity-45"
         />
         <div
           aria-hidden="true"

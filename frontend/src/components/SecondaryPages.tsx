@@ -47,7 +47,7 @@ import { PageHeader } from './ui/PageHeader';
 import { Select } from './ui/Select';
 import { RoleDisplayLabel, StatusText } from './ui/StatusBadge';
 import { AppTooltip, NotificationHoverCard } from './ui/Tooltip';
-import { IconTile, IndustrialImage } from './ui/IndustrialVisual';
+import { IconTile } from './ui/IndustrialVisual';
 import { notifyError, notifySuccess } from '../utils/notify';
 import { downloadOfficialFormDocument } from '../utils/downloadOfficialForm';
 import {
@@ -65,22 +65,19 @@ const TASKS_TABLE_COLUMNS: ColumnAlignSpec[] = [
 ];
 
 const NOTIFICATIONS_TABLE_COLUMNS: ColumnAlignSpec[] = [
-  { key: 'pcrfNo', weight: 0.9, minPx: 136, maxPx: 176 },
-  { key: 'notification', weight: 3.0, minPx: 220 },
-  { key: 'state', weight: 0.7, minPx: 88, maxPx: 120 },
-  { key: 'dateTime', weight: 1.1, minPx: 148, maxPx: 190 },
-  { key: 'action', weight: 0.5, minPx: 86, maxPx: 108 },
+  { key: 'pcrfNo', weight: 0.95, minPx: 142, maxPx: 170 },
+  { key: 'notification', weight: 2.85, minPx: 260 },
+  { key: 'state', weight: 0.65, minPx: 88, maxPx: 112 },
+  { key: 'dateTime', weight: 1.05, minPx: 155, maxPx: 185 },
+  { key: 'action', weight: 0.95, minPx: 150, maxPx: 175 },
 ];
 
 const USERS_TABLE_COLUMNS: ColumnAlignSpec[] = [
-  { key: 'loginId', weight: 1.1, minPx: 132, maxPx: 190 },
-  { key: 'name', weight: 1.8, minPx: 165 },
-  { key: 'organization', weight: 1.3, minPx: 130, maxPx: 210 },
-  { key: 'role', weight: 0.9, minPx: 100, maxPx: 145 },
-  { key: 'changeAccess', weight: 1.1, minPx: 142, maxPx: 172 },
-  { key: 'department', weight: 1.0, minPx: 105, maxPx: 165 },
-  { key: 'facility', weight: 0.8, minPx: 90, maxPx: 135 },
-  { key: 'password', weight: 0.8, minPx: 126, maxPx: 158 },
+  { key: 'user', weight: 2.3, minPx: 230 },
+  { key: 'role', weight: 0.95, minPx: 120, maxPx: 165 },
+  { key: 'department', weight: 1.5, minPx: 175, maxPx: 270 },
+  { key: 'canSubmit', weight: 1.35, minPx: 175, maxPx: 225 },
+  { key: 'password', weight: 1.05, minPx: 165, maxPx: 195 },
 ];
 
 const COMPANIES_TABLE_COLUMNS: ColumnAlignSpec[] = [
@@ -103,6 +100,7 @@ const AUDIT_TABLE_COLUMNS: ColumnAlignSpec[] = [
 import {
   canUserSubmitStageForApproval,
   createEmptyOfficialFormTemplate,
+  formatNotificationForDisplay,
   getChangeAccessLabel,
   getEffectiveStagePhase,
   getStageApproverLabel,
@@ -257,36 +255,10 @@ export function ConsultancyFormsHub({
 
   return (
     <div className="space-y-6">
-      {/* Quality Lab Showcase Banner */}
-      <section className="relative rounded-xl overflow-hidden bg-[#121417] border border-[#262626] shadow-sm ux-img-zoom">
-        <IndustrialImage
-          src="/assets/images/sakthi-quality-lab.jpg"
-          alt="Sakthi Auto CMM metrology and quality engineering laboratory"
-          className="absolute inset-0 w-full h-full pointer-events-none"
-          imgClassName="opacity-30"
-          fallbackLabel="Quality Engineering"
-          fallbackIcon={ShieldCheck}
-        />
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 pointer-events-none"
-          style={{
-            background:
-              'linear-gradient(96deg, rgba(16, 18, 22, 0.90) 0%, rgba(16, 18, 22, 0.72) 56%, rgba(16, 18, 22, 0.50) 100%)',
-          }}
-        />
-        <div className="relative z-10 px-6 sm:px-7 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1 max-w-2xl">
-            <p className="text-[11px] font-semibold tracking-[0.14em] uppercase text-[#F28C00]">
-              IATF 16949 · Controlled Formats
-            </p>
-            <h2 className="text-[22px] sm:text-[24px] leading-tight font-bold text-white tracking-[-0.02em]">
-              Quality Forms
-            </h2>
-            <p className="text-[13px] text-neutral-300">
-              Controlled ISO / IATF 16949 blank form templates for Sakthi Auto MCMS stages
-            </p>
-          </div>
+      <PageHeader
+        title="Quality Forms"
+        subtitle="Blank official forms used at each step of a change request."
+        actions={
           <button
             type="button"
             onClick={() => onPreviewBlankForm('complete')}
@@ -295,8 +267,8 @@ export function ConsultancyFormsHub({
             <Printer className="w-4 h-4" />
             <span>Preview All Forms</span>
           </button>
-        </div>
-      </section>
+        }
+      />
 
       {/* Toolbar: Search & Orientation Filter */}
       <div className="surface-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -307,7 +279,7 @@ export function ConsultancyFormsHub({
             aria-label="Search quality forms"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by document code (QF/07/...) or form title..."
+            placeholder="Search by form code (QF/07/...) or title..."
             className="field-input !pl-10"
           />
         </div>
@@ -964,28 +936,33 @@ export function NotificationsPage({
                       </span>
                     </td>
 
-                    <td className="py-4 px-4 max-w-[520px]">
+                    <td className="py-4 px-4">
                       <NotificationHoverCard notification={n} side="top" align="start">
-                        <div className="min-w-0">
-                          <p
-                            className={`text-[13px] leading-5 truncate ${
-                              n.read
-                                ? 'font-normal text-[#606770]'
-                                : 'font-semibold text-[#222222]'
-                            }`}
-                          >
-                            {n.title}
-                          </p>
-                          {n.message && (
-                            <p
-                              className={`text-xs mt-0.5 truncate ${
-                                n.read ? 'text-[#606770]/80' : 'text-[#606770]'
-                              }`}
-                            >
-                              {n.message}
-                            </p>
-                          )}
-                        </div>
+                        {(() => {
+                          const display = formatNotificationForDisplay(n);
+                          return (
+                            <div className="min-w-0">
+                              <p
+                                className={`text-[13px] leading-5 break-words ${
+                                  n.read
+                                    ? 'font-medium text-[#606770]'
+                                    : 'font-semibold text-[#222222]'
+                                }`}
+                              >
+                                {display.title}
+                              </p>
+                              {display.message && (
+                                <p
+                                  className={`text-xs leading-5 mt-0.5 break-words ${
+                                    n.read ? 'text-[#606770]/85' : 'text-[#606770]'
+                                  }`}
+                                >
+                                  {display.message}
+                                </p>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </NotificationHoverCard>
                     </td>
 
@@ -1014,7 +991,7 @@ export function NotificationsPage({
                       {formatNotificationTimestamp(n.createdAt)}
                     </td>
 
-                    <td className="py-4 px-6 text-right whitespace-nowrap">
+                    <td className="py-4 px-5 text-right whitespace-nowrap">
                       <div className="inline-flex items-center justify-end gap-2">
                         {!n.read && (
                           <AppTooltip content="Mark as viewed" side="top">
@@ -1130,35 +1107,10 @@ export function DocumentCenterPage({
 
   return (
     <div className="space-y-6">
-      <section className="relative rounded-xl overflow-hidden bg-[#121417] border border-[#262626] shadow-sm ux-img-zoom">
-        <IndustrialImage
-          src="/assets/images/sakthi-quality-lab.jpg"
-          alt="Sakthi Auto controlled quality dossier archive"
-          className="absolute inset-0 w-full h-full pointer-events-none"
-          imgClassName="opacity-30 object-center"
-          fallbackLabel="Document Center"
-          fallbackIcon={FileText}
-        />
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 pointer-events-none"
-          style={{
-            background:
-              'linear-gradient(96deg, rgba(16, 18, 22, 0.90) 0%, rgba(16, 18, 22, 0.72) 56%, rgba(16, 18, 22, 0.50) 100%)',
-          }}
-        />
-        <div className="relative z-10 px-6 sm:px-7 py-5 space-y-1 max-w-2xl">
-          <p className="text-[11px] font-semibold tracking-[0.14em] uppercase text-[#F28C00]">
-            ISO A4 Controlled Printouts
-          </p>
-          <h2 className="text-[22px] sm:text-[24px] leading-tight font-bold text-white tracking-[-0.02em]">
-            Document Center
-          </h2>
-          <p className="text-[13px] text-neutral-300">
-            Generate official ISO A4 change request dossiers and individual form printouts
-          </p>
-        </div>
-      </section>
+      <PageHeader
+        title="Document Center"
+        subtitle="View, print, or download forms for any change request."
+      />
 
       <div className="surface-card p-3.5 space-y-3">
         <div className="flex flex-wrap items-center gap-2.5">
@@ -1791,14 +1743,47 @@ export function UsersRolesPage({
     }
   }
 
+  const getSimpleRoleLabel = (userRole: string): string => {
+    switch (userRole) {
+      case 'ADMIN':
+        return 'Admin';
+      case 'EMPLOYEE':
+        return 'Initiator';
+      case 'CFT':
+        return 'CFT Team';
+      case 'CFT_LEADER':
+        return 'CFT Leader';
+      case 'PLANT_HEAD':
+        return 'Plant Head';
+      case 'COMPANY':
+      case 'COMPANY_USER':
+        return 'Customer';
+      default:
+        return RoleDisplayLabel(userRole);
+    }
+  };
+
+  const getSimpleRoleColor = (userRole: string): string => {
+    if (userRole === 'CFT_LEADER' || userRole === 'PLANT_HEAD') return 'text-[#D97706]';
+    if (userRole === 'COMPANY' || userRole === 'COMPANY_USER') return 'text-[#2563EB]';
+    return 'text-[#111113]';
+  };
+
+  const getSimpleAccessLabel = (access: ChangeAccessPermission): string => {
+    if (access === 'Process') return 'Process Only';
+    if (access === 'Product') return 'Product Only';
+    if (access === 'Design') return 'Design Only';
+    return 'All Change Types';
+  };
+
   const roleTabs: Array<{ key: typeof roleFilter; label: string; count: number }> = [
     { key: 'ALL', label: 'All', count: roleCounts.ALL },
     { key: 'EMPLOYEE', label: 'Initiators', count: roleCounts.EMPLOYEE },
     { key: 'CFT', label: 'CFT Team', count: roleCounts.CFT },
-    { key: 'CFT_LEADER', label: 'Approvers', count: roleCounts.CFT_LEADER },
-    { key: 'PLANT_HEAD', label: 'Authoriser', count: roleCounts.PLANT_HEAD },
+    { key: 'CFT_LEADER', label: 'CFT Leaders', count: roleCounts.CFT_LEADER },
+    { key: 'PLANT_HEAD', label: 'Plant Head', count: roleCounts.PLANT_HEAD },
     { key: 'ADMIN', label: 'Admin', count: roleCounts.ADMIN },
-    { key: 'COMPANY', label: 'Companies', count: roleCounts.COMPANY },
+    { key: 'COMPANY', label: 'Customers', count: roleCounts.COMPANY },
   ];
 
   const usersTableRef = useRef<HTMLDivElement>(null);
@@ -1813,7 +1798,7 @@ export function UsersRolesPage({
     <div className="space-y-6">
       <PageHeader
         title="Users & Roles"
-        subtitle="Manage initiator logins, approver scopes, authoriser access, and credentials"
+        subtitle="See who can sign in, what changes they can submit, and reset passwords."
         actions={
           <button
             type="button"
@@ -1821,41 +1806,30 @@ export function UsersRolesPage({
             className="btn-primary whitespace-nowrap shrink-0"
           >
             <UserPlus className="w-4 h-4" />
-            <span>{showAddForm ? 'Close Add User' : 'Add User Account'}</span>
+            <span>{showAddForm ? 'Close Form' : 'Add User'}</span>
           </button>
         }
       />
 
       {showAddForm && (
-        <form onSubmit={handleAdd} className="surface-card p-6 space-y-6">
-          <div className="flex items-center justify-between gap-4 pb-4 border-b border-[#E5E7EB]">
-            <div className="flex items-center gap-2">
-              <UserPlus className="w-4 h-4 text-[#F28C00]" />
-              <h3 className="text-sm font-bold text-[#222222]">Add User Account</h3>
+        <form onSubmit={handleAdd} className="surface-card p-6 space-y-5">
+          <div className="flex items-center justify-between gap-4 pb-4 border-b border-[#E4E4E7]">
+            <div>
+              <h3 className="text-base font-bold text-[#111113]">Add New User</h3>
+              <p className="text-xs text-[#52525B] mt-0.5">
+                Enter their name, login ID, password, and plant role.
+              </p>
             </div>
             <button
               type="button"
               onClick={() => setShowAddForm(false)}
-              className="text-xs font-semibold text-[#606770] hover:text-[#222222] cursor-pointer"
+              className="text-xs font-semibold text-[#52525B] hover:text-[#111113] cursor-pointer"
             >
               Cancel
             </button>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div>
-              <label htmlFor="user-username" className="field-label">
-                User ID / E-mail *
-              </label>
-              <input
-                id="user-username"
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="e.g., name@sakthiauto.com"
-                className="field-input font-mono"
-              />
-            </div>
             <div>
               <label htmlFor="user-fullname" className="field-label">
                 Full Name *
@@ -1865,13 +1839,26 @@ export function UsersRolesPage({
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Account Holder Name"
+                placeholder="e.g., Mr. R. Kumar"
+                className="field-input"
+              />
+            </div>
+            <div>
+              <label htmlFor="user-username" className="field-label">
+                Login ID or Email *
+              </label>
+              <input
+                id="user-username"
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="e.g., kumar@sakthiauto.com"
                 className="field-input"
               />
             </div>
             <div>
               <label htmlFor="user-email" className="field-label">
-                Email ID
+                Email (Optional)
               </label>
               <input
                 id="user-email"
@@ -1919,14 +1906,14 @@ export function UsersRolesPage({
               >
                 {(['EMPLOYEE', 'CFT', 'CFT_LEADER', 'PLANT_HEAD', 'ADMIN'] as const).map((r) => (
                   <option key={r} value={r}>
-                    {RoleDisplayLabel(r)}
+                    {getSimpleRoleLabel(r)}
                   </option>
                 ))}
               </Select>
             </div>
             <div>
               <label htmlFor="user-change-access" className="field-label">
-                Change Request Access
+                Allowed Changes
               </label>
               <Select
                 id="user-change-access"
@@ -1934,10 +1921,26 @@ export function UsersRolesPage({
                 onChange={(e) => setChangeAccess(e.target.value as ChangeAccessPermission)}
                 className="field-input"
               >
-                <option value="Process">Process Change Only</option>
-                <option value="Product">Product Change Only</option>
-                <option value="Design">Design Change Only</option>
-                <option value="Both">All (Process, Product &amp; Design)</option>
+                <option value="Process">Process Only</option>
+                <option value="Product">Product Only</option>
+                <option value="Design">Design Only</option>
+                <option value="Both">All Change Types</option>
+              </Select>
+            </div>
+            <div>
+              <label htmlFor="user-facility" className="field-label">
+                Plant / Unit
+              </label>
+              <Select
+                id="user-facility"
+                value={facility}
+                onChange={(e) => setFacility(e.target.value as UserAccount['facility'])}
+                className="field-input"
+              >
+                <option value="Foundry">Foundry</option>
+                <option value="Machine Shop">Machine Shop</option>
+                <option value="Quality">Quality</option>
+                <option value="Corporate">Corporate</option>
               </Select>
             </div>
             <div>
@@ -1952,107 +1955,85 @@ export function UsersRolesPage({
                 className="field-input"
               />
             </div>
-            <div>
-              <label htmlFor="user-facility" className="field-label">
-                Facility
-              </label>
-              <Select
-                id="user-facility"
-                value={facility}
-                onChange={(e) => setFacility(e.target.value as UserAccount['facility'])}
-                className="field-input"
-              >
-                <option value="Foundry">Foundry</option>
-                <option value="Machine Shop">Machine Shop</option>
-                <option value="Quality">Quality</option>
-                <option value="Corporate">Corporate</option>
-              </Select>
-            </div>
           </div>
 
-          <div className="flex justify-end pt-2 border-t border-[#E5E7EB]">
+          <div className="flex justify-end gap-3 pt-3 border-t border-[#E4E4E7]">
+            <button
+              type="button"
+              onClick={() => setShowAddForm(false)}
+              className="btn-secondary"
+            >
+              Cancel
+            </button>
             <button type="submit" disabled={submitting} className="btn-primary">
               <UserPlus className="w-4 h-4" />
-              <span>{submitting ? 'Creating...' : 'Create Account'}</span>
+              <span>{submitting ? 'Creating...' : 'Create User'}</span>
             </button>
           </div>
         </form>
       )}
 
-      {/* Search + Role Tabs Toolbar */}
-      <div className="surface-card p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#F5F6F7] border border-[#E5E7EB] w-fit">
-          {roleTabs.map((tab) => {
-            const active = roleFilter === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setRoleFilter(tab.key)}
-                className={`h-8 px-3 rounded-md text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                  active
-                    ? 'bg-[#171717] text-white'
-                    : 'text-[#606770] hover:text-[#222222] hover:bg-white'
-                }`}
-              >
-                <span>{tab.label}</span>
-                <span
-                  className={`font-mono text-[11px] tabular-nums ${
-                    active ? 'text-white/75' : 'text-[#606770]'
+      <div className="surface-card overflow-hidden">
+        <div className="px-6 py-4 border-b border-[#E4E4E7] flex flex-col xl:flex-row xl:items-center justify-between gap-4 bg-white">
+          <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#F4F4F5] w-fit">
+            {roleTabs.map((tab) => {
+              const active = roleFilter === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setRoleFilter(tab.key)}
+                  className={`h-8 px-3 rounded-md text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                    active
+                      ? 'bg-[#111113] text-white'
+                      : 'text-[#52525B] hover:text-[#111113] hover:bg-white'
                   }`}
                 >
-                  {tab.count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+                  <span>{tab.label}</span>
+                  <span
+                    className={`tabular-nums text-[11px] ${
+                      active ? 'text-white/80' : 'text-[#71717A]'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
 
-        <div className="relative w-full xl:w-72">
-          <Search className="w-4 h-4 text-[#606770] absolute left-3.5 top-3 pointer-events-none" />
-          <input
-            type="search"
-            aria-label="Search user accounts"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search name, email, or department..."
-            className="field-input !pl-10"
-          />
-        </div>
-      </div>
-
-      <div className="surface-card overflow-hidden">
-        <div className="surface-header flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <KeyRound className="w-4 h-4 text-[#F28C00] shrink-0" />
-            <h3 className="text-sm font-bold text-[#222222] tabular-nums">
-              User Accounts ({filteredUsers.length})
-            </h3>
+          <div className="relative w-full xl:w-72">
+            <Search className="w-4 h-4 text-[#71717A] absolute left-3.5 top-3 pointer-events-none" />
+            <input
+              type="search"
+              aria-label="Search user accounts"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search name, login ID, or plant..."
+              className="field-input !pl-10"
+            />
           </div>
         </div>
 
         <div ref={usersTableRef} className="overflow-x-auto no-scrollbar">
           <table className="w-full text-left border-collapse text-sm">
             <thead>
-              <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
-                <th className="h-10 px-6">User ID / E-mail</th>
-                <th className="h-10 px-4">Name</th>
-                <th className="h-10 px-4">Organization</th>
-                <th className="h-10 px-4">Role</th>
-                <th className="h-10 px-4">Change Access</th>
-                <th className="h-10 px-4">Department</th>
-                <th className="h-10 px-4">Facility</th>
-                {onChangeUserPassword && <th className="h-10 px-6 text-right">Password</th>}
+              <tr className="bg-[#FAFAFA] border-b border-[#E4E4E7] text-xs font-semibold text-[#52525B]">
+                <th className="h-11 px-6">Name &amp; Login ID</th>
+                <th className="h-11 px-4">Role</th>
+                <th className="h-11 px-4">Plant &amp; Department</th>
+                <th className="h-11 px-4">Allowed Changes</th>
+                {onChangeUserPassword && <th className="h-11 px-6 text-right">Password</th>}
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E5E7EB]">
+            <tbody className="divide-y divide-[#E4E4E7]">
               {filteredUsers.length === 0 ? (
                 <tr>
-                  <td colSpan={onChangeUserPassword ? 8 : 7}>
+                  <td colSpan={onChangeUserPassword ? 5 : 4}>
                     <EmptyState
                       icon={Users}
-                      title="No Matching User Accounts"
-                      description="Try clearing your search or switching role tabs to view accounts."
+                      title="No Users Found"
+                      description="Clear your search or choose another role tab above."
                     />
                   </td>
                 </tr>
@@ -2064,39 +2045,58 @@ export function UsersRolesPage({
                   const loginLabel = u.username || u.employeeId;
                   const isResettingThis = passwordUserId === u.id;
                   const currentAccess = normalizeChangeAccess(u.changeAccess);
+                  const isCompanyUser =
+                    u.role === 'COMPANY' || Boolean(matchedCompany || u.companyCode);
+                  const loginSubtitle =
+                    u.email && u.email.toLowerCase() !== loginLabel.toLowerCase()
+                      ? `${loginLabel} · ${u.email}`
+                      : loginLabel;
+                  const showDeptSubtext =
+                    Boolean(u.department) &&
+                    u.department.trim().toLowerCase() !== u.facility.trim().toLowerCase();
+
                   return (
                     <React.Fragment key={u.id}>
-                      <tr className="hover:bg-[#F8F9FA] transition-colors">
-                        <td className="py-4 px-6 font-mono text-xs font-bold text-[#222222] whitespace-nowrap">
-                          {loginLabel}
+                      <tr className="hover:bg-[#FAFAFA] transition-colors">
+                        <td className="py-3.5 px-6 min-w-0">
+                          <p className="text-sm font-semibold text-[#111113] truncate">{u.name}</p>
+                          <p className="text-xs text-[#52525B] truncate mt-0.5">{loginSubtitle}</p>
                         </td>
-                        <td className="py-4 px-4">
-                          <p className="font-semibold text-[#222222]">{u.name}</p>
-                          <p className="text-xs text-[#606770] mt-0.5">{u.email}</p>
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <span className={`text-[13px] font-semibold ${getSimpleRoleColor(u.role)}`}>
+                            {getSimpleRoleLabel(u.role)}
+                          </span>
                         </td>
-                        <td className="py-4 px-4 text-xs text-[#222222]">
-                          {matchedCompany ? (
-                            <div>
-                              <span className="font-mono font-bold text-[#D97706]">
-                                {matchedCompany.code}
-                              </span>
-                              <p className="text-xs text-[#606770] mt-0.5">{matchedCompany.name}</p>
-                            </div>
-                          ) : u.companyCode ? (
-                            <span className="font-mono font-bold text-[#D97706]">
-                              {u.companyCode}
-                            </span>
+                        <td className="py-3.5 px-4 min-w-0">
+                          {isCompanyUser ? (
+                            <>
+                              <p className="text-[13px] font-medium text-[#111113] truncate">
+                                {matchedCompany?.name ||
+                                  u.companyName ||
+                                  u.companyCode ||
+                                  'Customer Account'}
+                              </p>
+                              <p className="text-xs text-[#52525B] truncate mt-0.5">
+                                Customer Portal
+                              </p>
+                            </>
                           ) : (
-                            <span className="text-[#606770]">Sakthi Auto Component Limited</span>
+                            <>
+                              <p className="text-[13px] font-medium text-[#111113] truncate">
+                                {u.facility}
+                              </p>
+                              {showDeptSubtext && (
+                                <p className="text-xs text-[#52525B] truncate mt-0.5">
+                                  {u.department}
+                                </p>
+                              )}
+                            </>
                           )}
                         </td>
-                        <td className="py-4 px-4 text-xs font-bold text-[#D97706] whitespace-nowrap">
-                          {RoleDisplayLabel(u.role)}
-                        </td>
-                        <td className="py-4 px-4 text-xs whitespace-nowrap">
+                        <td className="py-3.5 px-4">
                           {onUpdateUser && u.role !== 'ADMIN' && u.role !== 'COMPANY' ? (
                             <Select
-                              aria-label={`Change request access for ${loginLabel}`}
+                              aria-label={`Allowed changes for ${u.name}`}
                               disabled={updatingAccessUserId === u.id}
                               value={currentAccess}
                               onChange={(e) =>
@@ -2105,33 +2105,33 @@ export function UsersRolesPage({
                                   e.target.value as ChangeAccessPermission,
                                 )
                               }
-                              className="h-8 min-w-[144px] px-2.5 text-xs font-semibold border border-[#D1D5DB] rounded-md bg-white text-[#222222] hover:border-[#606770]"
+                              className="w-full h-9 px-3 text-xs font-medium border border-[#D4D4D8] rounded-lg bg-white text-[#111113] hover:border-[#71717A]"
                             >
                               <option value="Process">Process Only</option>
                               <option value="Product">Product Only</option>
                               <option value="Design">Design Only</option>
-                              <option value="Both">All (Proc, Prod &amp; Design)</option>
+                              <option value="Both">All Change Types</option>
                             </Select>
                           ) : (
-                            <span className="font-semibold text-[#222222]">
-                              {getChangeAccessLabel(currentAccess)}
+                            <span className="text-xs font-medium text-[#52525B]">
+                              {u.role === 'COMPANY'
+                                ? 'View & Track Only'
+                                : getSimpleAccessLabel(currentAccess)}
                             </span>
                           )}
                         </td>
-                        <td className="py-4 px-4 text-xs text-[#606770]">{u.department}</td>
-                        <td className="py-4 px-4 text-xs text-[#606770]">{u.facility}</td>
                         {onChangeUserPassword && (
-                          <td className="py-4 px-6 text-right whitespace-nowrap">
+                          <td className="py-3.5 px-6 text-right whitespace-nowrap">
                             <button
                               type="button"
-                              aria-label={`Change password for ${loginLabel}`}
+                              aria-label={`Reset password for ${loginLabel}`}
                               onClick={() =>
                                 isResettingThis ? setPasswordUserId(null) : startPasswordReset(u)
                               }
-                              className="btn-compact border border-[#D1D5DB] bg-white hover:border-[#F28C00] hover:text-[#D97706] text-[#222222]"
+                              className="btn-compact border border-[#D4D4D8] bg-white hover:border-[#F28C00] hover:text-[#D97706] text-[#111113]"
                             >
                               <KeyRound className="w-3.5 h-3.5" />
-                              <span>{isResettingThis ? 'Close' : 'Change Password'}</span>
+                              <span>{isResettingThis ? 'Close' : 'Reset Password'}</span>
                             </button>
                           </td>
                         )}
@@ -2139,14 +2139,14 @@ export function UsersRolesPage({
 
                       {onChangeUserPassword && isResettingThis && (
                         <tr className="bg-[#FFF7ED]/70">
-                          <td colSpan={8} className="p-6">
+                          <td colSpan={5} className="px-6 py-5">
                             <div className="flex flex-wrap items-end gap-4">
                               <div className="flex-1 min-w-[200px]">
                                 <label
                                   htmlFor={`users-reset-pw-${u.id}`}
                                   className="field-label"
                                 >
-                                  New Password for {loginLabel} (min 4 chars) *
+                                  New Password for {u.name} *
                                 </label>
                                 <div className="relative flex items-center">
                                   <input
@@ -2154,7 +2154,7 @@ export function UsersRolesPage({
                                     type={showResetPassword ? 'text' : 'password'}
                                     value={resetPasswordVal}
                                     onChange={(e) => setResetPasswordVal(e.target.value)}
-                                    placeholder="Enter new password"
+                                    placeholder="Min 4 characters"
                                     className="field-input !pr-10"
                                   />
                                   <AppTooltip
@@ -2185,14 +2185,14 @@ export function UsersRolesPage({
                                   htmlFor={`users-reset-pw-confirm-${u.id}`}
                                   className="field-label"
                                 >
-                                  Confirm New Password
+                                  Confirm Password
                                 </label>
                                 <input
                                   id={`users-reset-pw-confirm-${u.id}`}
                                   type={showResetPassword ? 'text' : 'password'}
                                   value={resetPasswordConfirm}
                                   onChange={(e) => setResetPasswordConfirm(e.target.value)}
-                                  placeholder="Re-enter new password"
+                                  placeholder="Re-enter password"
                                   className="field-input"
                                 />
                               </div>
@@ -2204,7 +2204,7 @@ export function UsersRolesPage({
                                   className="btn-primary"
                                 >
                                   <KeyRound className="w-4 h-4" />
-                                  <span>{passwordSaving ? 'Updating...' : 'Update Password'}</span>
+                                  <span>{passwordSaving ? 'Saving...' : 'Save Password'}</span>
                                 </button>
                                 <button
                                   type="button"

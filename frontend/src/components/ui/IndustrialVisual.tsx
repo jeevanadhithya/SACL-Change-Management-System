@@ -25,7 +25,6 @@ export function IndustrialImage({
   children,
 }: IndustrialImageProps) {
   const [failed, setFailed] = useState(false);
-  const [loaded, setLoaded] = useState(false);
 
   const hasPosition = /\b(absolute|fixed|sticky)\b/.test(className);
 
@@ -43,11 +42,10 @@ export function IndustrialImage({
           alt={alt}
           referrerPolicy="no-referrer"
           loading="eager"
-          onLoad={() => setLoaded(true)}
+          decoding="async"
+          fetchPriority="high"
           onError={() => setFailed(true)}
-          className={`w-full h-full object-cover transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-            loaded ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.02]'
-          } ${imgClassName}`}
+          className={`w-full h-full object-cover ${imgClassName}`}
         />
       ) : (
         <div

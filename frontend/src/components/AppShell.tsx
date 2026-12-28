@@ -32,7 +32,7 @@ import type {
 import { RoleDisplayLabel } from './ui/StatusBadge';
 import { AppTooltip, NotificationHoverCard } from './ui/Tooltip';
 import { GlobalSearchBar } from './ui/GlobalSearchBar';
-import { isRecordPendingApprovalForUser } from '../utils/workflow';
+import { formatNotificationForDisplay, isRecordPendingApprovalForUser } from '../utils/workflow';
 
 export type NavSectionKey =
   | 'dashboard'
@@ -694,28 +694,31 @@ export function AppShell({
                                 : 'bg-[#FFF7ED]/55 hover:bg-[#FFF7ED]'
                             }`}
                           >
-                            <div className="min-w-0 flex-1 space-y-1">
-                              <div className="flex items-start justify-between gap-2">
-                                <p
-                                  className={`text-xs leading-4 break-words ${
-                                    n.read
-                                      ? 'font-medium text-[#606770]'
-                                      : 'font-semibold text-[#222222]'
-                                  }`}
-                                >
-                                  {n.title}
-                                </p>
-                                {!n.read && (
-                                  <span className="text-[11px] font-semibold text-[#D97706] shrink-0">
-                                    New
-                                  </span>
-                                )}
-                              </div>
-                              {n.message && (
-                                <p className="text-[11.5px] leading-4 text-[#606770] line-clamp-1">
-                                  {n.message}
-                                </p>
-                              )}
+                            {(() => {
+                              const display = formatNotificationForDisplay(n);
+                              return (
+                                <div className="min-w-0 flex-1 space-y-1">
+                                  <div className="flex items-start justify-between gap-2">
+                                    <p
+                                      className={`text-xs leading-4 break-words ${
+                                        n.read
+                                          ? 'font-medium text-[#606770]'
+                                          : 'font-semibold text-[#222222]'
+                                      }`}
+                                    >
+                                      {display.title}
+                                    </p>
+                                    {!n.read && (
+                                      <span className="text-[11px] font-semibold text-[#D97706] shrink-0">
+                                        New
+                                      </span>
+                                    )}
+                                  </div>
+                                  {display.message && (
+                                    <p className="text-[11.5px] leading-4 text-[#606770] break-words">
+                                      {display.message}
+                                    </p>
+                                  )}
                               <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px]">
                                 <span className="font-mono font-semibold text-[#222222]">
                                   {n.pcrfNo}
@@ -725,6 +728,8 @@ export function AppShell({
                                 </span>
                               </div>
                             </div>
+                              );
+                            })()}
                           </button>
                         </NotificationHoverCard>
                       ))
@@ -798,8 +803,8 @@ export function AppShell({
                     </div>
                   </div>
 
-                  {/* Quick Role & Status Strip */}
-                  <div className="px-4 py-2.5 border-b border-[#E5E7EB] bg-[#FAFAFA] flex items-center justify-between gap-2 text-[11.5px]">
+                  {/* Quick Role Strip */}
+                  <div className="px-4 py-2.5 border-b border-[#E5E7EB] bg-[#FAFAFA] flex items-center gap-2 text-[11.5px]">
                     <span className="inline-flex items-center gap-1.5 font-semibold text-[#222222] truncate">
                       <ShieldCheck className="w-3.5 h-3.5 text-[#F28C00] shrink-0" />
                       <span className="truncate">
@@ -808,22 +813,6 @@ export function AppShell({
                           : RoleDisplayLabel(user.role)}
                       </span>
                     </span>
-                    <div className="flex items-center gap-2 shrink-0 font-mono text-[11px] font-semibold">
-                      <span
-                        title="Pending approvals"
-                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#EFF6FF] text-[#2563EB]"
-                      >
-                        <span className="w-2 h-2 rounded-xs bg-[#2563EB]" />
-                        {pendingApprovalCount}
-                      </span>
-                      <span
-                        title="Unread notifications"
-                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#FEF2F2] text-[#DC2626]"
-                      >
-                        <span className="w-2 h-2 rounded-xs bg-[#DC2626]" />
-                        {unreadCount}
-                      </span>
-                    </div>
                   </div>
 
                   {/* Navigation Actions */}
@@ -884,7 +873,7 @@ export function AppShell({
                         setProfileOpen(false);
                         setLogoutConfirmOpen(true);
                       }}
-                      className="w-full px-4 py-2.5 flex items-center gap-3 text-[13px] font-semibold text-[#DC2626] hover:bg-[#FEF2F2] transition-colors cursor-pointer text-left"
+                      className="w-full px-4 py-2.5 flex items-center gap-3 text-[13px] font-semibold text-[#D97706] hover:bg-[#FFF7ED] transition-colors cursor-pointer text-left"
                     >
                       <LogOut className="w-4 h-4 shrink-0" />
                       <span>Logout</span>
@@ -949,7 +938,7 @@ export function AppShell({
                   setLogoutConfirmOpen(false);
                   onLogout();
                 }}
-                className="h-10 px-4 rounded-lg bg-[#DC2626] hover:bg-red-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="btn-primary whitespace-nowrap shrink-0"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span>Log Out</span>

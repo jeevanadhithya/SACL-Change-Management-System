@@ -3,6 +3,7 @@ import * as TooltipPrimitive from '@radix-ui/react-tooltip';
 import * as HoverCardPrimitive from '@radix-ui/react-hover-card';
 import { Clock, FileText, Users } from 'lucide-react';
 import type { NotificationItem } from '../../types/pcms';
+import { formatNotificationForDisplay } from '../../utils/workflow';
 import { RoleDisplayLabel } from './StatusBadge';
 
 export function AppTooltipProvider({ children }: { children: React.ReactNode }) {
@@ -114,12 +115,19 @@ export function NotificationHoverCard({
           </div>
 
           <div className="mt-2.5 space-y-1.5">
-            <p className="text-[13px] font-semibold text-[#222222] leading-5 break-words">
-              {notification.title}
-            </p>
-            <p className="text-xs text-[#606770] leading-5 break-words whitespace-pre-wrap">
-              {notification.message}
-            </p>
+            {(() => {
+              const display = formatNotificationForDisplay(notification);
+              return (
+                <>
+                  <p className="text-[13px] font-semibold text-[#222222] leading-5 break-words">
+                    {display.title}
+                  </p>
+                  <p className="text-xs text-[#606770] leading-5 break-words whitespace-pre-wrap">
+                    {display.message}
+                  </p>
+                </>
+              );
+            })()}
           </div>
 
           <div className="mt-3 pt-2.5 border-t border-[#E5E7EB] space-y-1.5 text-[11px] text-[#606770]">

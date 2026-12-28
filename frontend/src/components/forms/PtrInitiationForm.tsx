@@ -410,7 +410,7 @@ export function PtrInitiationForm({
         </div>
 
         {/* Approved By Core Team Matrix (Editable Status, Comments & Automatic Sign-Off Stamp) */}
-        <div className="surface-card overflow-hidden">
+        <div id="cft-members-approval-section" className="surface-card overflow-hidden">
           <div className="surface-header flex flex-wrap items-center justify-between gap-2">
             <h4 className="text-sm font-bold text-[#222222]">
               Approved By Core Team (Status, Comments &amp; Approval Record)
@@ -490,9 +490,7 @@ export function PtrInitiationForm({
                                   onChange={(e) =>
                                     updateCoreTeamRow(row.department, {
                                       [sgField]: e.target.value,
-                                      ...(e.target.value && statusVal === 'Pending'
-                                        ? { [stField]: 'OK' as const }
-                                        : {}),
+                                      ...(!e.target.value ? { [stField]: 'Pending' as const } : {}),
                                     })
                                   }
                                   className="w-full h-7 px-2 text-[11px] border border-[#D1D5DB] rounded bg-white text-[#222222]"
@@ -552,13 +550,15 @@ export function PtrInitiationForm({
                     coreTeamApprovals: prev.coreTeamApprovals.map((row) => ({
                       ...row,
                       ptr1Status: row.ptr1Status === 'Pending' && row.ptr1Sign ? 'OK' : row.ptr1Status,
+                      ptr2Status: row.ptr2Status === 'Pending' && row.ptr2Sign ? 'OK' : row.ptr2Status,
+                      ptr3Status: row.ptr3Status === 'Pending' && row.ptr3Sign ? 'OK' : row.ptr3Status,
                     })),
                   }))
                 }
-                className="btn-secondary h-8 text-xs shrink-0"
+                className="btn-primary h-8 text-xs shrink-0"
               >
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Confirm Selected CFT Signs</span>
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Approve as CFT Members</span>
               </button>
             </div>
           )}

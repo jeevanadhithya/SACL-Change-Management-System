@@ -499,10 +499,10 @@ exports.createPCRF = async (req, res) => {
       }),
       query(
         `INSERT INTO dbo.Notifications (id, type, title, message, pcrfId, pcrfNo, targetRolesJson, isRead)
-         VALUES (@notifId, N'Approval Required', N'Form 1 Ready for CFT Leader Approval', @message, @pcrfId, @pcrfNo, @targetRolesJson, 0)`,
+         VALUES (@notifId, N'Approval Required', N'Form 1 Needs CFT Approval', @message, @pcrfId, @pcrfNo, @targetRolesJson, 0)`,
         {
           notifId: `notif-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-          message: `${actorName} initiated ${requestTitle} (${resolvedChangeType} · ${resolvedFacilityScope}) for ${resolvedCustomer}. Sent directly to CFT Leader for approval.`,
+          message: `${requestTitle} (${String(resolvedCustomer || '').replace(/\.+$/, '').trim()}) · By ${actorName}`,
           pcrfId: id,
           pcrfNo,
           targetRolesJson: JSON.stringify(['CFT_LEADER', 'HOD', 'HOF', 'COF', 'ADMIN']),
@@ -513,8 +513,8 @@ exports.createPCRF = async (req, res) => {
          VALUES (@notifId, N'New Change Request', @title, @message, @pcrfId, @pcrfNo, @targetRolesJson, 0)`,
         {
           notifId: `notif-${Date.now() + 1}-${Math.floor(Math.random() * 1000)}`,
-          title: `New Change Request Initiated (${pcrfNo})`,
-          message: `${actorName} raised ${requestTitle} (${resolvedChangeType} · ${resolvedFacilityScope}) for ${resolvedCustomer}. Awaiting CFT Leader approval before Forms 2–7 CFT entry.`,
+          title: 'New Change Request Raised',
+          message: `${requestTitle} (${String(resolvedCustomer || '').replace(/\.+$/, '').trim()}) · Waiting for CFT Leader`,
           pcrfId: id,
           pcrfNo,
           targetRolesJson: JSON.stringify(['CFT']),

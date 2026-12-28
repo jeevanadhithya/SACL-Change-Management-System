@@ -6,6 +6,7 @@ const {
   getStageFillerRole,
   canUserApproveFacilityTrack,
   canUserSubmitStageForApproval,
+  hasCftMembersApprovalForStage,
   doesStageRequireFormInput,
   getEffectiveStagePhase,
   getStageApproverLabel,
@@ -169,6 +170,11 @@ exports.submitStage = async (req, res) => {
             ? 'This stage has already been submitted and is awaiting approval.'
             : 'You are not authorized to submit this stage for approval.',
       });
+    }
+
+    const cftApprovalCheck = hasCftMembersApprovalForStage(existing);
+    if (!cftApprovalCheck.approved) {
+      return res.status(400).json({ error: cftApprovalCheck.reason });
     }
 
     const now = new Date().toISOString().slice(0, 10);
@@ -733,19 +739,19 @@ exports.submitDecision = async (req, res) => {
                 ? 'Request Rejected'
                 : 'Returned for Correction',
         title: assignedToCftTeam
-          ? `CFT Team Action: ${nextStageLabel}`
+          ? `Fill ${nextStageLabel}`
           : awaitingPlantHeadFinal
-            ? 'All Forms Completed — Plant Head Final Approval Required'
+            ? 'Needs Plant Head Final Approval'
             : decision === 'APPROVE'
               ? 'Stage Approved'
               : decision === 'REJECT'
                 ? 'Request Rejected'
-                : `Returned for Revision (${nextStageLabel})`,
+                : `Returned: ${nextStageLabel}`,
         message: assignedToCftTeam
-          ? `${actorName} approved the previous stage. CFT Team can now complete ${nextStageLabel} and submit to CFT Leader for approval.`
+          ? `Previous step approved by ${actorName} · Ready for CFT Team`
           : awaitingPlantHeadFinal
-            ? `All forms (Forms 1–7) and SOP updates are complete for ${existing.pcrfNo}. Routed to Plant Head for final approval & signature.`
-            : `${actorName} (${actorRole}): ${trimmedComments || 'Decision recorded.'}`,
+            ? 'All 7 forms completed · Ready for Plant Head sign-off'
+            : `${actorName}: ${trimmedComments || 'Decision recorded.'}`,
         pcrfId: existing.id,
         pcrfNo: existing.pcrfNo,
         targetRoles: awaitingPlantHeadFinal

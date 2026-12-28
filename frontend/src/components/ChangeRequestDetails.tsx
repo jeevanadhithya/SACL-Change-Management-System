@@ -33,6 +33,7 @@ import {
   getRequiredFacilityTracks,
   getStageApproverLabel,
   getStageDecisionCopy,
+  hasCftMembersApprovalForStage,
   resolveDefaultFacilityTrack,
   WORKFLOW_STAGE_ORDER,
 } from '../utils/workflow';
@@ -208,6 +209,8 @@ export function ChangeRequestDetails({
       },
       record,
     );
+  const cftApprovalCheck = hasCftMembersApprovalForStage(recordWithDrafts);
+  const canShowSubmitToLeader = canSubmitStage && cftApprovalCheck.approved;
 
   const currentStageMeta = WORKFLOW_STAGE_ORDER.find((s) => s.key === record.currentStage);
   const currentApproverLabel = getStageApproverLabel(
@@ -355,14 +358,18 @@ export function ChangeRequestDetails({
   ).filter((fk) => isFormVisible(fk));
   const currentFormIdx = FORM_SEQUENCE.indexOf(activeTab);
 
-  // Open directly on the active form when filling or reviewing a stage
+  // Open directly on the requested tab or active form/approval tab when user needs to act
   useEffect(() => {
-    if (
+    if (initialTab && initialTab !== 'overview') {
+      setActiveTab(initialTab);
+    } else if (
       recommendedTab !== 'approval' &&
       ((effectivePhase === 'FILLING' && canSubmitStage) ||
         (isUnderReview && roleCanApproveStage))
     ) {
       setActiveTab(recommendedTab);
+    } else if (isUnderReview && roleCanApproveStage && recommendedTab === 'approval') {
+      setActiveTab('approval');
     } else {
       setActiveTab('overview');
     }
@@ -504,56 +511,18 @@ export function ChangeRequestDetails({
       return;
     }
 
-    if (user.role === 'CFT') {
-      if (record.currentStage === 'FEASIBILITY') {
-        const approvedCft = (recordWithDrafts.form2.cftSignatures || []).filter(
-          (s) => s.signed && s.name.trim(),
-        ).length;
-        if (approvedCft < 6) {
-          setActiveTab('form2');
-          requestAnimationFrame(() => {
-            document
-              .getElementById('cft-members-approval-section')
-              ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          });
-          notifyError(
-            'Please select all 6 CFT Members and click Approve as CFT Members before submitting to the CFT Leader.',
-          );
-          return;
-        }
-      } else if (record.currentStage === 'RISK_ANALYSIS') {
-        const approvedCft = (recordWithDrafts.form3.cftSignatures || []).filter(
-          (s) => s.signed && s.name.trim(),
-        ).length;
-        if (approvedCft < 6) {
-          setActiveTab('form3');
-          requestAnimationFrame(() => {
-            document
-              .getElementById('cft-members-approval-section')
-              ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          });
-          notifyError(
-            'Please select all 6 CFT Members and click Approve as CFT Members before submitting to the CFT Leader.',
-          );
-          return;
-        }
-      } else if (record.currentStage === 'TIMING_PLAN') {
-        const selectedMembers = (recordWithDrafts.form4.cftMembers || []).filter((m) =>
-          m.trim(),
-        ).length;
-        if (!recordWithDrafts.form4.cftMembersApproved || selectedMembers < 6) {
-          setActiveTab('form4');
-          requestAnimationFrame(() => {
-            document
-              .getElementById('cft-members-approval-section')
-              ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          });
-          notifyError(
-            'Please select all 6 CFT Members and click Approve as CFT Members before submitting to the CFT Leader.',
-          );
-          return;
-        }
+    const cftCheck = hasCftMembersApprovalForStage(recordWithDrafts);
+    if (!cftCheck.approved) {
+      if (recommendedTab !== 'approval') {
+        setActiveTab(recommendedTab);
       }
+      requestAnimationFrame(() => {
+        document
+          .getElementById('cft-members-approval-section')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+      notifyError(cftCheck.reason);
+      return;
     }
 
     setSubmittingStage(true);
@@ -687,15 +656,17 @@ export function ChangeRequestDetails({
                 >
                   Open Form
                 </button>
-                <button
-                  type="button"
-                  disabled={submittingStage}
-                  onClick={handleStageSubmit}
-                  className="btn-primary"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>{submittingStage ? 'Submitting...' : 'Submit to CFT Leader'}</span>
-                </button>
+                {canShowSubmitToLeader && (
+                  <button
+                    type="button"
+                    disabled={submittingStage}
+                    onClick={handleStageSubmit}
+                    className="btn-primary"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>{submittingStage ? 'Submitting...' : 'Submit to CFT Leader'}</span>
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -1074,16 +1045,20 @@ export function ChangeRequestDetails({
               ) : effectivePhase === 'FILLING' ? (
                 <>
                   <p className="text-[15px] font-bold text-[#111113]">
-                    {canSubmitStage
-                      ? `Please fill ${currentStageMeta?.label} and submit it for approval`
-                      : record.currentStage === 'PCRF'
-                        ? `Waiting for ${record.createdBy} (Initiator) to update ${currentStageMeta?.label}`
-                        : `CFT Team is currently filling ${currentStageMeta?.label}`}
+                    {canShowSubmitToLeader
+                      ? `Ready to submit ${currentStageMeta?.label} to ${currentApproverLabel}`
+                      : canSubmitStage
+                        ? `Please fill ${currentStageMeta?.label} and record CFT Members approval`
+                        : record.currentStage === 'PCRF'
+                          ? `Waiting for ${record.createdBy} (Initiator) to update ${currentStageMeta?.label}`
+                          : `CFT Team is currently filling ${currentStageMeta?.label}`}
                   </p>
                   <p className="text-[13px] text-[#52525B]">
-                    {canSubmitStage
-                      ? `Fill in the required fields, then click "Submit to CFT Leader" when ready.`
-                      : `Once filled and submitted, it will move to ${currentApproverLabel} for approval.`}
+                    {canShowSubmitToLeader
+                      ? `CFT Members approval is recorded. Click "Submit to CFT Leader" when ready.`
+                      : canSubmitStage
+                        ? `Complete the form fields, select the approving CFT members, and click "Approve as CFT Members" to unlock submission to ${currentApproverLabel}.`
+                        : `Once filled and approved by CFT Members, it will move to ${currentApproverLabel} for approval.`}
                   </p>
                 </>
               ) : record.currentStage === 'CLOSURE' ? (
@@ -1128,7 +1103,7 @@ export function ChangeRequestDetails({
                       : `View ${currentStageMeta?.shortLabel}`}
                   </button>
                 )}
-                {effectivePhase === 'FILLING' && canSubmitStage && (
+                {effectivePhase === 'FILLING' && canShowSubmitToLeader && (
                   <button
                     type="button"
                     disabled={submittingStage}
@@ -1743,7 +1718,7 @@ export function ChangeRequestDetails({
             )}
             {effectivePhase === 'FILLING' &&
               activeTab === recommendedTab &&
-              canSubmitStage && (
+              canShowSubmitToLeader && (
                 <button
                   type="button"
                   disabled={submittingStage}

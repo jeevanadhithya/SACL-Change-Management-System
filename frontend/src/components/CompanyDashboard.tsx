@@ -29,6 +29,8 @@ import { EmptyState } from './ui/EmptyState';
 import { IndustrialImage } from './ui/IndustrialVisual';
 import type { PrintFormSelection } from './print/OfficialFormsPrintTemplates';
 import { useJQueryDynamicAlignment } from '../utils/jqueryDynamicAlign';
+import sakthiFacilityFoundryImg from '../assets/images/sakthi-facility-foundry.webp';
+import sakthiFacilityCncImg from '../assets/images/sakthi-facility-cnc.webp';
 
 interface CompanyDashboardProps {
   user: UserAccount;
@@ -140,11 +142,7 @@ export function CompanyDashboard({
     <div className="space-y-6">
       <section className="relative rounded-xl overflow-hidden bg-[#121417] border border-[#262626] shadow-sm ux-img-zoom">
         <IndustrialImage
-          src={
-            facilityScope === 'Foundry'
-              ? '/assets/images/sakthi-facility-foundry.jpg'
-              : '/assets/images/sakthi-facility-cnc.jpg'
-          }
+          src={facilityScope === 'Foundry' ? sakthiFacilityFoundryImg : sakthiFacilityCncImg}
           alt={`${companyName} manufacturing facility`}
           className="absolute inset-0 w-full h-full pointer-events-none"
           imgClassName="opacity-30"
