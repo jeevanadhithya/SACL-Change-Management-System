@@ -60,6 +60,7 @@ function computeInitials(name: string, custom?: string): string {
 
 export function ProfilePage({ user, onUpdateProfile, onChangePassword }: ProfilePageProps) {
   const isAdmin = user.role === 'ADMIN';
+  const isCompany = user.role === 'COMPANY';
   const [name, setName] = useState(user.name);
   const [email, setEmail] = useState(user.email);
   const [phone, setPhone] = useState(user.phone || '');
@@ -128,10 +129,16 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
     e.preventDefault();
 
     const errs: Record<string, string> = {};
-    if (name.trim().length < 2) errs.name = 'Enter a valid full name.';
+    if (name.trim().length < 2) {
+      errs.name = isCompany ? 'Enter a valid company name.' : 'Enter a valid full name.';
+    }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) errs.email = 'Enter a valid email address.';
-    if (!title.trim()) errs.title = 'Job title is required.';
-    if (!department.trim()) errs.department = 'Department is required.';
+    if (!title.trim()) {
+      errs.title = isCompany ? 'Portal scope / title is required.' : 'Job title is required.';
+    }
+    if (!department.trim()) {
+      errs.department = isCompany ? 'Division / unit is required.' : 'Department is required.';
+    }
 
     if (Object.keys(errs).length > 0) {
       setProfileErrors(errs);
@@ -217,8 +224,12 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Account Profile"
-        subtitle="Manage your Sakthi Auto MCMS display identity, plant details, and portal preferences"
+        title={isCompany ? 'Company Profile' : 'Account Profile'}
+        subtitle={
+          isCompany
+            ? 'Manage your company portal identity, facility scope, and notification preferences'
+            : 'Manage your Sakthi Auto MCMS display identity, plant details, and portal preferences'
+        }
       />
 
       {/* Top Profile Identity Header */}
@@ -297,10 +308,12 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
           <div className="surface-header flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-9 h-9 rounded-lg bg-[#FFF7ED] text-[#D97706] flex items-center justify-center shrink-0">
-                <User className="w-4 h-4" />
+                {isCompany ? <Building2 className="w-4 h-4" /> : <User className="w-4 h-4" />}
               </div>
               <div className="min-w-0">
-                <h3 className="text-sm font-bold text-[#222222]">Personal &amp; Work Profile</h3>
+                <h3 className="text-sm font-bold text-[#222222]">
+                  {isCompany ? 'Company Profile Details' : 'Personal & Work Profile'}
+                </h3>
               </div>
             </div>
           </div>
@@ -309,7 +322,7 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label htmlFor="profile-full-name" className="field-label">
-                  Full Name *
+                  {isCompany ? 'Company Name *' : 'Full Name *'}
                 </label>
                 <input
                   id="profile-full-name"
@@ -320,7 +333,7 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
                     setName(e.target.value);
                     clearProfileError('name');
                   }}
-                  placeholder="Enter your full name"
+                  placeholder={isCompany ? 'Enter company name' : 'Enter your full name'}
                   className={`field-input ${profileErrors.name ? 'border-[#DC2626]' : ''}`}
                 />
                 {profileErrors.name && (
@@ -332,7 +345,7 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
 
               <div>
                 <label htmlFor="profile-email" className="field-label">
-                  Work Email Address *
+                  {isCompany ? 'Company Contact Email *' : 'Work Email Address *'}
                 </label>
                 <input
                   id="profile-email"
@@ -343,7 +356,7 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
                     setEmail(e.target.value);
                     clearProfileError('email');
                   }}
-                  placeholder="name@sakthiauto.com"
+                  placeholder={isCompany ? 'sqa@company.com' : 'name@sakthiauto.com'}
                   className={`field-input ${profileErrors.email ? 'border-[#DC2626]' : ''}`}
                 />
                 {profileErrors.email && (
@@ -355,7 +368,7 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
 
               <div>
                 <label htmlFor="profile-phone" className="field-label">
-                  Phone / Mobile Number
+                  {isCompany ? 'Company Phone / Contact' : 'Phone / Mobile Number'}
                 </label>
                 <input
                   id="profile-phone"
@@ -369,7 +382,9 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
 
               <div>
                 <label htmlFor="profile-initials" className="field-label">
-                  Avatar Monogram Initials (up to 3 chars)
+                  {isCompany
+                    ? 'Company Monogram Initials (up to 3 chars)'
+                    : 'Avatar Monogram Initials (up to 3 chars)'}
                 </label>
                 <input
                   id="profile-initials"
@@ -381,14 +396,14 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
                       e.target.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 3),
                     )
                   }
-                  placeholder="e.g., RK"
+                  placeholder={isCompany ? 'e.g., AL' : 'e.g., RK'}
                   className="field-input font-mono uppercase"
                 />
               </div>
 
               <div>
                 <label htmlFor="profile-title" className="field-label">
-                  Designation / Job Title *
+                  {isCompany ? 'Portal Scope / Title *' : 'Designation / Job Title *'}
                 </label>
                 <input
                   id="profile-title"
@@ -399,7 +414,11 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
                     setTitle(e.target.value);
                     clearProfileError('title');
                   }}
-                  placeholder="e.g., Senior Process Engineer"
+                  placeholder={
+                    isCompany
+                      ? 'e.g., Commercial Vehicles — Company Portal'
+                      : 'e.g., Senior Process Engineer'
+                  }
                   className={`field-input ${profileErrors.title ? 'border-[#DC2626]' : ''}`}
                 />
                 {profileErrors.title && (
@@ -411,7 +430,7 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
 
               <div>
                 <label htmlFor="profile-department" className="field-label">
-                  Department *
+                  {isCompany ? 'Division / Unit *' : 'Department *'}
                 </label>
                 <input
                   id="profile-department"
@@ -422,7 +441,7 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
                     setDepartment(e.target.value);
                     clearProfileError('department');
                   }}
-                  placeholder="e.g., Machine Shop"
+                  placeholder={isCompany ? 'e.g., Commercial Vehicles Division' : 'e.g., Machine Shop'}
                   className={`field-input ${profileErrors.department ? 'border-[#DC2626]' : ''}`}
                 />
                 {profileErrors.department && (
@@ -434,7 +453,7 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
 
               <div>
                 <label htmlFor="profile-facility" className="field-label">
-                  Primary Facility
+                  {isCompany ? 'Supplied Facility Scope' : 'Primary Facility'}
                 </label>
                 <Select
                   id="profile-facility"
@@ -452,14 +471,16 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
 
               <div>
                 <label htmlFor="profile-location" className="field-label">
-                  Plant / Office Location
+                  {isCompany ? 'Company Location / Plant' : 'Plant / Office Location'}
                 </label>
                 <input
                   id="profile-location"
                   type="text"
                   value={plantLocation}
                   onChange={(e) => setPlantLocation(e.target.value)}
-                  placeholder="e.g., Pollachi Machine Shop Unit I, TN"
+                  placeholder={
+                    isCompany ? 'e.g., Ennore / Hosur, Tamil Nadu' : 'e.g., Pollachi Machine Shop Unit I, TN'
+                  }
                   className="field-input"
                 />
               </div>
@@ -467,7 +488,7 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
 
             <div>
               <label htmlFor="profile-bio" className="field-label">
-                Role Scope &amp; Engineering Notes
+                {isCompany ? 'Company Notes & Supply Scope' : 'Role Scope & Engineering Notes'}
               </label>
               <textarea
                 id="profile-bio"
@@ -475,7 +496,11 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
                 maxLength={500}
                 value={bio}
                 onChange={(e) => setBio(e.target.value)}
-                placeholder="Describe your manufacturing area, CFT responsibilities, or approval scope..."
+                placeholder={
+                  isCompany
+                    ? 'Describe supplied product lines, quality expectations, or portal coordination notes...'
+                    : 'Describe your manufacturing area, CFT responsibilities, or approval scope...'
+                }
                 className="field-textarea resize-none"
               />
               <p className="text-[11px] text-[#606770] mt-2 text-right font-mono tabular-nums">
@@ -628,7 +653,7 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
             <dl className="divide-y divide-[#E5E7EB] text-xs">
               <div className="px-6 py-4 flex items-center justify-between gap-4">
                 <dt className="text-[#606770]">
-                  {user.role === 'COMPANY' ? 'Account ID' : 'Employee ID'}
+                  {isCompany ? 'Company Login ID' : 'Employee ID'}
                 </dt>
                 <dd className="font-mono font-bold text-[#222222]">{user.employeeId}</dd>
               </div>

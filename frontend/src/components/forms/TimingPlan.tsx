@@ -9,6 +9,8 @@ interface TimingPlanProps {
   currentUser?: UserAccount;
   currentStage?: WorkflowStageKey;
   overallStatus?: string;
+  facility?: string;
+  department?: string;
   reviewers?: ReviewerRecord[];
   saving: boolean;
   readOnly?: boolean;
@@ -83,6 +85,8 @@ export function TimingPlan({
   data,
   currentStage,
   overallStatus,
+  facility,
+  department,
   reviewers = [],
   saving,
   readOnly = false,
@@ -645,6 +649,8 @@ export function TimingPlan({
               approved={Boolean(form.cftMembersApproved)}
               approvedDate={form.cftMembersApprovedDate || ''}
               reviewers={reviewers}
+              facility={facility}
+              department={department}
               readOnly={readOnly}
               onChange={(members, approved, approvedDate) =>
                 setForm((prev) => ({

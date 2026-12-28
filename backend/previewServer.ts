@@ -153,12 +153,31 @@ function loadDatabase(): DatabaseSchema {
         Boolean(matchedSeed) &&
         u.id.startsWith('u-init-') &&
         legacyInitiatorPlaceholders.has((u.name || '').trim());
+      const legacyCompanyHolderNames = new Set([
+        'A. Deshmukh',
+        'S. Kulkarni',
+        'R. Verma',
+        'V. Subramanian',
+      ]);
+      const shouldRefreshCompanyIdentity =
+        Boolean(matchedSeed) &&
+        u.id.startsWith('u-comp-') &&
+        legacyCompanyHolderNames.has((u.name || '').trim());
       users.push({
         ...(matchedSeed || {}),
         ...u,
         ...(shouldRefreshInitiatorIdentity && matchedSeed
           ? {
               name: matchedSeed.name,
+              avatarInitials: matchedSeed.avatarInitials,
+            }
+          : {}),
+        ...(shouldRefreshCompanyIdentity && matchedSeed
+          ? {
+              name: matchedSeed.name,
+              title: matchedSeed.title,
+              department: matchedSeed.department,
+              bio: matchedSeed.bio,
               avatarInitials: matchedSeed.avatarInitials,
             }
           : {}),
@@ -244,9 +263,23 @@ function loadDatabase(): DatabaseSchema {
       };
     });
 
+    const seenIds = new Set<string>();
+    const seenNos = new Set<string>();
+    const dedupedPcrfs = pcrfs.filter((p) => {
+      const idKey = String(p.id || '').trim();
+      const noKey = String(p.pcrfNo || '').trim().toUpperCase();
+      if ((idKey && seenIds.has(idKey)) || (noKey && seenNos.has(noKey))) {
+        migrated = true;
+        return false;
+      }
+      if (idKey) seenIds.add(idKey);
+      if (noKey) seenNos.add(noKey);
+      return true;
+    });
+
     for (const seedPcrf of initial.pcrfs) {
-      if (!pcrfs.some((p) => p.id === seedPcrf.id)) {
-        pcrfs.push(seedPcrf);
+      if (!dedupedPcrfs.some((p) => p.id === seedPcrf.id)) {
+        dedupedPcrfs.push(seedPcrf);
         migrated = true;
       }
     }
@@ -278,7 +311,7 @@ function loadDatabase(): DatabaseSchema {
         existingDepts.length > 0 && !hasLegacyDepts ? existingDepts : initial.departments,
       customers: Array.isArray(parsed.customers) ? parsed.customers : [],
       parts,
-      pcrfs,
+      pcrfs: dedupedPcrfs,
       notifications,
       auditLogs,
     };
@@ -410,11 +443,16 @@ function createCompanyAccountInDb(
   },
 ): { ok: true; user: UserAccount } | { ok: false; error: string } {
   const rawLogin = (payload.username || payload.employeeId || '').trim();
-  const fullName = (payload.name || '').trim();
+  const fullName = (payload.name || (company ? company.name : '')).trim();
   const rawPassword = (payload.password || '').trim();
 
   if (!rawLogin || !fullName) {
-    return { ok: false, error: 'Username / Employee ID and Full Name are required.' };
+    return {
+      ok: false,
+      error: company
+        ? 'Username / Login ID and Company Display Name are required.'
+        : 'Username / Employee ID and Full Name are required.',
+    };
   }
   if (!rawPassword || rawPassword.length < 4) {
     return { ok: false, error: 'Password must be at least 4 characters long.' };
@@ -461,7 +499,7 @@ function createCompanyAccountInDb(
     role,
     changeAccess: normalizeChangeAccess(payload.changeAccess),
     department: payload.department?.trim() || (company ? company.unitName : 'Casting Process'),
-    title: payload.title?.trim() || (company ? `${company.code} Company Login` : 'Process Owner'),
+    title: payload.title?.trim() || (company ? `${company.code} Company Portal` : 'Process Owner'),
     facility: payload.facility || mapFacilityFromCompany(company?.facilityType),
     companyId: company?.id ?? null,
     companyCode: company?.code ?? null,
@@ -1082,12 +1120,12 @@ async function startServer() {
 
     // Company Login Account is required when a new company is added
     const login = (body.initialAccount?.username || '').trim().toUpperCase();
-    const holderName = (body.initialAccount?.name || '').trim();
+    const holderName = (body.initialAccount?.name || body.name || '').trim();
     const cleanPassword = (body.initialAccount?.password || '').trim();
 
     if (!login || !holderName || !cleanPassword) {
       res.status(400).json({
-        error: 'Company Login Username, Account Holder Name, and Password are required when adding a company.',
+        error: 'Company Login Username, Company Display Name, and Password are required when adding a company.',
       });
       return;
     }
@@ -1712,6 +1750,7 @@ async function startServer() {
     (req: AuthenticatedRequest, res) => {
       const db = loadDatabase();
       const body = req.body as {
+        clientSubmissionId?: string;
         companyId?: string;
         companyName?: string;
         title?: string;
@@ -1807,13 +1846,41 @@ async function startServer() {
           ? rawMatchedPart
           : undefined;
 
+      const submissionId = String(body.clientSubmissionId || '').trim();
+      const actorEmpId = req.authUser!.employeeId;
+      const incomingTitle = (body.title || '').trim().toLowerCase();
+      const incomingPartNo = body.partNo.trim().toUpperCase();
+      const incomingReason = body.reasonForChange.trim().toLowerCase();
+
+      const existingDuplicate = db.pcrfs.find((existing) => {
+        const storedSubId = (existing as ChangeRequestRecord & { clientSubmissionId?: string })
+          .clientSubmissionId;
+        if (submissionId && storedSubId === submissionId) {
+          return true;
+        }
+        const sameActor =
+          String(existing.createdByEmployeeId || '').toUpperCase() === actorEmpId.toUpperCase();
+        const samePart =
+          String(existing.form1?.partNo || '').trim().toUpperCase() === incomingPartNo;
+        const sameReason =
+          String(existing.form1?.reasonForChange || '').trim().toLowerCase() === incomingReason;
+        const sameTitle =
+          !incomingTitle || String(existing.title || '').trim().toLowerCase() === incomingTitle;
+        const createdMs = Number(String(existing.id || '').split('-')[1] || 0);
+        const withinRecentWindow = createdMs > 0 && Date.now() - createdMs < 60_000;
+        return sameActor && samePart && sameReason && sameTitle && withinRecentWindow;
+      });
+      if (existingDuplicate) {
+        res.status(200).json({ pcrf: existingDuplicate });
+        return;
+      }
+
       const pcrfNo = generateChangeRequestNumber(
         body.partNo,
         db.pcrfs.map((p) => p.pcrfNo),
         1,
       );
       const actorName = req.authUser!.name;
-      const actorEmpId = req.authUser!.employeeId;
       const actorRole = req.authUser!.role;
 
       const firstRow =
@@ -1826,8 +1893,9 @@ async function startServer() {
           : firstRow.particulars?.trim() || ''
         : body.particulars?.trim() || '';
 
+      const uniqueSuffix = Math.random().toString(36).slice(2, 7);
       const newRecord = createBlankChangeRequest({
-        id: `pcrf-${Date.now()}`,
+        id: `pcrf-${Date.now()}-${uniqueSuffix}`,
         pcrfNo,
         companyId: company?.id,
         companyName:
@@ -1868,12 +1936,17 @@ async function startServer() {
         forwardedTo: body.forwardedTo,
       });
 
+      if (submissionId) {
+        (newRecord as ChangeRequestRecord & { clientSubmissionId?: string }).clientSubmissionId =
+          submissionId;
+      }
+
       const approverLabel = getStageApproverLabel('PCRF', newRecord.form1.facilityScope);
       const cleanCustomer = String(newRecord.form1.customer || '').replace(/\.+$/, '').trim();
       db.pcrfs.unshift(newRecord);
       db.notifications.unshift(
         {
-          id: `notif-${Date.now()}`,
+          id: `notif-${Date.now()}-${uniqueSuffix}a`,
           type: 'Approval Required',
           title: `Form 1 Needs ${approverLabel.replace(/\s+Leader$/i, '')} Approval`,
           message: `${newRecord.title} (${cleanCustomer}) · By ${actorName}`,
@@ -1884,7 +1957,7 @@ async function startServer() {
           read: false,
         },
         {
-          id: `notif-${Date.now() + 1}`,
+          id: `notif-${Date.now() + 1}-${uniqueSuffix}b`,
           type: 'New Change Request',
           title: 'New Change Request Raised',
           message: `${newRecord.title} (${cleanCustomer}) · Waiting for ${approverLabel}`,
@@ -1896,7 +1969,7 @@ async function startServer() {
         },
       );
       db.auditLogs.unshift({
-        id: `al-${Date.now()}`,
+        id: `al-${Date.now()}-${uniqueSuffix}`,
         timestamp: new Date().toISOString(),
         actorId: actorEmpId,
         actorName,

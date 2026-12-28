@@ -15,7 +15,7 @@ export function getStatusColor(status: string): string {
     case 'IN_PROGRESS':
     case 'In Review':
     case 'In Implementation':
-      return 'text-[#2563EB]';
+      return 'text-[#D97706]';
     case 'Critical':
     case 'HIGH':
     case 'H':

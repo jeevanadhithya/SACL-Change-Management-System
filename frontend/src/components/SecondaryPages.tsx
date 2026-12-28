@@ -4,6 +4,8 @@ import {
   Building2,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ClipboardList,
   Download,
   Eye,
@@ -22,6 +24,7 @@ import {
   SlidersHorizontal,
   UserPlus,
   Users,
+  X,
 } from 'lucide-react';
 import type { CreateCompanyPayload } from '../api/client';
 import type {
@@ -101,13 +104,15 @@ import {
   canUserSubmitStageForApproval,
   createEmptyOfficialFormTemplate,
   formatNotificationForDisplay,
+  getAvailableFormsForDocumentCenter,
   getChangeAccessLabel,
+  getDocumentRecordDate,
   getEffectiveStagePhase,
   getStageApproverLabel,
   isRecordPendingApprovalForUser,
+  matchesDocumentDateFilter,
   normalizeChangeAccess,
   partBelongsToCompany,
-  WORKFLOW_STAGE_ORDER,
 } from '../utils/workflow';
 
 const FORM_CARDS: Array<{
@@ -1051,12 +1056,21 @@ export function DocumentCenterPage({
   onPrintForm: (pcrfId: string, formKey: PrintFormSelection) => void;
 }) {
   const [search, setSearch] = useState('');
+  const [selectedDate, setSelectedDate] = useState('');
   const [notViewedOnly, setNotViewedOnly] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'IN_PROGRESS' | 'CLOSED' | 'REJECTED'>(
     'ALL',
   );
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({});
+
+  function toggleCardExpanded(id: string) {
+    setExpandedCards((prev) => ({
+      ...prev,
+      [id]: !prev[id],
+    }));
+  }
 
   async function handleDownload(record: ChangeRequestRecord, formKey: PrintFormSelection) {
     const key = `${record.id}:${formKey}`;
@@ -1066,11 +1080,11 @@ export function DocumentCenterPage({
       await downloadOfficialFormDocument({ record, formKey });
       notifySuccess(
         formKey === 'complete'
-          ? `Downloaded complete Change Process Report for ${record.pcrfNo}.`
-          : `Downloaded ${formKey.toUpperCase()} for ${record.pcrfNo} with dynamic alignment.`,
+          ? `Downloaded complete Change Process Report (PDF) for ${record.pcrfNo}.`
+          : `Downloaded ${formKey.toUpperCase()} PDF for ${record.pcrfNo}.`,
       );
     } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Download failed.');
+      notifyError(err instanceof Error ? err.message : 'PDF download failed.');
     } finally {
       setDownloadingId(null);
     }
@@ -1086,6 +1100,7 @@ export function DocumentCenterPage({
     const q = search.trim().toLowerCase();
     return pcrfs.filter((p) => {
       if (notViewedOnly && viewedSet.has(p.id)) return false;
+      if (!matchesDocumentDateFilter(p, selectedDate)) return false;
       if (
         statusFilter === 'IN_PROGRESS' &&
         (p.overallStatus === 'Closed' || p.overallStatus === 'Rejected')
@@ -1103,7 +1118,26 @@ export function DocumentCenterPage({
         p.form1.customer.toLowerCase().includes(q)
       );
     });
-  }, [pcrfs, search, statusFilter, notViewedOnly, viewedSet]);
+  }, [pcrfs, search, selectedDate, statusFilter, notViewedOnly, viewedSet]);
+
+  const hasAnyFilter =
+    search.trim() !== '' || selectedDate !== '' || notViewedOnly || statusFilter !== 'ALL';
+
+  function formatRecordDateLabel(record: ChangeRequestRecord): string {
+    const isoDate = getDocumentRecordDate(record);
+    if (!isoDate) return '';
+    try {
+      const parsed = new Date(`${isoDate}T00:00:00`);
+      if (Number.isNaN(parsed.getTime())) return isoDate;
+      return parsed.toLocaleDateString('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      });
+    } catch {
+      return isoDate;
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -1124,6 +1158,33 @@ export function DocumentCenterPage({
               placeholder="Search PCRF No., part number, or customer..."
               className="field-input !pl-10"
             />
+          </div>
+
+          <div
+            className={`inline-flex items-center gap-2 h-10 px-3 rounded-lg border transition-colors shrink-0 ${
+              selectedDate
+                ? 'bg-[#FFF7ED] border-[#F28C00]'
+                : 'bg-white border-[#D1D5DB] hover:border-[#171717]'
+            }`}
+          >
+            <span className="text-xs font-semibold text-[#606770] whitespace-nowrap">Date</span>
+            <input
+              type="date"
+              aria-label="Filter documents by date"
+              value={selectedDate}
+              onChange={(e) => setSelectedDate(e.target.value)}
+              className="text-xs font-mono text-[#222222] bg-transparent focus:outline-none cursor-pointer"
+            />
+            {selectedDate && (
+              <button
+                type="button"
+                aria-label="Clear date filter"
+                onClick={() => setSelectedDate('')}
+                className="text-[#606770] hover:text-[#222222] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
           <AppTooltip
@@ -1174,11 +1235,12 @@ export function DocumentCenterPage({
             )}
           </button>
 
-          {(search.trim() !== '' || notViewedOnly || statusFilter !== 'ALL') && (
+          {hasAnyFilter && (
             <button
               type="button"
               onClick={() => {
                 setSearch('');
+                setSelectedDate('');
                 setNotViewedOnly(false);
                 setStatusFilter('ALL');
               }}
@@ -1220,7 +1282,13 @@ export function DocumentCenterPage({
         )}
       </div>
 
-      <div className="space-y-4">
+      <div
+        className={
+          filteredPcrfs.length === 0
+            ? ''
+            : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-start'
+        }
+      >
         {filteredPcrfs.length === 0 ? (
           <div className="surface-card">
             <EmptyState
@@ -1229,15 +1297,16 @@ export function DocumentCenterPage({
               description={
                 pcrfs.length === 0
                   ? 'Change request forms and supporting documents will appear here once a change request is raised.'
-                  : 'No change requests match your current search or status filter.'
+                  : 'No change requests match your current search, date, or status filter.'
               }
               action={
                 pcrfs.length > 0 &&
-                (search.trim() !== '' || notViewedOnly || statusFilter !== 'ALL') && (
+                hasAnyFilter && (
                   <button
                     type="button"
                     onClick={() => {
                       setSearch('');
+                      setSelectedDate('');
                       setNotViewedOnly(false);
                       setStatusFilter('ALL');
                     }}
@@ -1251,335 +1320,165 @@ export function DocumentCenterPage({
             />
           </div>
         ) : (
-          filteredPcrfs.map((p) => (
-            <div key={p.id} className="surface-card p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E5E7EB] pb-4">
-                <div className="space-y-1 min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    {!viewedSet.has(p.id) && (
-                      <span
-                        title="Not Viewed"
-                        className="w-2 h-2 rounded-full bg-[#F28C00] shrink-0"
-                      />
-                    )}
-                    <span className="font-mono text-xs font-bold text-[#D97706] tabular-nums">
-                      {p.pcrfNo}
-                    </span>
-                    <span className="text-[#D1D5DB]">·</span>
-                    <span className="text-xs text-[#606770]">{p.form1.department}</span>
-                  </div>
-                  <h3 className="text-sm font-bold text-[#222222]">
-                    {p.form1.partName} (<span className="font-mono">{p.form1.partNo}</span>) —{' '}
-                    {p.form1.customer}
-                  </h3>
-                </div>
-                <div className="flex flex-wrap items-center gap-3">
-                  <StatusText status={p.overallStatus} />
-                  {p.overallStatus === 'Closed' && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={downloadingId !== null}
-                        onClick={() => handleDownload(p, 'complete')}
-                        className="btn-secondary whitespace-nowrap shrink-0"
-                      >
-                        <Download className="w-4 h-4" />
-                        <span>
-                          {downloadingId === `${p.id}:complete`
-                            ? 'Downloading...'
-                            : 'Download Full Report'}
+          filteredPcrfs.map((p) => {
+            const docDateLabel = formatRecordDateLabel(p);
+            const availableForms = getAvailableFormsForDocumentCenter(p);
+            const isExpanded = Boolean(expandedCards[p.id]);
+            const availableLabel =
+              availableForms.length === 0
+                ? 'No approved forms yet'
+                : availableForms.length === 7
+                  ? 'All 7 Forms Available'
+                  : `${availableForms.length} Form${availableForms.length === 1 ? '' : 's'} Available`;
+
+            return (
+              <div key={p.id} className="surface-card overflow-hidden">
+                <button
+                  type="button"
+                  aria-expanded={isExpanded}
+                  onClick={() => toggleCardExpanded(p.id)}
+                  className="w-full text-left p-4 space-y-3 hover:bg-[#FAFAFA] transition-colors cursor-pointer"
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        {!viewedSet.has(p.id) && (
+                          <span
+                            title="Not Viewed"
+                            className="w-2 h-2 rounded-full bg-[#F28C00] shrink-0"
+                          />
+                        )}
+                        <span className="font-mono text-xs font-bold text-[#D97706] tabular-nums truncate">
+                          {p.pcrfNo}
                         </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onPrintForm(p.id, 'complete')}
-                        className="btn-primary whitespace-nowrap shrink-0"
-                      >
-                        <Printer className="w-4 h-4" />
-                        <span>Print Full Report</span>
-                      </button>
+                      </div>
+                      <StatusText status={p.overallStatus} />
                     </div>
-                  )}
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-2 text-xs text-[#606770]">
-                {FORM_CARDS.map((fc) => {
-                  const stageKeyMap: Record<FormIdentifier, string> = {
-                    form1: 'PCRF',
-                    form2: 'FEASIBILITY',
-                    form3: 'RISK_ANALYSIS',
-                    form5: 'CHANGE_CHECKLIST',
-                    form4: 'TIMING_PLAN',
-                    form6: 'PTR',
-                    form7: 'PPAP',
-                  };
-                  const isApproved =
-                    p.overallStatus === 'Closed' ||
-                    Boolean(
-                      p.workflow?.some(
-                        (w) => w.key === stageKeyMap[fc.formKey] && w.status === 'COMPLETED',
-                      ),
-                    );
-                  const isDownloadingThis = downloadingId === `${p.id}:${fc.formKey}`;
-                  return isApproved ? (
-                    <div
-                      key={fc.formKey}
-                      className="inline-flex items-stretch rounded-md border border-[#86EFAC] bg-[#F0FDF4] overflow-hidden shrink-0"
-                    >
-                      <AppTooltip content={`Print Form ${fc.stageNo}: ${fc.title}`} side="top">
-                        <button
-                          type="button"
-                          onClick={() => onPrintForm(p.id, fc.formKey)}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 font-mono text-[11px] text-[#166534] hover:bg-[#DCFCE7] cursor-pointer transition-colors whitespace-nowrap"
-                        >
-                          <Printer className="w-3.5 h-3.5 text-[#16A34A]" />
-                          <span>{fc.code}</span>
-                        </button>
-                      </AppTooltip>
-                      <AppTooltip
-                        content={`Download Form ${fc.stageNo}: ${fc.title} (Dynamic Alignment)`}
-                        side="top"
-                      >
-                        <button
-                          type="button"
-                          aria-label={`Download ${fc.code}`}
-                          disabled={downloadingId !== null}
-                          onClick={() => handleDownload(p, fc.formKey)}
-                          className="inline-flex items-center justify-center px-2 py-1.5 border-l border-[#86EFAC] text-[#15803D] hover:bg-[#DCFCE7] disabled:opacity-50 cursor-pointer transition-colors"
-                        >
-                          <Download className={`w-3.5 h-3.5 ${isDownloadingThis ? 'animate-pulse' : ''}`} />
-                        </button>
-                      </AppTooltip>
-                    </div>
-                  ) : (
-                    <AppTooltip
-                      key={fc.formKey}
-                      content={`Form ${fc.stageNo}: ${fc.title} (Print & download unlock after approval)`}
-                      side="top"
-                    >
-                      <button
-                        type="button"
-                        disabled
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border font-mono text-[11px] whitespace-nowrap shrink-0 bg-[#F8FAFC] border-[#E2E8F0] text-[#94A3B8] cursor-not-allowed opacity-70"
-                      >
-                        <FileText className="w-3.5 h-3.5 text-[#94A3B8]" />
-                        <span>{fc.code}</span>
-                      </button>
-                    </AppTooltip>
-                  );
-                })}
-              </div>
-            </div>
-          ))
-        )}
-      </div>
-    </div>
-  );
-}
-
-/* ==========================================================================
-   5. Reports & Analytics
-   ========================================================================== */
-
-export function ReportsAnalyticsPage({ pcrfs }: { pcrfs: ChangeRequestRecord[] }) {
-  const [deptFilter, setDeptFilter] = useState('ALL');
-  const [facilityFilter, setFacilityFilter] = useState('ALL');
-  const [typeFilter, setTypeFilter] = useState('ALL');
-  const [filtersOpen, setFiltersOpen] = useState(false);
-
-  const departments = useMemo(
-    () => Array.from(new Set(pcrfs.map((p) => p.form1.department).filter(Boolean))).sort(),
-    [pcrfs],
-  );
-  const facilities = useMemo(
-    () => Array.from(new Set(pcrfs.map((p) => p.form1.facilityScope).filter(Boolean))).sort(),
-    [pcrfs],
-  );
-
-  const filtered = useMemo(
-    () =>
-      pcrfs.filter((p) => {
-        if (deptFilter !== 'ALL' && p.form1.department !== deptFilter) return false;
-        if (facilityFilter !== 'ALL' && p.form1.facilityScope !== facilityFilter) return false;
-        if (typeFilter !== 'ALL' && p.form1.changeType !== typeFilter) return false;
-        return true;
-      }),
-    [pcrfs, deptFilter, facilityFilter, typeFilter],
-  );
-
-  const activeFilterCount = [
-    deptFilter !== 'ALL',
-    facilityFilter !== 'ALL',
-    typeFilter !== 'ALL',
-  ].filter(Boolean).length;
-  const hasFilters = activeFilterCount > 0;
-  const ptrCompleted = filtered.filter((p) => p.form6.ptr1.sampleStatus === 'OK').length;
-  const ppapCompleted = filtered.filter((p) => p.form7.submissionStatus === 'Yes').length;
-  const closed = filtered.filter((p) => p.overallStatus === 'Closed').length;
-
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Reports"
-        subtitle="MCMS throughput, validation progress, and workflow stage distribution"
-        actions={
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              aria-expanded={filtersOpen}
-              onClick={() => setFiltersOpen((prev) => !prev)}
-              className={`inline-flex items-center gap-2 h-10 px-3.5 rounded-lg text-xs font-semibold border cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
-                filtersOpen || hasFilters
-                  ? 'bg-[#FFF7ED] text-[#D97706] border-[#F28C00]'
-                  : 'bg-white text-[#222222] border-[#D1D5DB] hover:border-[#171717]'
-              }`}
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>Filters</span>
-              {activeFilterCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded bg-[#F28C00] text-white text-[10px] font-mono tabular-nums">
-                  {activeFilterCount}
-                </span>
-              )}
-            </button>
-            {hasFilters && (
-              <button
-                type="button"
-                onClick={() => {
-                  setDeptFilter('ALL');
-                  setFacilityFilter('ALL');
-                  setTypeFilter('ALL');
-                }}
-                className="btn-secondary h-10 text-xs whitespace-nowrap shrink-0"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Clear</span>
-              </button>
-            )}
-          </div>
-        }
-      />
-
-      {filtersOpen && (
-        <div className="surface-card p-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <Select
-            aria-label="Filter analytics by department"
-            value={deptFilter}
-            onChange={(e) => setDeptFilter(e.target.value)}
-            className="h-10 px-3.5 text-xs font-semibold text-[#222222] border border-[#D1D5DB] rounded-lg bg-white hover:border-[#606770]"
-          >
-            <option value="ALL">All Departments</option>
-            {departments.map((d) => (
-              <option key={d} value={d}>
-                {d}
-              </option>
-            ))}
-          </Select>
-
-          <Select
-            aria-label="Filter analytics by facility"
-            value={facilityFilter}
-            onChange={(e) => setFacilityFilter(e.target.value)}
-            className="h-10 px-3.5 text-xs font-semibold text-[#222222] border border-[#D1D5DB] rounded-lg bg-white hover:border-[#606770]"
-          >
-            <option value="ALL">All Facilities</option>
-            {facilities.map((f) => (
-              <option key={f} value={f}>
-                {f}
-              </option>
-            ))}
-          </Select>
-
-          <Select
-            aria-label="Filter analytics by change type"
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value)}
-            className="h-10 px-3.5 text-xs font-semibold text-[#222222] border border-[#D1D5DB] rounded-lg bg-white hover:border-[#606770]"
-          >
-            <option value="ALL">All Change Types</option>
-            <option value="Process">Process Change</option>
-            <option value="Product">Product Change</option>
-            <option value="Design">Design Change</option>
-          </Select>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 ux-stagger">
-        <div className="group surface-card-interactive p-5">
-          <div className="flex items-start justify-between gap-3">
-            <p className="text-xs font-semibold text-[#606770]">Filtered PCRFs</p>
-            <IconTile icon={FileText} tone="neutral" size="sm" />
-          </div>
-          <p className="kpi-value text-[#222222] mt-3 tabular-nums">{filtered.length}</p>
-        </div>
-        <div className="group surface-card-interactive p-5">
-          <div className="flex items-start justify-between gap-3">
-            <p className="text-xs font-semibold text-[#606770]">PTR 1+ Passed</p>
-            <IconTile icon={ClipboardList} tone="orange" size="sm" />
-          </div>
-          <p className="kpi-value text-[#D97706] mt-3 tabular-nums">{ptrCompleted}</p>
-        </div>
-        <div className="group surface-card-interactive p-5">
-          <div className="flex items-start justify-between gap-3">
-            <p className="text-xs font-semibold text-[#606770]">PPAP Submitted</p>
-            <IconTile icon={ShieldCheck} tone="blue" size="sm" />
-          </div>
-          <p className="kpi-value text-[#222222] mt-3 tabular-nums">{ppapCompleted}</p>
-        </div>
-        <div className="group surface-card-interactive p-5">
-          <div className="flex items-start justify-between gap-3">
-            <p className="text-xs font-semibold text-[#606770]">Closure Rate</p>
-            <IconTile icon={CheckCircle2} tone="green" size="sm" />
-          </div>
-          <p className="kpi-value text-[#16A34A] mt-3 tabular-nums">
-            {filtered.length ? Math.round((closed / filtered.length) * 100) : 0}%
-          </p>
-        </div>
-      </div>
-
-      <div className="surface-card p-6 space-y-6">
-        <div className="flex items-center justify-between gap-4 pb-3 border-b border-[#E5E7EB]">
-          <h3 className="text-sm font-bold text-[#222222]">Stage Distribution Breakdown</h3>
-          <span className="text-xs text-[#606770] tabular-nums">
-            {filtered.length} {filtered.length === 1 ? 'request' : 'requests'}
-          </span>
-        </div>
-
-        {filtered.length === 0 ? (
-          <EmptyState
-            compact
-            icon={FileText}
-            title="No Matching Requests"
-            description="No change requests match the selected department, facility, or change type filters."
-          />
-        ) : (
-          <div className="space-y-4">
-            {WORKFLOW_STAGE_ORDER.map((st) => {
-              const cnt = filtered.filter((p) => p.currentStage === st.key).length;
-              const pct = filtered.length ? Math.round((cnt / filtered.length) * 100) : 0;
-              return (
-                <div key={st.key} className="grid grid-cols-12 items-center gap-4 text-xs">
-                  <span className="col-span-5 sm:col-span-4 font-semibold text-[#222222] truncate">
-                    {st.label}
-                  </span>
-                  <div className="col-span-5 sm:col-span-6 h-2 bg-[#F5F6F7] rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-[#F28C00] rounded-full transition-all"
-                      style={{ width: `${pct}%` }}
-                    />
+                    <h3 className="text-sm font-bold text-[#222222] leading-snug line-clamp-2">
+                      {p.form1.partName}
+                    </h3>
+                    <p className="text-xs text-[#606770] truncate">
+                      <span className="font-mono">{p.form1.partNo}</span> · {p.form1.customer}
+                    </p>
+                    <p className="text-[11px] text-[#606770] truncate">
+                      {p.form1.department}
+                      {docDateLabel ? (
+                        <>
+                          {' · '}
+                          <span className="font-mono tabular-nums">{docDateLabel}</span>
+                        </>
+                      ) : null}
+                    </p>
                   </div>
-                  <span className="col-span-2 text-right font-mono font-bold text-[#222222] tabular-nums">
-                    {cnt} ({pct}%)
-                  </span>
-                </div>
-              );
-            })}
-          </div>
+
+                  <div className="pt-2.5 border-t border-[#E5E7EB] flex items-center justify-between gap-2">
+                    <span
+                      className={`text-xs font-semibold ${
+                        availableForms.length > 0 ? 'text-[#166534]' : 'text-[#606770]'
+                      }`}
+                    >
+                      {availableLabel}
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#52525B] shrink-0">
+                      <span>{isExpanded ? 'Hide Forms' : 'View Forms'}</span>
+                      {isExpanded ? (
+                        <ChevronUp className="w-4 h-4 text-[#F28C00]" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4 text-[#606770]" />
+                      )}
+                    </span>
+                  </div>
+                </button>
+
+                {isExpanded && (
+                  <div className="px-4 pb-4 pt-3 border-t border-[#E5E7EB] bg-[#FAFAFA] space-y-2.5">
+                    {availableForms.length === 0 ? (
+                      <p className="text-xs text-[#606770] py-1">
+                        No approved forms are available to print or download yet. Forms appear here once approved.
+                      </p>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {availableForms.map((fc) => {
+                          const isDownloadingThis = downloadingId === `${p.id}:${fc.formKey}`;
+                          return (
+                            <div
+                              key={fc.formKey}
+                              className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-white border border-[#E5E7EB]"
+                            >
+                              <div className="min-w-0">
+                                <p className="font-mono text-[11px] font-bold text-[#166534] truncate">
+                                  {fc.stageNo} · {fc.code}
+                                </p>
+                                <p className="text-xs font-medium text-[#222222] truncate">
+                                  {fc.title}
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  aria-label={`Print ${fc.code}`}
+                                  onClick={() => onPrintForm(p.id, fc.formKey)}
+                                  className="inline-flex items-center gap-1 h-7 px-2.5 rounded border border-[#D1D5DB] bg-white hover:border-[#171717] text-[11px] font-semibold text-[#222222] cursor-pointer transition-colors"
+                                >
+                                  <Printer className="w-3 h-3 text-[#606770]" />
+                                  <span>Print</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={`Download ${fc.code} as PDF`}
+                                  disabled={downloadingId !== null}
+                                  onClick={() => handleDownload(p, fc.formKey)}
+                                  className="inline-flex items-center gap-1 h-7 px-2.5 rounded border border-[#86EFAC] bg-[#F0FDF4] hover:bg-[#DCFCE7] disabled:opacity-50 text-[11px] font-semibold text-[#166534] cursor-pointer transition-colors"
+                                >
+                                  <Download
+                                    className={`w-3 h-3 text-[#16A34A] ${
+                                      isDownloadingThis ? 'animate-pulse' : ''
+                                    }`}
+                                  />
+                                  <span>{isDownloadingThis ? '...' : 'PDF'}</span>
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {p.overallStatus === 'Closed' && (
+                      <div className="pt-2 border-t border-[#E5E7EB] flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={downloadingId !== null}
+                          onClick={() => handleDownload(p, 'complete')}
+                          className="btn-secondary flex-1 justify-center !h-8 !px-2.5 !text-[11px] whitespace-nowrap"
+                        >
+                          <Download className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            {downloadingId === `${p.id}:complete` ? 'Generating PDF...' : 'Download PDF'}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onPrintForm(p.id, 'complete')}
+                          className="btn-primary flex-1 justify-center !h-8 !px-2.5 !text-[11px] whitespace-nowrap"
+                        >
+                          <Printer className="w-3.5 h-3.5 shrink-0" />
+                          <span>Print Report</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })
         )}
       </div>
     </div>
   );
 }
+
+
 
 /* ==========================================================================
    6. Users & Roles (Admin)
@@ -2534,7 +2433,8 @@ export function AddCompanyPage({
     if (!name.trim()) nextErrors.name = 'Company name is required.';
     if (!location.trim()) nextErrors.location = 'Location is required.';
     if (!initUsername.trim()) nextErrors.initUsername = 'Login username is required.';
-    if (!initFullName.trim()) nextErrors.initFullName = 'Account holder name is required.';
+    const resolvedDisplayName = initFullName.trim() || name.trim();
+    if (!resolvedDisplayName) nextErrors.initFullName = 'Company display name is required.';
     if (!initPassword.trim() || initPassword.trim().length < 4) {
       nextErrors.initPassword = 'Password must be at least 4 characters.';
     }
@@ -2557,7 +2457,7 @@ export function AddCompanyPage({
         contactEmail: contactEmail.trim(),
         initialAccount: {
           username: initUsername.trim(),
-          name: initFullName.trim(),
+          name: resolvedDisplayName,
           email: contactEmail.trim() || undefined,
           password: initPassword.trim(),
           role: 'COMPANY',
@@ -2760,7 +2660,7 @@ export function AddCompanyPage({
               </div>
               <div>
                 <label htmlFor="comp-acc-name" className="field-label">
-                  Account Holder Name *
+                  Company Display Name
                 </label>
                 <input
                   id="comp-acc-name"
@@ -2771,7 +2671,7 @@ export function AddCompanyPage({
                     setInitFullName(e.target.value);
                     clearError('initFullName');
                   }}
-                  placeholder="e.g., S. Ramesh"
+                  placeholder={name.trim() || 'Defaults to Company Name'}
                   className={`field-input ${fieldErrors.initFullName ? 'border-[#DC2626]' : ''}`}
                 />
                 {fieldErrors.initFullName && (

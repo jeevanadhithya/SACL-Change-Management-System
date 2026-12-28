@@ -1,14 +1,12 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   AlertCircle,
   Building2,
-  CheckCircle2,
   ClipboardCheck,
   Clock,
   Layers,
   Plus,
   RotateCcw,
-  ShieldCheck,
   Trash2,
 } from 'lucide-react';
 import type {
@@ -32,7 +30,6 @@ import {
   partBelongsToCompany,
 } from '../utils/workflow';
 import { notifyError } from '../utils/notify';
-import { RoleDisplayLabel } from './ui/StatusBadge';
 import { PageHeader } from './ui/PageHeader';
 
 interface CreatePCRFPageProps {
@@ -217,6 +214,10 @@ export function CreatePCRFPage({
   });
   const [errors, setErrors] = useState<ValidationErrors>({});
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const submissionKeyRef = useRef(
+    `sub-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+  );
 
   const selectedCompany = companies.find((c) => c.id === companyId);
   const companySpecificParts = companyId
@@ -363,10 +364,14 @@ export function CreatePCRFPage({
     setClassifications(['Method']);
     setPriority('High');
     setErrors({});
+    submissionKeyRef.current = `sub-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (submitting || submittingRef.current) {
+      return;
+    }
     if (!allowedChangeTypes.includes(changeType)) {
       notifyError('Not authorized for this change type.');
       return;
@@ -406,9 +411,11 @@ export function CreatePCRFPage({
         : firstRow.particulars.trim();
 
     setErrors({});
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       await onCreate({
+        clientSubmissionId: submissionKeyRef.current,
         companyId: companyId || undefined,
         companyName: selectedCompany
           ? `${selectedCompany.name} — ${selectedCompany.unitName}`
@@ -446,11 +453,10 @@ export function CreatePCRFPage({
     } catch (err) {
       notifyError(err instanceof Error ? err.message : 'Submission failed.');
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }
-
-  const currentYear = new Date().getFullYear();
 
   return (
     <div className="space-y-6">
@@ -469,182 +475,111 @@ export function CreatePCRFPage({
 
       {/* Full-Width Requisition Workspace */}
       <form onSubmit={handleSubmit} noValidate className="space-y-6">
-        {/* Top Horizontal Card: Requisition Summary + Current & Next Approval Routing */}
-        <div className="surface-card p-6 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E5E7EB]">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-[#F28C00]" />
-              <h3 className="text-[15px] font-bold text-[#222222]">Requisition Summary</h3>
-            </div>
-            <div className="flex items-center gap-2 text-xs">
-              <span className="text-[#606770]">PCRF Format</span>
-              <span className="font-mono font-bold text-[#222222] tabular-nums">
-                {partNo ? `${partNo.toUpperCase()}/001/01` : `PCRF-${currentYear}-XXXX`}
-              </span>
-            </div>
-          </div>
-
-          <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-6 gap-y-3 text-xs">
-            <div className="min-w-0">
-              <dt className="text-[11px] text-[#606770]">Initiated By</dt>
-              <dd className="font-semibold text-[#222222] mt-0.5 truncate" title={`${user.name} (${user.employeeId})`}>
-                {user.name} ({user.employeeId})
-              </dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="text-[11px] text-[#606770]">Role</dt>
-              <dd className="font-semibold text-[#D97706] mt-0.5 truncate">
-                {RoleDisplayLabel(user.role)}
-              </dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="text-[11px] text-[#606770]">Customer Company</dt>
-              <dd
-                className="font-semibold text-[#222222] mt-0.5 truncate"
-                title={
-                  selectedCompany
-                    ? `${selectedCompany.code} · ${selectedCompany.name}`
-                    : customer.trim() || 'Select Customer'
-                }
-              >
-                {selectedCompany
-                  ? `${selectedCompany.code} · ${selectedCompany.name}`
-                  : customer.trim() || 'Select Customer'}
-              </dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="text-[11px] text-[#606770]">Part / Component</dt>
-              <dd
-                className="font-semibold text-[#222222] mt-0.5 truncate"
-                title={
-                  partNo.trim()
-                    ? `${partNo.trim()} · ${partName.trim() || customer.trim()}`
-                    : partName.trim() || 'Select Part'
-                }
-              >
-                {partNo.trim()
-                  ? `${partNo.trim()} · ${partName.trim() || customer.trim()}`
-                  : partName.trim() || 'Select Part'}
-              </dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="text-[11px] text-[#606770]">Change Type &amp; 4M</dt>
-              <dd className="font-semibold text-[#222222] mt-0.5 truncate">
-                {changeType} ({classifications.join(', ') || 'Method'})
-              </dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="text-[11px] text-[#606770]">Stage 1 Approval</dt>
-              <dd className="font-semibold text-[#D97706] mt-0.5 truncate">
-                {facilityScope === 'Foundry'
-                  ? 'Foundry CFT'
-                  : facilityScope === 'Machine Shop'
-                  ? 'Machine Shop CFT'
-                  : 'Foundry & Machine Shop CFT'}
-              </dd>
-            </div>
-          </dl>
-
-          {/* Horizontal Current & Next Approval Routing */}
-          <div className="pt-4 border-t border-[#E5E7EB] space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+        {/* Top Horizontal Card: Progress Tracker / Approval Routing */}
+        <div className="surface-card p-6 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <div className="flex items-center gap-2">
                 <Clock className="w-4 h-4 text-[#F28C00]" />
-                <span className="text-xs font-bold text-[#222222]">
-                  Approval Routing
-                </span>
+                <h3 className="text-[14px] font-bold text-[#222222]">
+                  Progress Tracker — Approval Routing
+                </h3>
               </div>
-              <span className="text-[11px] text-[#606770]">
-                Current: <strong className="text-[#15803D]">Initiator Entry</strong> · Next on Submit:{' '}
-                <strong className="text-[#D97706]">{forwardedTo}</strong>
+              <span className="text-xs text-[#606770]">
+                Current: <strong className="text-[#D97706]">Initiator Entry</strong> · Next on Submit:{' '}
+                <strong className="text-[#222222]">{forwardedTo}</strong>
               </span>
             </div>
+            <div className="flex flex-wrap items-center gap-4 text-xs text-[#52525B]">
+              <span className="inline-flex items-center gap-1.5 font-medium">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#16A34A]" />
+                Approved
+              </span>
+              <span className="inline-flex items-center gap-1.5 font-medium">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#F28C00]" />
+                Current Step
+              </span>
+              <span className="inline-flex items-center gap-1.5 font-medium">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#CBD5E1]" />
+                Not Started
+              </span>
+            </div>
+          </div>
 
-            <ol className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-              {[
-                {
-                  step: 1,
-                  state: 'current' as const,
-                  title: '1. Initiator (Form 1)',
-                  detail: `${user.name} · submitted on creation`,
-                },
-                {
-                  step: 2,
-                  state: 'next' as const,
-                  title:
-                    facilityScope === 'Foundry'
-                      ? '2. Foundry CFT Leader'
-                      : facilityScope === 'Machine Shop'
-                        ? '2. Machine Shop CFT Leader'
-                        : '2. Division CFT Leaders',
-                  detail: 'Next · Printable approval (CFT Team notified)',
-                },
-                {
-                  step: 3,
-                  state: 'upcoming' as const,
-                  title: '3. CFT Team (Forms 2–7)',
-                  detail: 'Collaborative CFT meeting entry & submit',
-                },
-                {
-                  step: 4,
-                  state: 'upcoming' as const,
-                  title: '4. CFT Leader (Forms 2–7)',
-                  detail: 'Printable review, edit & approval',
-                },
-                {
-                  step: 5,
-                  state: 'upcoming' as const,
-                  title: '5. Plant Head Approval',
-                  detail: 'Final sign-off after Forms 1–7',
-                },
-              ].map((item) => (
-                <li
-                  key={item.step}
-                  className={`flex items-start gap-2.5 p-3 rounded-lg border ${
+          <ol className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            {[
+              {
+                step: 1,
+                state: 'current' as const,
+                title: '1. Initiator (Form 1)',
+                detail: `${user.name} · submitted on creation`,
+              },
+              {
+                step: 2,
+                state: 'upcoming' as const,
+                title:
+                  facilityScope === 'Foundry'
+                    ? '2. Foundry CFT Leader'
+                    : facilityScope === 'Machine Shop'
+                      ? '2. Machine Shop CFT Leader'
+                      : '2. Division CFT Leaders',
+                detail: 'Next · Printable approval (CFT Team notified)',
+              },
+              {
+                step: 3,
+                state: 'upcoming' as const,
+                title: '3. CFT Team (Forms 2–7)',
+                detail: 'Collaborative CFT meeting entry & submit',
+              },
+              {
+                step: 4,
+                state: 'upcoming' as const,
+                title: '4. CFT Leader (Forms 2–7)',
+                detail: 'Printable review, edit & approval',
+              },
+              {
+                step: 5,
+                state: 'upcoming' as const,
+                title: '5. Plant Head Approval',
+                detail: 'Final sign-off after Forms 1–7',
+              },
+            ].map((item) => (
+              <li
+                key={item.step}
+                className={`flex items-start gap-2.5 p-3 rounded-lg border ${
+                  item.state === 'current'
+                    ? 'bg-[#FFF7ED] border-2 border-[#F28C00]'
+                    : 'bg-[#F8F9FA] border-[#E5E7EB]'
+                }`}
+              >
+                <span
+                  className={`w-5 h-5 rounded-full text-[11px] font-mono font-bold flex items-center justify-center shrink-0 mt-0.5 ${
                     item.state === 'current'
-                      ? 'bg-[#F0FDF4] border-[#BBF7D0]'
-                      : item.state === 'next'
-                      ? 'bg-[#FFF7ED] border-[#FED7AA]'
-                      : 'bg-[#F8F9FA] border-[#E5E7EB]'
+                      ? 'bg-[#F28C00] text-white'
+                      : 'bg-[#E2E8F0] text-[#475569]'
                   }`}
                 >
-                  {item.state === 'current' ? (
-                    <CheckCircle2 className="w-4 h-4 text-[#16A34A] shrink-0 mt-0.5" />
-                  ) : item.state === 'next' ? (
-                    <Clock className="w-4 h-4 text-[#D97706] shrink-0 mt-0.5" />
-                  ) : (
-                    <span className="w-4 h-4 rounded-full bg-[#E5E7EB] text-[#606770] text-[10px] font-mono font-bold flex items-center justify-center shrink-0 mt-0.5">
-                      {item.step}
-                    </span>
-                  )}
-                  <div className="min-w-0">
-                    <p
-                      className={`text-xs font-semibold leading-4 truncate ${
-                        item.state === 'current'
-                          ? 'text-[#166534]'
-                          : item.state === 'next'
-                          ? 'text-[#9A3412]'
-                          : 'text-[#222222]'
-                      }`}
-                    >
-                      {item.title}
-                    </p>
-                    <p
-                      className={`text-[11px] mt-0.5 leading-4 truncate ${
-                        item.state === 'current'
-                          ? 'text-[#15803D]'
-                          : item.state === 'next'
-                          ? 'text-[#B45309]'
-                          : 'text-[#606770]'
-                      }`}
-                    >
-                      {item.detail}
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </div>
+                  {item.step}
+                </span>
+                <div className="min-w-0">
+                  <p
+                    className={`text-xs font-semibold leading-4 truncate ${
+                      item.state === 'current' ? 'text-[#B45309]' : 'text-[#222222]'
+                    }`}
+                  >
+                    {item.title}
+                  </p>
+                  <p
+                    className={`text-[11px] mt-0.5 leading-4 truncate ${
+                      item.state === 'current' ? 'text-[#D97706]' : 'text-[#606770]'
+                    }`}
+                  >
+                    {item.detail}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ol>
         </div>
 
         {/* Full QF/07/MRO-15 Initiation Form */}
@@ -900,8 +835,8 @@ export function CreatePCRFPage({
           </section>
 
           {/* Section 2: Clean Minimal Classification, Change Category & Process Area */}
-          <section className="surface-card p-6 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#E5E7EB]">
+          <section className="surface-card p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E5E7EB]">
               <div className="flex items-center gap-2">
                 <Layers className="w-4 h-4 text-[#F28C00]" />
                 <h3 className="text-[15px] font-bold text-[#222222]">
@@ -918,8 +853,8 @@ export function CreatePCRFPage({
               </span>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-              <div className="lg:col-span-5">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+              <div className="lg:col-span-4">
                 <span className="field-label block mb-2">Classification (4M)</span>
                 <div className="flex flex-wrap gap-2">
                   {(['Man', 'Machine', 'Material', 'Method'] as const).map((c) => {
@@ -930,7 +865,7 @@ export function CreatePCRFPage({
                         type="button"
                         aria-pressed={active}
                         onClick={() => toggleClassification(c)}
-                        className={`h-8 px-3 rounded-lg text-xs font-semibold border cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
+                        className={`h-8 px-3 rounded-lg text-xs font-semibold border cursor-pointer transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
                           active
                             ? 'bg-[#222222] text-white border-[#222222]'
                             : 'bg-white text-[#606770] border-[#E5E7EB] hover:border-[#222222] hover:text-[#222222]'
@@ -943,7 +878,7 @@ export function CreatePCRFPage({
                 </div>
               </div>
 
-              <div className="lg:col-span-4">
+              <div className="lg:col-span-3">
                 <span className="field-label block mb-2">
                   Change Category <span className="text-[#DC2626]">*</span>
                 </span>
@@ -956,7 +891,7 @@ export function CreatePCRFPage({
                         type="button"
                         aria-pressed={active}
                         onClick={() => setChangeType(opt.value)}
-                        className={`h-8 px-3 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
+                        className={`h-8 px-3 rounded-lg text-xs font-semibold border cursor-pointer transition-colors whitespace-nowrap ${
                           active
                             ? 'bg-[#F28C00] text-white border-[#F28C00]'
                             : 'bg-white text-[#222222] border-[#E5E7EB] hover:border-[#222222]'
@@ -969,7 +904,7 @@ export function CreatePCRFPage({
                 </div>
               </div>
 
-              <div className="lg:col-span-3">
+              <div className="lg:col-span-5">
                 <span className="field-label block mb-2">
                   Process Area <span className="text-[#DC2626]">*</span>
                 </span>
@@ -982,7 +917,7 @@ export function CreatePCRFPage({
                         type="button"
                         aria-pressed={active}
                         onClick={() => applyFacilityScope(scopeOpt.value)}
-                        className={`h-8 px-3 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
+                        className={`h-8 px-3 rounded-lg text-xs font-semibold border cursor-pointer transition-colors whitespace-nowrap ${
                           active
                             ? 'bg-[#171717] text-white border-[#171717]'
                             : 'bg-white text-[#222222] border-[#E5E7EB] hover:border-[#222222]'
@@ -1001,24 +936,26 @@ export function CreatePCRFPage({
             </div>
 
             {facilityScope === 'Foundry & Machine Shop' && (
-              <div className="pt-3 border-t border-[#E5E7EB] max-w-xs">
-                <label htmlFor="pcrf-reason-facility" className="field-label">
-                  Reason Applicable Facility
+              <div className="pt-3 border-t border-[#E5E7EB] flex flex-wrap items-center gap-3">
+                <label htmlFor="pcrf-reason-facility" className="field-label !mb-0 whitespace-nowrap">
+                  Reason Applicable Facility:
                 </label>
-                <Select
-                  id="pcrf-reason-facility"
-                  value={reasonFacilityApplicable}
-                  onChange={(e) =>
-                    setReasonFacilityApplicable(e.target.value as Form1PCRF['reasonFacilityApplicable'])
-                  }
-                  className="field-input"
-                >
-                  {reasonFacilityOptions.map((opt) => (
-                    <option key={opt} value={opt}>
-                      {opt}
-                    </option>
-                  ))}
-                </Select>
+                <div className="w-48">
+                  <Select
+                    id="pcrf-reason-facility"
+                    value={reasonFacilityApplicable}
+                    onChange={(e) =>
+                      setReasonFacilityApplicable(e.target.value as Form1PCRF['reasonFacilityApplicable'])
+                    }
+                    className="field-input !h-8 !text-xs"
+                  >
+                    {reasonFacilityOptions.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
               </div>
             )}
           </section>

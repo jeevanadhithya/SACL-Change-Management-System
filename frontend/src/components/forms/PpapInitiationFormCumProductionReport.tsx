@@ -8,6 +8,8 @@ import { CoreTeamCftSelector } from './CftMembersApprovalSection';
 interface PpapInitiationFormCumProductionReportProps {
   data: Form7PPAP;
   currentUser?: UserAccount;
+  facility?: string;
+  department?: string;
   reviewers?: ReviewerRecord[];
   saving: boolean;
   readOnly?: boolean;
@@ -19,6 +21,8 @@ interface PpapInitiationFormCumProductionReportProps {
 
 export function PpapInitiationFormCumProductionReport({
   data,
+  facility,
+  department,
   reviewers = [],
   saving,
   readOnly = false,
@@ -444,7 +448,7 @@ export function PpapInitiationFormCumProductionReport({
             </div>
           </div>
 
-          {/* 3 Core Team CFT Meeting Approval Records */}
+          {/* CFT Members Meeting Approval Record */}
           <div className="pt-6 border-t border-[#E5E7EB]">
             <CoreTeamCftSelector
               slots={form.coreTeamSignOffs.map((s) => ({
@@ -453,22 +457,41 @@ export function PpapInitiationFormCumProductionReport({
                 signed: Boolean(s.name && s.date),
               }))}
               reviewers={reviewers}
+              facility={facility}
+              department={department}
               readOnly={readOnly}
-              heading="Core Team PPAP Approval Record (CFT Members Meeting Sign-Off)"
-              slotLabelPrefix="Core Team Approval"
-              onSelectSlot={(idx, name) =>
+              heading="CFT Members PPAP Approval"
+              onReplaceSlots={(pickedReviewers) =>
+                setForm((prev) => {
+                  const existingByName = new Map(
+                    prev.coreTeamSignOffs
+                      .filter((s) => Boolean(s.name?.trim()))
+                      .map((s) => [s.name.trim().toLowerCase(), s]),
+                  );
+                  return {
+                    ...prev,
+                    coreTeamSignOffs: pickedReviewers.map((rev) => {
+                      const prevRow = existingByName.get(rev.name.trim().toLowerCase());
+                      return {
+                        name: rev.name,
+                        sign: rev.name,
+                        date: prevRow?.date || '',
+                      };
+                    }),
+                  };
+                })
+              }
+              onRemoveSlot={(idx) =>
                 setForm((prev) => ({
                   ...prev,
-                  coreTeamSignOffs: prev.coreTeamSignOffs.map((s, i) =>
-                    i === idx ? { name, sign: name, date: '' } : s,
-                  ),
+                  coreTeamSignOffs: prev.coreTeamSignOffs.filter((_, i) => i !== idx),
                 }))
               }
               onApproveAll={(date) =>
                 setForm((prev) => ({
                   ...prev,
                   coreTeamSignOffs: prev.coreTeamSignOffs.map((s) =>
-                    s.name.trim() ? { ...s, sign: s.name, date } : s,
+                    s.name.trim() ? { ...s, sign: s.name, date: s.date || date } : s,
                   ),
                 }))
               }

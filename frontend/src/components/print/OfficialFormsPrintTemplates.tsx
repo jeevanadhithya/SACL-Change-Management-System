@@ -588,17 +588,17 @@ export function PrintForm2Feasibility({
     { name: 'Any Other Requirement', minRows: 4 },
   ] as const;
 
-  const sigSlots =
-    f.cftSignatures && f.cftSignatures.length >= 6
-      ? f.cftSignatures
-      : [1, 2, 3, 4, 5, 6].map((slot) => ({
-          slot,
-          name: '',
-          department: '',
-          role: '',
-          signed: false,
-          date: '',
-        }));
+  const existingSigs = Array.isArray(f.cftSignatures) ? f.cftSignatures : [];
+  const sigSlots = Array.from({ length: Math.max(6, existingSigs.length) }, (_, idx) =>
+    existingSigs[idx] || {
+      slot: idx + 1,
+      name: '',
+      department: '',
+      role: '',
+      signed: false,
+      date: '',
+    },
+  );
 
   const totalReqRows = sections.reduce((sum, sec) => {
     const actualCount = f.requirements.filter((r) => r.section === sec.name).length;
@@ -895,16 +895,16 @@ export function PrintForm3RiskAnalysis({
     return { row, isFirstInGroup, span };
   });
 
-  const sigSlots =
-    f.cftSignatures && f.cftSignatures.length >= 6
-      ? f.cftSignatures
-      : [1, 2, 3, 4, 5, 6].map((slot) => ({
-          slot,
-          name: '',
-          department: '',
-          signed: false,
-          date: '',
-        }));
+  const existingSigs = Array.isArray(f.cftSignatures) ? f.cftSignatures : [];
+  const sigSlots = Array.from({ length: Math.max(6, existingSigs.length) }, (_, idx) =>
+    existingSigs[idx] || {
+      slot: idx + 1,
+      name: '',
+      department: '',
+      signed: false,
+      date: '',
+    },
+  );
 
   const riskRowCount = displayedRows.length;
   const riskChars = displayedRows.reduce(

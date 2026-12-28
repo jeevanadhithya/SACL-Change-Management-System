@@ -1,5 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
+import html2canvas from 'html2canvas-pro';
+import { jsPDF } from 'jspdf';
 import type { ChangeRequestRecord } from '../types/pcms';
 import {
   OfficialFormRenderer,
@@ -30,29 +32,6 @@ async function getEmbeddedSakthiLogoDataUrl(): Promise<string | null> {
   }
 }
 
-function collectActiveStyles(): string {
-  const chunks: string[] = [];
-  for (const sheet of Array.from(document.styleSheets)) {
-    try {
-      const rules = sheet.cssRules;
-      if (!rules) continue;
-      for (const rule of Array.from(rules)) {
-        chunks.push(rule.cssText);
-      }
-    } catch {
-      // Cross-origin stylesheet (e.g. external font CSS); safe to ignore
-    }
-  }
-  if (chunks.length === 0) {
-    document.querySelectorAll('style').forEach((styleEl) => {
-      if (styleEl.textContent) {
-        chunks.push(styleEl.textContent);
-      }
-    });
-  }
-  return chunks.join('\n');
-}
-
 const FORM_FILE_LABELS: Record<PrintFormSelection, string> = {
   complete: 'Complete_Change_Process_Report',
   form1: '01_PCRF_QF-07-MRO-15',
@@ -64,6 +43,27 @@ const FORM_FILE_LABELS: Record<PrintFormSelection, string> = {
   form7: '07_PPAP_QF-07-MRO-05',
 };
 
+async function waitForImages(container: HTMLElement): Promise<void> {
+  const images = Array.from(container.querySelectorAll('img'));
+  await Promise.all(
+    images.map(async (img) => {
+      if (!img.complete) {
+        await new Promise<void>((resolve) => {
+          img.addEventListener('load', () => resolve(), { once: true });
+          img.addEventListener('error', () => resolve(), { once: true });
+        });
+      }
+      if (typeof img.decode === 'function') {
+        try {
+          await img.decode();
+        } catch {
+          // Safe fallback if image decoding fails
+        }
+      }
+    }),
+  );
+}
+
 export async function downloadOfficialFormDocument({
   record,
   formKey,
@@ -73,14 +73,13 @@ export async function downloadOfficialFormDocument({
   formKey: PrintFormSelection;
   isBlankTemplate?: boolean;
 }): Promise<void> {
-  const isLandscape = formKey === 'form4' || formKey === 'form5';
   const host = document.createElement('div');
   host.setAttribute('aria-hidden', 'true');
   host.style.position = 'fixed';
   host.style.left = '-99999px';
   host.style.top = '0';
-  host.style.width = isLandscape ? '297mm' : '210mm';
-  host.style.visibility = 'hidden';
+  host.style.width = 'auto';
+  host.style.background = '#ffffff';
   host.style.pointerEvents = 'none';
   host.style.zIndex = '-1';
   document.body.appendChild(host);
@@ -95,6 +94,10 @@ export async function downloadOfficialFormDocument({
         isBlankTemplate,
       }),
     );
+
+    if (document.fonts && typeof document.fonts.ready?.then === 'function') {
+      await document.fonts.ready;
+    }
 
     await new Promise<void>((resolve) => {
       requestAnimationFrame(() => {
@@ -112,8 +115,8 @@ export async function downloadOfficialFormDocument({
       });
     }
 
-    const bodyHtml = host.innerHTML;
-    const baseStyles = collectActiveStyles();
+    await waitForImages(host);
+
     const safePcrf = (isBlankTemplate ? 'Blank_Template' : record.pcrfNo || 'PCRF').replace(
       /[^a-zA-Z0-9._-]+/g,
       '_',
@@ -121,119 +124,107 @@ export async function downloadOfficialFormDocument({
     const formSuffix = FORM_FILE_LABELS[formKey] || formKey;
     const documentTitle = `Sakthi_Auto_${safePcrf}_${formSuffix}`;
 
-    const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${documentTitle}</title>
-  <style>
-${baseStyles}
+    const sheetNodes = Array.from(host.querySelectorAll<HTMLElement>('.official-paper-sheet'));
+    const targets = sheetNodes.length > 0 ? sheetNodes : [host];
 
-@page a4-portrait {
-  size: A4 portrait;
-  margin: 0;
-}
-@page a4-landscape {
-  size: A4 landscape;
-  margin: 0;
-}
-@page {
-  size: ${isLandscape ? 'A4 landscape' : 'A4 portrait'};
-  margin: 0;
-}
+    let pdf: jsPDF | null = null;
 
-html, body {
-  margin: 0;
-  padding: 0;
-  background: #e9edf2;
-  font-family: Arial, Helvetica, sans-serif;
-  -webkit-print-color-adjust: exact;
-  print-color-adjust: exact;
-}
+    for (let i = 0; i < targets.length; i += 1) {
+      const sheet = targets[i];
+      sheet.style.boxShadow = 'none';
+      sheet.style.margin = '0';
+      sheet.style.borderRadius = '0';
+      sheet.style.backgroundColor = '#ffffff';
 
-.download-doc-canvas {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 24px 16px;
-  gap: 24px;
-  min-width: fit-content;
-}
+      const sheetIsLandscape =
+        sheet.classList.contains('official-page-landscape') ||
+        (sheetNodes.length === 0
+          ? formKey === 'form4' || formKey === 'form5'
+          : sheet.offsetWidth > sheet.offsetHeight);
 
-.official-paper-sheet {
-  box-shadow: 0 8px 28px rgba(15, 23, 42, 0.14);
-}
+      const orientation: 'portrait' | 'landscape' = sheetIsLandscape ? 'landscape' : 'portrait';
+      const pageWidthMm = sheetIsLandscape ? 297 : 210;
+      const pageHeightMm = sheetIsLandscape ? 210 : 297;
 
-.official-page-portrait {
-  width: 210mm !important;
-  min-height: 297mm !important;
-  padding: 8mm !important;
-}
+      const sheetWidth = Math.max(sheet.scrollWidth, sheet.offsetWidth, 1);
+      const sheetHeight = Math.max(sheet.scrollHeight, sheet.offsetHeight, 1);
 
-.official-page-landscape {
-  width: 297mm !important;
-  min-height: 210mm !important;
-  padding: 8mm !important;
-}
+      const canvas = await html2canvas(sheet, {
+        scale: 2,
+        useCORS: true,
+        allowTaint: true,
+        backgroundColor: '#ffffff',
+        logging: false,
+        scrollX: 0,
+        scrollY: 0,
+        width: sheetWidth,
+        height: sheetHeight,
+        windowWidth: Math.max(document.documentElement.clientWidth, sheetWidth),
+        windowHeight: Math.max(document.documentElement.clientHeight, sheetHeight),
+      });
 
-.official-form-frame {
-  flex: 1 1 auto !important;
-}
+      const addPdfPage = (current: jsPDF | null): jsPDF => {
+        if (!current) {
+          return new jsPDF({
+            orientation,
+            unit: 'mm',
+            format: 'a4',
+            compress: true,
+          });
+        }
+        current.addPage('a4', orientation);
+        return current;
+      };
 
-@media print {
-  html, body {
-    background: #ffffff !important;
-  }
-  .download-doc-canvas {
-    padding: 0 !important;
-    gap: 0 !important;
-    display: block !important;
-  }
-  .official-paper-sheet {
-    box-shadow: none !important;
-    margin: 0 !important;
-    height: auto !important;
-    break-after: page;
-    page-break-after: always;
-    break-inside: avoid-page;
-  }
-  .official-page-portrait {
-    page: a4-portrait;
-    width: 210mm !important;
-    min-height: 295.5mm !important;
-    padding: 8mm !important;
-  }
-  .official-page-landscape {
-    page: a4-landscape;
-    width: 297mm !important;
-    min-height: 208.5mm !important;
-    padding: 8mm !important;
-  }
-  .official-sheets-stack > .official-paper-sheet:last-child,
-  .official-paper-sheet:last-child {
-    break-after: auto !important;
-    page-break-after: auto !important;
-  }
-}
-  </style>
-</head>
-<body>
-  <div class="download-doc-canvas">
-    ${bodyHtml}
-  </div>
-</body>
-</html>`;
+      const naturalHeightMm = (canvas.height * pageWidthMm) / canvas.width;
 
-    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${documentTitle}.html`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
+      if (naturalHeightMm <= pageHeightMm * 1.12) {
+        pdf = addPdfPage(pdf);
+        const ratio = Math.min(pageWidthMm / canvas.width, pageHeightMm / canvas.height);
+        const drawWidthMm = canvas.width * ratio;
+        const drawHeightMm = canvas.height * ratio;
+        const offsetX = (pageWidthMm - drawWidthMm) / 2;
+        const imgData = canvas.toDataURL('image/png');
+        pdf.addImage(imgData, 'PNG', offsetX, 0, drawWidthMm, drawHeightMm, undefined, 'FAST');
+      } else {
+        const pxPerMm = canvas.width / pageWidthMm;
+        const sliceHeightPx = Math.max(Math.floor(pageHeightMm * pxPerMm), 1);
+        let yOffset = 0;
+        while (yOffset < canvas.height) {
+          const chunkHeight = Math.min(sliceHeightPx, canvas.height - yOffset);
+          const sliceCanvas = document.createElement('canvas');
+          sliceCanvas.width = canvas.width;
+          sliceCanvas.height = chunkHeight;
+          const ctx = sliceCanvas.getContext('2d');
+          if (ctx) {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, sliceCanvas.width, sliceCanvas.height);
+            ctx.drawImage(
+              canvas,
+              0,
+              yOffset,
+              canvas.width,
+              chunkHeight,
+              0,
+              0,
+              canvas.width,
+              chunkHeight,
+            );
+          }
+          pdf = addPdfPage(pdf);
+          const chunkHeightMm = chunkHeight / pxPerMm;
+          const chunkData = sliceCanvas.toDataURL('image/png');
+          pdf.addImage(chunkData, 'PNG', 0, 0, pageWidthMm, chunkHeightMm, undefined, 'FAST');
+          yOffset += chunkHeight;
+        }
+      }
+    }
+
+    if (!pdf) {
+      throw new Error('Unable to generate PDF pages.');
+    }
+
+    pdf.save(`${documentTitle}.pdf`);
   } finally {
     root.unmount();
     host.remove();

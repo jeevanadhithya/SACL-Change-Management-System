@@ -7,13 +7,15 @@ import type {
   ReviewerRecord,
   UserAccount,
 } from '../../types/pcms';
-import { canAdvancePTRStage } from '../../utils/workflow';
+import { canAdvancePTRStage, filterReviewersForProcess } from '../../utils/workflow';
 import { Select } from '../ui/Select';
 import { useSilentFormAutoSave } from '../../utils/useSilentFormAutoSave';
 
 interface PtrInitiationFormProps {
   data: Form6PTR;
   currentUser?: UserAccount;
+  facility?: string;
+  department?: string;
   reviewers?: ReviewerRecord[];
   saving: boolean;
   readOnly?: boolean;
@@ -68,6 +70,8 @@ function normalizePtrForm(raw: Form6PTR): Form6PTR {
 
 export function PtrInitiationForm({
   data,
+  facility,
+  department,
   reviewers = [],
   saving,
   readOnly = false,
@@ -76,6 +80,10 @@ export function PtrInitiationForm({
   onDraftChange,
 }: PtrInitiationFormProps) {
   const today = new Date().toISOString().slice(0, 10);
+  const scopedReviewers = useMemo(
+    () => filterReviewersForProcess(reviewers, facility, department),
+    [reviewers, facility, department],
+  );
   const normalizedData = useMemo(() => normalizePtrForm(data), [data]);
   const [form, setForm] = useState<Form6PTR>(normalizedData);
 
@@ -483,7 +491,7 @@ export function PtrInitiationForm({
                                   className="w-full h-7 px-2 text-[11px] border border-[#CBD5E1] rounded bg-white placeholder:text-[#98A2B3] focus:outline-none focus:border-[#F28C00] disabled:bg-[#F5F6F7]"
                                 />
                               </div>
-                              {!readOnly && !locked && reviewers.length > 0 && (
+                              {!readOnly && !locked && scopedReviewers.length > 0 && (
                                 <Select
                                   aria-label={`${row.department} ${pKey.toUpperCase()} approving CFT member`}
                                   value={signVal}
@@ -497,14 +505,14 @@ export function PtrInitiationForm({
                                 >
                                   <option value="">Select CFT Member Sign...</option>
                                   {signVal &&
-                                    !reviewers.some((r) => `${r.name} (${today})` === signVal || r.name === signVal) && (
+                                    !scopedReviewers.some((r) => `${r.name} (${today})` === signVal || r.name === signVal) && (
                                       <option value={signVal}>{signVal}</option>
                                     )}
-                                  {reviewers.map((rev) => {
+                                  {scopedReviewers.map((rev) => {
                                     const formatted = `${rev.name} (${today})`;
                                     return (
                                       <option key={rev.id} value={formatted}>
-                                        {rev.name} ({rev.processArea === 'Casting process' ? 'Casting' : 'Machining'})
+                                        {rev.name} ({rev.email})
                                       </option>
                                     );
                                   })}

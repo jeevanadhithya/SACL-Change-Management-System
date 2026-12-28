@@ -1402,40 +1402,40 @@ USING (VALUES
     N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
     1
   ),
-  -- Customer Company Portal Accounts (Strictly 1 account per company)
+  -- Customer Company Portal Accounts (Strictly 1 view-only account per company, whole-company identity)
   (
-    N'u-comp-tml', N'TATA_PORTAL', N'TATA_PORTAL', N'A. Deshmukh', N'sqa.tata@tatamotors.com', N'+91 20 6613 2100',
-    N'COMPANY', N'Both', N'Passenger Vehicles Sourcing', N'Tata Motors Customer Portal User', N'Machine Shop',
+    N'u-comp-tml', N'TATA_PORTAL', N'TATA_PORTAL', N'Tata Motors Ltd.', N'sqa.tata@tatamotors.com', N'+91 20 6613 2100',
+    N'COMPANY', N'Both', N'Passenger Vehicles Division', N'Passenger Vehicles — Company Portal', N'Machine Shop',
     N'Pune, Maharashtra',
-    N'Customer portal access for Tata Motors Ltd. components manufactured by Sakthi Auto.',
-    N'AD', 1, 1, N'comp-tml', NULL,
+    N'Dedicated company portal for Tata Motors Ltd. components manufactured by Sakthi Auto.',
+    N'TM', 1, 1, N'comp-tml', NULL,
     N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
     1
   ),
   (
-    N'u-comp-mm', N'MAHINDRA_PORTAL', N'MAHINDRA_PORTAL', N'S. Kulkarni', N'sqa.mahindra@mahindra.com', N'+91 2135 662400',
-    N'COMPANY', N'Both', N'Supplier Quality Assurance', N'Mahindra Customer Portal User', N'Machine Shop',
+    N'u-comp-mm', N'MAHINDRA_PORTAL', N'MAHINDRA_PORTAL', N'Mahindra & Mahindra Ltd.', N'sqa.mahindra@mahindra.com', N'+91 2135 662400',
+    N'COMPANY', N'Both', N'Automotive & Farm Division', N'Automotive & Farm — Company Portal', N'Machine Shop',
     N'Chakan, Pune',
-    N'Customer portal access for Mahindra & Mahindra Ltd. components manufactured by Sakthi Auto.',
-    N'SK', 1, 1, N'comp-mm', NULL,
+    N'Dedicated company portal for Mahindra & Mahindra Ltd. components manufactured by Sakthi Auto.',
+    N'MM', 1, 1, N'comp-mm', NULL,
     N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
     1
   ),
   (
-    N'u-comp-msil', N'MARUTI_PORTAL', N'MARUTI_PORTAL', N'R. Verma', N'vd.maruti@maruti.co.in', N'+91 124 234 6721',
-    N'COMPANY', N'Both', N'Vendor Development', N'Maruti Suzuki Customer Portal User', N'Machine Shop',
+    N'u-comp-msil', N'MARUTI_PORTAL', N'MARUTI_PORTAL', N'Maruti Suzuki India Ltd.', N'vd.maruti@maruti.co.in', N'+91 124 234 6721',
+    N'COMPANY', N'Both', N'Powertrain & Chassis Sourcing', N'Powertrain & Chassis — Company Portal', N'Machine Shop',
     N'Gurugram, Haryana',
-    N'Customer portal access for Maruti Suzuki India Ltd. components manufactured by Sakthi Auto.',
-    N'RV', 1, 1, N'comp-msil', NULL,
+    N'Dedicated company portal for Maruti Suzuki India Ltd. components manufactured by Sakthi Auto.',
+    N'MS', 1, 1, N'comp-msil', NULL,
     N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
     1
   ),
   (
-    N'u-comp-all', N'ASHOK_PORTAL', N'ASHOK_PORTAL', N'V. Subramanian', N'sqa.leyland@ashokleyland.com', N'+91 44 2539 1000',
-    N'COMPANY', N'Both', N'Commercial Vehicles Quality', N'Ashok Leyland Customer Portal User', N'Machine Shop',
+    N'u-comp-all', N'ASHOK_PORTAL', N'ASHOK_PORTAL', N'Ashok Leyland Ltd.', N'sqa.leyland@ashokleyland.com', N'+91 44 2539 1000',
+    N'COMPANY', N'Both', N'Commercial Vehicles Division', N'Commercial Vehicles — Company Portal', N'Machine Shop',
     N'Ennore / Hosur, Tamil Nadu',
-    N'Customer portal access for Ashok Leyland Ltd. components manufactured by Sakthi Auto.',
-    N'VS', 1, 1, N'comp-all', NULL,
+    N'Dedicated company portal for Ashok Leyland Ltd. components manufactured by Sakthi Auto.',
+    N'AL', 1, 1, N'comp-all', NULL,
     N'scrypt$sacl2026init0001$91052a3e89244c9f7cc226fd3af9303d2ac872e19e01a42513da875482ecfcf6128c03587f423a30515b36c83f5945c6af7504ad7e559bce7b94e88cc5956ca6',
     1
   )
@@ -1459,9 +1459,9 @@ WHEN MATCHED THEN
     target.companyId       = COALESCE(src.companyId, target.companyId),
     target.reportsToUserId = src.reportsToUserId,
     target.phone           = COALESCE(target.phone, src.phone),
-    target.plantLocation   = COALESCE(target.plantLocation, src.plantLocation),
-    target.bio             = COALESCE(target.bio, src.bio),
-    target.avatarInitials  = COALESCE(target.avatarInitials, src.avatarInitials),
+    target.plantLocation   = COALESCE(src.plantLocation, target.plantLocation),
+    target.bio             = src.bio,
+    target.avatarInitials  = src.avatarInitials,
     target.updatedAt       = SYSUTCDATETIME()
 WHEN NOT MATCHED THEN
   INSERT (

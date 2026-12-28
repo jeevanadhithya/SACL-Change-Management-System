@@ -53,14 +53,9 @@ exports.createCompany = async (req, res) => {
       });
     }
 
-    if (
-      !initialAccount ||
-      !initialAccount.username?.trim() ||
-      !initialAccount.name?.trim() ||
-      !initialAccount.password?.trim()
-    ) {
+    if (!initialAccount || !initialAccount.username?.trim() || !initialAccount.password?.trim()) {
       return res.status(400).json({
-        error: 'Company Login Username, Account Holder Name, and Password are required when adding a company.',
+        error: 'Company Login Username and Password are required when adding a company.',
       });
     }
     if (initialAccount.password.trim().length < 4) {
@@ -90,7 +85,8 @@ exports.createCompany = async (req, res) => {
     );
 
     let createdAccount = null;
-    if (initialAccount && initialAccount.username && initialAccount.name && initialAccount.password) {
+    if (initialAccount && initialAccount.username && initialAccount.password) {
+      const resolvedAccountName = initialAccount.name?.trim() || name.trim();
       const accId = `u-${Date.now()}`;
       const empId = initialAccount.username.trim().toUpperCase();
       const passwordHash = await bcrypt.hash(initialAccount.password.trim(), 10);
@@ -101,11 +97,11 @@ exports.createCompany = async (req, res) => {
           id: accId,
           employeeId: empId,
           username: initialAccount.username.trim(),
-          name: initialAccount.name.trim(),
+          name: resolvedAccountName,
           email: initialAccount.email?.trim() || `${empId.toLowerCase()}@sakthiauto.com`,
           role: 'COMPANY',
           department: initialAccount.department?.trim() || resolvedUnit,
-          title: `${normalizedCode} Customer Portal`,
+          title: `${normalizedCode} Company Portal`,
           facility: mapCompanyFacility(resolvedFacility),
           companyId: id,
           passwordHash,
@@ -115,11 +111,11 @@ exports.createCompany = async (req, res) => {
         id: accId,
         employeeId: empId,
         username: initialAccount.username.trim(),
-        name: initialAccount.name.trim(),
+        name: resolvedAccountName,
         email: initialAccount.email?.trim() || `${empId.toLowerCase()}@sakthiauto.com`,
         role: 'COMPANY',
         department: initialAccount.department?.trim() || resolvedUnit,
-        title: `${normalizedCode} Customer Portal`,
+        title: `${normalizedCode} Company Portal`,
         facility: mapCompanyFacility(resolvedFacility),
         companyId: id,
         companyCode: normalizedCode,
@@ -165,9 +161,10 @@ exports.createCompanyAccount = async (req, res) => {
 
     const { username, employeeId, name, email, password, department, title } = req.body || {};
     const rawLogin = (username || employeeId || '').trim();
-    if (!rawLogin || !name?.trim() || !password?.trim() || password.trim().length < 4) {
+    const resolvedAccountName = (name || company.name || '').trim();
+    if (!rawLogin || !resolvedAccountName || !password?.trim() || password.trim().length < 4) {
       return res.status(400).json({
-        error: 'Username, Full Name, and Password (min 4 chars) are required.',
+        error: 'Username, Company Display Name, and Password (min 4 chars) are required.',
       });
     }
 
@@ -185,11 +182,11 @@ exports.createCompanyAccount = async (req, res) => {
         id,
         employeeId: normalizedId,
         username: rawLogin,
-        name: name.trim(),
+        name: resolvedAccountName,
         email: email?.trim() || `${normalizedId.toLowerCase()}@sakthiauto.com`,
         role: resolvedRole,
         department: department?.trim() || company.unitName,
-        title: title?.trim() || `${company.code} Customer Portal User`,
+        title: title?.trim() || `${company.code} Company Portal`,
         facility: mapCompanyFacility(company.facilityType),
         companyId: company.id,
         passwordHash,
@@ -201,11 +198,11 @@ exports.createCompanyAccount = async (req, res) => {
         id,
         employeeId: normalizedId,
         username: rawLogin,
-        name: name.trim(),
+        name: resolvedAccountName,
         email: email?.trim() || `${normalizedId.toLowerCase()}@sakthiauto.com`,
         role: resolvedRole,
         department: department?.trim() || company.unitName,
-        title: title?.trim() || `${company.code} Customer Portal User`,
+        title: title?.trim() || `${company.code} Company Portal`,
         facility: mapCompanyFacility(company.facilityType),
         companyId: company.id,
         companyCode: company.code,

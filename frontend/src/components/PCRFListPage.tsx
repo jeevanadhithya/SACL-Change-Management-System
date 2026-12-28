@@ -4,6 +4,8 @@ import {
   ArrowUp,
   ArrowUpDown,
   ArrowUpRight,
+  CheckCircle2,
+  ClipboardList,
   Eye,
   FileText,
   Plus,
@@ -18,7 +20,12 @@ import { Select } from './ui/Select';
 import { PageHeader } from './ui/PageHeader';
 import { EmptyState } from './ui/EmptyState';
 import { AppTooltip } from './ui/Tooltip';
-import { getEffectiveStagePhase, WORKFLOW_STAGE_ORDER } from '../utils/workflow';
+import {
+  getDashboardRecordPhaseLabel,
+  getEffectiveStagePhase,
+  partitionChangeRequestsActiveAndCompleted,
+  WORKFLOW_STAGE_ORDER,
+} from '../utils/workflow';
 import {
   useJQueryDynamicAlignment,
   type ColumnAlignSpec,
@@ -61,6 +68,7 @@ export function PCRFListPage({
   onCreateNew,
 }: PCRFListPageProps) {
   const tableWrapperRef = useRef<HTMLDivElement>(null);
+  const completedTableWrapperRef = useRef<HTMLDivElement>(null);
   const [localSearch, setLocalSearch] = useState(searchQuery);
   const [notViewedOnly, setNotViewedOnly] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -205,8 +213,19 @@ export function PCRFListPage({
     );
   }
 
+  const { active: activeRequests, completed: completedRequests } = useMemo(
+    () => partitionChangeRequestsActiveAndCompleted(filteredAndSorted),
+    [filteredAndSorted],
+  );
+
   useJQueryDynamicAlignment(tableWrapperRef, PCRF_TABLE_COLUMNS, [
-    filteredAndSorted.length,
+    activeRequests.length,
+    sortField,
+    sortDir,
+  ]);
+
+  useJQueryDynamicAlignment(completedTableWrapperRef, PCRF_TABLE_COLUMNS, [
+    completedRequests.length,
     sortField,
     sortDir,
   ]);
@@ -424,8 +443,19 @@ export function PCRFListPage({
         )}
       </div>
 
-      {/* Data Table */}
+      {/* Active / In-Progress Change Requests Box */}
       <div className="surface-card overflow-hidden">
+        <div className="surface-header flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <ClipboardList className="w-4 h-4 text-[#F28C00]" />
+            <div className="flex items-center gap-2">
+              <h3 className="text-[15px] font-bold text-[#111113]">Active Change Requests</h3>
+              <span className="text-xs font-mono font-semibold text-[#52525B] tabular-nums">
+                ({activeRequests.length})
+              </span>
+            </div>
+          </div>
+        </div>
         <div ref={tableWrapperRef} className="overflow-x-auto no-scrollbar">
           <table className="w-full text-left border-collapse">
             <thead>
@@ -486,13 +516,22 @@ export function PCRFListPage({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E5E7EB] text-sm">
-              {filteredAndSorted.length === 0 ? (
+              {activeRequests.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="p-0">
                     <EmptyState
+                      compact
                       icon={FileText}
-                      title="No matching change requests"
-                      description="Adjust your search query or filters to view matching PCRF records."
+                      title={
+                        hasActiveFilters
+                          ? 'No matching active change requests'
+                          : 'No active change requests'
+                      }
+                      description={
+                        hasActiveFilters
+                          ? 'Adjust your search query or filters to view matching PCRF records.'
+                          : 'In-progress and under-review change requests appear here.'
+                      }
                       action={
                         hasActiveFilters ? (
                           <button type="button" onClick={resetFilters} className="btn-secondary">
@@ -505,7 +544,7 @@ export function PCRFListPage({
                   </td>
                 </tr>
               ) : (
-                filteredAndSorted.map((p) => {
+                activeRequests.map((p) => {
                   const stageObj = WORKFLOW_STAGE_ORDER.find((s) => s.key === p.currentStage);
                   const phase = getEffectiveStagePhase(p);
                   const isOpen = p.overallStatus !== 'Closed' && p.overallStatus !== 'Rejected';
@@ -621,6 +660,130 @@ export function PCRFListPage({
           </table>
         </div>
       </div>
+
+      {/* Completed Change Requests Box */}
+      <section aria-label="Completed Change Requests" className="surface-card overflow-hidden">
+        <div className="surface-header flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <CheckCircle2 className="w-4 h-4 text-[#16A34A]" />
+            <div className="flex items-center gap-2">
+              <h3 className="text-[15px] font-bold text-[#111113]">Completed Change Requests</h3>
+              <span className="text-xs font-mono font-semibold text-[#52525B] tabular-nums">
+                ({completedRequests.length})
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div ref={completedTableWrapperRef} className="overflow-x-auto no-scrollbar">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider whitespace-nowrap">
+                <th className="h-11 px-4">PCRF No.</th>
+                <th className="h-11 px-4">Part &amp; Customer</th>
+                <th className="h-11 px-4 whitespace-nowrap truncate">Type / Facility</th>
+                <th className="h-11 px-4 whitespace-nowrap truncate">Department</th>
+                <th className="h-11 px-4 whitespace-nowrap">Completion Stage</th>
+                <th className="h-11 px-4 whitespace-nowrap">Status</th>
+                <th className="h-11 px-4 whitespace-nowrap">Due Date</th>
+                <th className="h-11 px-4 text-right whitespace-nowrap">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E5E7EB] text-sm">
+              {completedRequests.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="p-0">
+                    <EmptyState
+                      compact
+                      icon={CheckCircle2}
+                      title="No completed change requests"
+                      description="Closed change requests appear here once Plant Head final closure is approved."
+                    />
+                  </td>
+                </tr>
+              ) : (
+                completedRequests.map((p) => {
+                  const stageObj = WORKFLOW_STAGE_ORDER.find((s) => s.key === p.currentStage);
+                  const closureLabel = getDashboardRecordPhaseLabel(p);
+                  const customerDisplay =
+                    p.companyName &&
+                    p.companyName.toLowerCase().includes(p.form1.customer.toLowerCase())
+                      ? p.companyName
+                      : p.companyName
+                        ? `${p.form1.customer} · ${p.companyName}`
+                        : p.form1.customer;
+                  return (
+                    <tr
+                      key={p.id}
+                      onClick={() => onOpenPCRF(p.id)}
+                      className="group ux-row-hover cursor-pointer"
+                    >
+                      <td className="py-4 px-4 font-mono text-xs font-bold text-[#222222] whitespace-nowrap tabular-nums">
+                        <span className="truncate block">{p.pcrfNo}</span>
+                      </td>
+                      <td className="py-4 px-4 min-w-0">
+                        <p
+                          title={p.form1.partName}
+                          className="font-semibold text-[#222222] group-hover:text-[#16A34A] transition-colors truncate"
+                        >
+                          {p.form1.partName}
+                        </p>
+                        <p
+                          title={`${p.form1.partNo} · ${customerDisplay}`}
+                          className="text-xs text-[#606770] mt-0.5 truncate"
+                        >
+                          <span className="font-mono">{p.form1.partNo}</span> · {customerDisplay}
+                        </p>
+                      </td>
+                      <td className="py-4 px-4 text-xs min-w-0">
+                        <p className="font-medium text-[#222222] leading-snug" title={p.form1.changeType}>
+                          {p.form1.changeType}
+                        </p>
+                        <p className="text-[11px] text-[#606770] mt-0.5 truncate" title={p.form1.facilityScope}>
+                          {p.form1.facilityScope}
+                        </p>
+                      </td>
+                      <td className="py-4 px-4 text-xs text-[#606770] min-w-0">
+                        <span className="block leading-snug" title={p.form1.department}>
+                          {p.form1.department}
+                        </span>
+                      </td>
+                      <td className="py-4 px-4 min-w-0">
+                        <p className="text-xs font-semibold text-[#222222] truncate">
+                          {stageObj?.stageNumber ? `${stageObj.stageNumber} · ` : ''}
+                          {stageObj?.label || p.currentStage}
+                        </p>
+                        <p className="text-[11px] font-medium text-[#16A34A] mt-0.5 truncate">
+                          {closureLabel}
+                        </p>
+                      </td>
+                      <td className="py-4 px-4 whitespace-nowrap">
+                        <StatusText status={p.overallStatus} />
+                      </td>
+                      <td className="py-4 px-4 font-mono text-xs tabular-nums text-[#606770] whitespace-nowrap">
+                        {p.dueDate}
+                      </td>
+                      <td className="py-4 px-4 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenPCRF(p.id);
+                          }}
+                          className="btn-compact border border-[#D1D5DB] bg-white hover:border-[#16A34A] hover:text-[#16A34A] text-[#222222]"
+                        >
+                          <span>Open</span>
+                          <ArrowUpRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
     </div>
   );
 }

@@ -78,21 +78,15 @@ exports.getPCRFById = async (req, res) => {
 
 exports.createPCRF = async (req, res) => {
   try {
-    const body = req.body || {};
-    const isCompanyCaller = req.user?.role === 'COMPANY';
-    let resolvedCompanyId = isCompanyCaller ? req.user.companyId || null : body.companyId || null;
-    let resolvedCompanyName = isCompanyCaller ? req.user.companyName || null : body.companyName || null;
-    let resolvedCustomer = body.customer || '';
-
-    if (isCompanyCaller && resolvedCompanyId) {
-      const compRes = await query(`SELECT TOP 1 name, unitName FROM dbo.Companies WHERE id = @id`, {
-        id: resolvedCompanyId,
+    if (req.user?.role === 'COMPANY') {
+      return res.status(403).json({
+        error: 'Company logins are view-only and cannot initiate change requests.',
       });
-      if (compRes.recordset[0]) {
-        resolvedCustomer = compRes.recordset[0].name;
-        resolvedCompanyName = `${compRes.recordset[0].name} (${compRes.recordset[0].unitName})`;
-      }
     }
+    const body = req.body || {};
+    let resolvedCompanyId = body.companyId || null;
+    let resolvedCompanyName = body.companyName || null;
+    let resolvedCustomer = body.customer || '';
 
     const validChangeTypes = ['Process', 'Product', 'Design'];
     const resolvedChangeType = validChangeTypes.includes(body.changeType)
@@ -126,6 +120,35 @@ exports.createPCRF = async (req, res) => {
         .json({ error: 'Customer, Part Name, Part No, and Reason are required.' });
     }
 
+    const actorName = req.user?.name || body.createdBy || '';
+    const actorEmpId = req.user?.employeeId || body.createdByEmployeeId || '';
+    const actorRole = req.user?.role || 'EMPLOYEE';
+
+    const incomingTitle = String(body.title || '').trim();
+    const dupCheck = await query(
+      `SELECT TOP 1 cr.id
+       FROM dbo.ChangeRequests cr
+       INNER JOIN dbo.Form1_PCRF f1 ON f1.pcrfId = cr.id
+       WHERE UPPER(ISNULL(cr.createdByEmployeeId, N'')) = UPPER(@actorEmpId)
+         AND cr.createdAt >= DATEADD(SECOND, -60, SYSUTCDATETIME())
+         AND JSON_VALUE(f1.formDataJson, '$.partNo') = @partNo
+         AND JSON_VALUE(f1.formDataJson, '$.reasonForChange') = @reasonForChange
+         AND (@title = N'' OR cr.title = @title)
+       ORDER BY cr.createdAt DESC`,
+      {
+        actorEmpId,
+        partNo: String(body.partNo).trim(),
+        reasonForChange: String(body.reasonForChange).trim(),
+        title: incomingTitle,
+      },
+    );
+    if (dupCheck.recordset[0]?.id) {
+      const existing = await fetchFullPCRF(dupCheck.recordset[0].id);
+      if (existing) {
+        return res.status(200).json({ pcrf: existing });
+      }
+    }
+
     const sanitizedCode =
       String(body.partNo || '')
         .trim()
@@ -144,12 +167,9 @@ exports.createPCRF = async (req, res) => {
       const seqNum = Number.parseInt(upper.slice(prefix.length).split('/')[0], 10);
       if (!Number.isNaN(seqNum) && seqNum > maxSeq) maxSeq = seqNum;
     }
-    const id = `pcrf-${Date.now()}`;
+    const id = `pcrf-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const pcrfNo = `${sanitizedCode}/${String(maxSeq + 1).padStart(3, '0')}/01`;
     const today = new Date().toISOString().slice(0, 10);
-    const actorName = req.user?.name || body.createdBy || '';
-    const actorEmpId = req.user?.employeeId || body.createdByEmployeeId || '';
-    const actorRole = req.user?.role || 'EMPLOYEE';
     const resolvedFacilityScope = body.facilityScope || 'Machine Shop';
 
     const defaultTargetFacility =

@@ -93,7 +93,7 @@ test('RBAC role helpers and Bearer token extraction enforce strict role boundari
   assert.equal(canApproveStageForRole('EMPLOYEE', 'CLOSURE'), false);
   assert.equal(canApproveStageForRole('CFT', 'PCRF'), false);
   assert.equal(canApproveStageForRole('CFT', 'FEASIBILITY'), false);
-  assert.equal(hasRequiredRole('COMPANY', RBAC_ROLES.PCRF_CREATORS), true);
+  assert.equal(hasRequiredRole('COMPANY', RBAC_ROLES.PCRF_CREATORS), false);
   assert.equal(hasRequiredRole('COMPANY', RBAC_ROLES.ADMIN_ONLY), false);
   assert.equal(canApproveStageForRole('COMPANY', 'PCRF'), false);
 });
@@ -104,7 +104,7 @@ test('COMPANY JWT token retains companyId and updated password hash validates cl
       id: 'u-comp-tml',
       employeeId: 'TATA_PORTAL',
       username: 'TATA_PORTAL',
-      name: 'A. Deshmukh',
+      name: 'Tata Motors Ltd.',
       role: 'COMPANY',
       department: 'Passenger Vehicles Division',
       companyId: 'comp-tml',
@@ -203,7 +203,12 @@ test('Seeded users contain Admin, Approvers, Authoriser, 20 exact Initiators, st
 
   for (const company of db.companies) {
     const accounts = db.users.filter((u) => u.companyId === company.id);
-    assert.ok(accounts.length <= 1, `Company ${company.code} must have at most 1 login account`);
+    assert.equal(accounts.length, 1, `Company ${company.code} must have 1 portal login account`);
+    assert.equal(
+      accounts[0].name,
+      company.name,
+      `Company login ${company.code} must use the whole company name`,
+    );
   }
 });
 

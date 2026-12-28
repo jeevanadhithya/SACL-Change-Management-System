@@ -203,7 +203,7 @@ export function Toaster() {
     <div
       aria-live="polite"
       aria-label="Notifications"
-      className="fixed top-4 right-4 z-[120] flex flex-col items-end gap-2 max-w-[calc(100vw-2rem)] sm:max-w-[380px] pointer-events-none no-print"
+      className="fixed top-[72px] right-4 z-[120] flex flex-col items-end gap-2 max-w-[calc(100vw-2rem)] sm:max-w-[380px] pointer-events-none no-print"
     >
       {toasts.map((item) => (
         <ToastCard key={item.id} item={item} />

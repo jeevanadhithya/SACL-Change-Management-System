@@ -30,6 +30,8 @@ interface RiskAnalysisCheckSheetProps {
   data: Form3RiskAnalysis;
   currentUser?: UserAccount;
   stagePhase?: StagePhase;
+  facility?: string;
+  department?: string;
   reviewers?: ReviewerRecord[];
   saving: boolean;
   readOnly?: boolean;
@@ -89,6 +91,8 @@ function normalizeFormData(data: Form3RiskAnalysis): Form3RiskAnalysis {
 export function RiskAnalysisCheckSheet({
   data,
   stagePhase,
+  facility,
+  department,
   reviewers = [],
   saving,
   readOnly = false,
@@ -408,14 +412,14 @@ export function RiskAnalysisCheckSheet({
         <div
           className={`surface-card px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
             readOnly && stagePhase === 'FILLING'
-              ? 'bg-[#EFF6FF]/60 border-[#BFDBFE]'
+              ? 'bg-[#FFF7ED] border-[#FED7AA]'
               : 'bg-[#F8F9FA] border-[#E5E7EB]'
           }`}
         >
           <div className="flex items-start gap-3">
             <Clock
               className={`w-4 h-4 shrink-0 mt-0.5 ${
-                readOnly && stagePhase === 'FILLING' ? 'text-[#1D4ED8]' : 'text-[#D97706]'
+                readOnly && stagePhase === 'FILLING' ? 'text-[#D97706]' : 'text-[#606770]'
               }`}
             />
             <div className="space-y-0.5">
@@ -438,7 +442,7 @@ export function RiskAnalysisCheckSheet({
           <span
             className={`text-[11px] font-semibold whitespace-nowrap shrink-0 ${
               readOnly && stagePhase === 'FILLING'
-                ? 'text-[#1D4ED8]'
+                ? 'text-[#D97706]'
                 : readOnly
                   ? 'text-[#606770]'
                   : 'text-[#D97706]'
@@ -713,6 +717,8 @@ export function RiskAnalysisCheckSheet({
           <CftMembersApprovalSection
             signatures={form.cftSignatures}
             reviewers={reviewers}
+            facility={facility}
+            department={department}
             readOnly={readOnly}
             onChange={(nextSignatures) =>
               setForm((prev) => ({ ...prev, cftSignatures: nextSignatures }))
