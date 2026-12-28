@@ -25,6 +25,7 @@ import { StatusText } from './ui/StatusBadge';
 import { EmptyState } from './ui/EmptyState';
 import { IconTile, IndustrialImage } from './ui/IndustrialVisual';
 import type { NavSectionKey } from './AppShell';
+import sakthiHeroPartsImg from '../assets/images/sakthi-hero-parts.webp';
 
 interface RoleDashboardProps {
   user: UserAccount;
@@ -241,7 +242,7 @@ export function RoleDashboard({
       {/* Compact Sakthi Auto Hero Banner */}
       <section className="relative rounded-lg overflow-hidden bg-[#111113] border border-[#27272A] ux-img-zoom">
         <IndustrialImage
-          src="/assets/images/sakthi-hero-parts.jpg"
+          src={sakthiHeroPartsImg}
           alt="Precision machined ductile iron automotive components by Sakthi Auto"
           className="absolute inset-0 w-full h-full pointer-events-none"
           imgClassName="object-center opacity-30"

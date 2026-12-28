@@ -107,7 +107,6 @@ export function ChecklistForManagingAndTrackingChange({
   const [form, setForm] = useState<Form5ChangeChecklist>(normalizedData);
   const [activeStageFilter, setActiveStageFilter] = useState<0 | 1 | 2 | 3 | 4>(0);
   const [showPendingItems, setShowPendingItems] = useState(false);
-  const [pendingSelectByStage, setPendingSelectByStage] = useState<Partial<Record<1 | 2 | 3 | 4, string>>>({});
   const [modalStage, setModalStage] = useState<1 | 2 | 3 | 4 | null>(null);
 
   useSilentFormAutoSave({
@@ -126,14 +125,6 @@ export function ChecklistForManagingAndTrackingChange({
       ...prev,
       items: prev.items.map((item) => (item.id === id ? { ...item, ...patch } : item)),
     }));
-  }
-
-  function addInlineStageItem(stage: 1 | 2 | 3 | 4) {
-    if (readOnly) return;
-    const itemId = pendingSelectByStage[stage];
-    if (!itemId) return;
-    updateItem(itemId, { isAffected: 'Yes' });
-    setPendingSelectByStage((prev) => ({ ...prev, [stage]: '' }));
   }
 
   function removeAddedChange(item: ChangeChecklistItem) {
@@ -381,17 +372,15 @@ export function ChecklistForManagingAndTrackingChange({
         <div className="space-y-5">
           {visibleStages.map((stageMeta) => {
             const stageAllItems = form.items.filter((i) => i.page === stageMeta.stage);
-            const stagePendingItems = stageAllItems.filter((i) => i.isAffected === 'Pending');
             const stageDisplayedItems = showPendingItems
               ? stageAllItems
               : stageAllItems.filter((i) => i.isAffected === 'Yes' || i.isAffected === 'No');
             const stageYesCount = stageAllItems.filter((i) => i.isAffected === 'Yes').length;
             const stageNoCount = stageAllItems.filter((i) => i.isAffected === 'No').length;
-            const selectedInlineId = pendingSelectByStage[stageMeta.stage] || '';
 
             return (
               <section key={stageMeta.stage} className="surface-card overflow-hidden">
-                {/* Page Header with Inline Select + Add & Modal Picker */}
+                {/* Page Header with Modal Picker Action */}
                 <div className="px-5 py-3.5 bg-[#F8F9FA] border-b border-[#E5E7EB] flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2 min-w-0">
                     <span className="font-mono text-xs font-bold text-[#222222]">
@@ -405,55 +394,20 @@ export function ChecklistForManagingAndTrackingChange({
                   </div>
 
                   {!readOnly && (
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      {stagePendingItems.length > 0 && (
-                        <div className="flex items-center gap-1.5">
-                          <Select
-                            aria-label={`Select impact item under ${stageMeta.code}`}
-                            value={selectedInlineId}
-                            placeholder={`Select impact item under ${stageMeta.code}...`}
-                            onChange={(e) =>
-                              setPendingSelectByStage((prev) => ({
-                                ...prev,
-                                [stageMeta.stage]: e.target.value,
-                              }))
-                            }
-                            className="h-8 w-60 px-2.5 border border-[#D1D5DB] rounded-md bg-white text-xs text-[#222222] hover:border-[#98A2B3]"
-                          >
-                            <option value="">Select impact item under {stageMeta.code}...</option>
-                            {stagePendingItems.map((opt) => (
-                              <option key={opt.id} value={opt.id}>
-                                {opt.impactArea}
-                              </option>
-                            ))}
-                          </Select>
-                          <button
-                            type="button"
-                            disabled={!selectedInlineId}
-                            onClick={() => addInlineStageItem(stageMeta.stage)}
-                            className="h-8 px-2.5 rounded-md text-xs font-semibold bg-[#171717] text-white hover:bg-[#333333] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer inline-flex items-center gap-1 transition-colors shrink-0"
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                            <span>Add</span>
-                          </button>
-                        </div>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => setModalStage(stageMeta.stage)}
-                        className="btn-secondary h-8 px-3 text-xs border-[#F28C00]/50 text-[#D97706] hover:border-[#F28C00] hover:bg-[#FFF7ED] shrink-0"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Add Change</span>
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setModalStage(stageMeta.stage)}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#D97706] hover:underline cursor-pointer shrink-0"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Add Change
+                    </button>
                   )}
                 </div>
 
                 {/* QF/07/MRO-03 Exact 10-Column Grouped Table (+ Delete Action) */}
                 {stageDisplayedItems.length === 0 ? (
                   <div className="px-6 py-4 text-xs text-[#64748B]">
-                    No changes selected for {stageMeta.code}. Select an item above, click &ldquo;+ Add Change&rdquo;, or toggle &ldquo;Show Pending Items&rdquo;.
+                    No changes selected for {stageMeta.code}. Click &ldquo;+ Add Change&rdquo; above, or toggle &ldquo;Show Pending Items&rdquo;.
                   </div>
                 ) : (
                   <div className="overflow-x-auto no-scrollbar">

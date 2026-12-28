@@ -19,12 +19,14 @@ import {
   createEmptyWeeks,
   createInitialWorkflow,
   doesStageRequireCftMemberReview,
+  formatNotificationForDisplay,
   generateChangeRequestNumber,
   getAllowedChangeTypes,
   getAllowedFacilityScopes,
   getEffectiveStagePhase,
   getPendingCftReviewTracks,
   getPendingFacilityTracks,
+  hasCftMembersApprovalForStage,
   isInitiatorOwner,
   isRecordPendingApprovalForUser,
   isRecordPendingCftReviewForUser,
@@ -881,7 +883,108 @@ test('normalizeChangeRequestRecord keeps empty Form 3 riskRows empty (user adds 
   assert.equal(naStats.overallRiskLevel, 'L');
 });
 
+test('hasCftMembersApprovalForStage requires CFT Members approval before submitting Forms 2-7 to CFT Leader', () => {
+  const rec = makeDummyRecord();
 
+  // Stage 1 PCRF is submitted by initiator, no CFT members sign-off required
+  rec.currentStage = 'PCRF';
+  assert.equal(hasCftMembersApprovalForStage(rec).approved, true);
 
+  // Stage 2 Feasibility requires 6/6 signed CFT members
+  rec.currentStage = 'FEASIBILITY';
+  rec.form2.cftSignatures = [
+    { slot: 1, name: 'Mr.V.M.Krishnan', department: 'Foundry', signed: false, date: '' },
+    { slot: 2, name: 'Mr.R.Samidurai', department: 'Machine Shop', signed: false, date: '' },
+    { slot: 3, name: 'Mr.S.Baskaran', department: 'Quality Assurance', signed: false, date: '' },
+    { slot: 4, name: 'Mr.K.Dharmaraja', department: 'Engineering', signed: false, date: '' },
+    { slot: 5, name: 'E.Murugasamy', department: 'Maintenance', signed: false, date: '' },
+    { slot: 6, name: 'Mr.P.Sanaulla', department: 'Planning', signed: false, date: '' },
+  ];
+  assert.equal(hasCftMembersApprovalForStage(rec).approved, false);
+  rec.form2.cftSignatures = rec.form2.cftSignatures.map((s) => ({ ...s, signed: true, date: '2026-12-27' }));
+  assert.equal(hasCftMembersApprovalForStage(rec).approved, true);
 
+  // Stage 3 Risk Analysis requires 6/6 signed CFT members
+  rec.currentStage = 'RISK_ANALYSIS';
+  rec.form3.cftSignatures = [];
+  assert.equal(hasCftMembersApprovalForStage(rec).approved, false);
+  rec.form3.cftSignatures = rec.form2.cftSignatures;
+  assert.equal(hasCftMembersApprovalForStage(rec).approved, true);
 
+  // Stage 4 Change Tracking (form5) requires selected CFT members to be approved (signed)
+  rec.currentStage = 'CHANGE_CHECKLIST';
+  rec.form5.signOffs = [
+    { name: 'Mr.K.G.Mohanasundaram', title: 'Casting', sign: '' },
+    { name: 'Mr.S.Baskaran', title: 'Casting', sign: '' },
+    { name: 'Mr.V.M.Krishnan', title: 'Casting', sign: '' },
+  ];
+  assert.equal(hasCftMembersApprovalForStage(rec).approved, false);
+  rec.form5.signOffs = rec.form5.signOffs.map((s) => ({ ...s, sign: '2026-12-27' }));
+  assert.equal(hasCftMembersApprovalForStage(rec).approved, true);
+
+  // Stage 5 Timing Plan requires 6 members + cftMembersApproved flag
+  rec.currentStage = 'TIMING_PLAN';
+  rec.form4.cftMembers = ['A', 'B', 'C', 'D', 'E', 'F'];
+  rec.form4.cftMembersApproved = false;
+  assert.equal(hasCftMembersApprovalForStage(rec).approved, false);
+  rec.form4.cftMembersApproved = true;
+  assert.equal(hasCftMembersApprovalForStage(rec).approved, true);
+
+  // Stage 6 PTR requires at least 1 core team row signed with non-Pending status
+  rec.currentStage = 'PTR';
+  rec.form6.coreTeamApprovals = [
+    {
+      department: 'Production',
+      ptr1Status: 'Pending',
+      ptr1Comment: '',
+      ptr1Sign: 'Mr.S.Baskaran (2026-12-27)',
+      ptr2Status: 'Pending',
+      ptr2Comment: '',
+      ptr2Sign: '',
+      ptr3Status: 'Pending',
+      ptr3Comment: '',
+      ptr3Sign: '',
+    },
+  ];
+  assert.equal(hasCftMembersApprovalForStage(rec).approved, false);
+  rec.form6.coreTeamApprovals[0].ptr1Status = 'OK';
+  assert.equal(hasCftMembersApprovalForStage(rec).approved, true);
+
+  // Stage 7 PPAP requires selected coreTeamSignOffs to have approval dates
+  rec.currentStage = 'PPAP';
+  rec.form7.coreTeamSignOffs = [
+    { name: 'Mr.S.Baskaran', sign: 'Mr.S.Baskaran', date: '' },
+    { name: '', sign: '', date: '' },
+    { name: '', sign: '', date: '' },
+  ];
+  assert.equal(hasCftMembersApprovalForStage(rec).approved, false);
+  rec.form7.coreTeamSignOffs[0].date = '2026-12-27';
+  assert.equal(hasCftMembersApprovalForStage(rec).approved, true);
+});
+
+test('formatNotificationForDisplay shortens verbose workflow notifications cleanly', () => {
+  const f1 = formatNotificationForDisplay({
+    title: 'Form 1 Ready for Foundry CFT Leader Approval',
+    message:
+      'Mr.S.Baskaran initiated Steering Knuckle LH — DFSD (Process · Foundry) for Tata Motors Ltd.. Sent directly to Foundry CFT Leader for approval.',
+  });
+  assert.equal(f1.title, 'Form 1 Needs Foundry CFT Approval');
+  assert.equal(f1.message, 'Steering Knuckle LH — DFSD (Tata Motors Ltd) · By Mr.S.Baskaran');
+  assert.ok(!f1.message.includes('..'));
+
+  const raised = formatNotificationForDisplay({
+    title: 'New Change Request Initiated (SA-SK-4410/002/01)',
+    message:
+      'Mr.S.Baskaran raised Steering Knuckle LH — DFSD (Process · Foundry) for Tata Motors Ltd.. Awaiting Foundry CFT Leader approval before Forms 2–7 CFT meeting entry.',
+  });
+  assert.equal(raised.title, 'New Change Request Raised');
+  assert.equal(raised.message, 'Steering Knuckle LH — DFSD (Tata Motors Ltd) · Waiting for Foundry CFT Leader');
+
+  const plantHead = formatNotificationForDisplay({
+    title: 'All Forms Completed — Plant Head Final Approval Required',
+    message:
+      'All forms (Forms 1–7) and SOP updates (SOP-MSH-5120-R02) are complete for SA-WH-5120/001/01. Routed to Plant Head for final approval & signature.',
+  });
+  assert.equal(plantHead.title, 'Needs Plant Head Final Approval');
+  assert.equal(plantHead.message, 'All 7 forms completed · Ready for Plant Head sign-off');
+});

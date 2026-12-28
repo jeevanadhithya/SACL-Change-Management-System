@@ -100,7 +100,6 @@ export function RiskAnalysisCheckSheet({
   const [form, setForm] = useState<Form3RiskAnalysis>(normalizedData);
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | RiskCategoryName>('ALL');
   const [modalCategory, setModalCategory] = useState<RiskCategoryName | null>(null);
-  const [pendingSelection, setPendingSelection] = useState<Partial<Record<RiskCategoryName, string>>>({});
   const [missingRiskRowId, setMissingRiskRowId] = useState<string | null>(null);
 
   const rowRefs = useRef<Map<string, HTMLTableRowElement>>(new Map());
@@ -144,40 +143,6 @@ export function RiskAnalysisCheckSheet({
       setMissingRiskRowId(null);
     }
     applyRowsUpdate((rows) => rows.filter((r) => r.id !== id));
-  }
-
-  function addSelectedCatalogRisk(category: RiskCategoryName) {
-    if (readOnly) return;
-    const selectedId = pendingSelection[category];
-    if (!selectedId) return;
-    const catalogItem = STANDARD_RISK_CATALOG.find(
-      (item) => item.category === category && item.id === selectedId,
-    );
-    if (!catalogItem) return;
-
-    applyRowsUpdate((prevRows) => {
-      const exists = prevRows.some(
-        (r) =>
-          r.category === category &&
-          (r.id === catalogItem.id ||
-            r.riskPoint.trim().toLowerCase() === catalogItem.riskPoint.trim().toLowerCase()),
-      );
-      if (exists) return prevRows;
-      return [
-        ...prevRows,
-        {
-          id: catalogItem.id,
-          category,
-          riskPoint: catalogItem.riskPoint,
-          controlMethod: '',
-          riskLevel: '',
-          effectOnQCD: '',
-          actions: '',
-        },
-      ];
-    });
-
-    setPendingSelection((prev) => ({ ...prev, [category]: '' }));
   }
 
   function handleSaveClick() {
@@ -466,7 +431,7 @@ export function RiskAnalysisCheckSheet({
                   ? `Stage 03 (QF/07/MKT-14) is currently open for the CFT Team to select applicable risk points and record controls for ${form.partNo || 'this change request'}.`
                   : readOnly
                     ? 'No risk points have been recorded on this check sheet yet.'
-                    : 'No default risk points are pre-populated. Select a specific risk point from the dropdown or click "+ Add Risk" under any category below.'}
+                    : 'No default risk points are pre-populated. Click "+ Add Risk" under any category below to add risk points.'}
               </p>
             </div>
           </div>
@@ -489,21 +454,13 @@ export function RiskAnalysisCheckSheet({
       )}
 
       <fieldset disabled={readOnly} className="space-y-5 min-w-0">
-        {/* 7 Category Sections — Dropdown + Modal Picker + Active Table */}
+        {/* 7 Category Sections — Modal Picker + Active Table */}
         <div className="space-y-5">
           {visibleCategories.map((catMeta) => {
             const catalogItems = STANDARD_RISK_CATALOG.filter(
               (item) => item.category === catMeta.category,
             );
             const addedItems = form.riskRows.filter((row) => row.category === catMeta.category);
-            const unselectedCatalogItems = catalogItems.filter(
-              (c) =>
-                !addedItems.some(
-                  (r) =>
-                    r.id === c.id ||
-                    r.riskPoint.trim().toLowerCase() === c.riskPoint.trim().toLowerCase(),
-                ),
-            );
             const customAddedCount = addedItems.filter(
               (row) =>
                 !catalogItems.some(
@@ -513,7 +470,6 @@ export function RiskAnalysisCheckSheet({
                 ),
             ).length;
             const totalAvailable = catalogItems.length + customAddedCount;
-            const selectedCatalogId = pendingSelection[catMeta.category] || '';
 
             return (
               <section key={catMeta.category} className="surface-card overflow-visible">
@@ -531,55 +487,20 @@ export function RiskAnalysisCheckSheet({
                   </div>
 
                   {!readOnly && (
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      {unselectedCatalogItems.length > 0 && (
-                        <div className="flex items-center gap-1.5">
-                          <Select
-                            aria-label={`Select risk point under ${catMeta.title}`}
-                            value={selectedCatalogId}
-                            placeholder={`Select ${catMeta.title} risk point...`}
-                            onChange={(e) =>
-                              setPendingSelection((prev) => ({
-                                ...prev,
-                                [catMeta.category]: e.target.value,
-                              }))
-                            }
-                            className="h-8 w-56 px-2.5 border border-[#D1D5DB] rounded-md bg-white text-xs text-[#222222] hover:border-[#98A2B3]"
-                          >
-                            <option value="">Select {catMeta.title} risk point...</option>
-                            {unselectedCatalogItems.map((opt) => (
-                              <option key={opt.id} value={opt.id}>
-                                {opt.riskPoint}
-                              </option>
-                            ))}
-                          </Select>
-                          <button
-                            type="button"
-                            disabled={!selectedCatalogId}
-                            onClick={() => addSelectedCatalogRisk(catMeta.category)}
-                            className="h-8 px-2.5 rounded-md text-xs font-semibold bg-[#171717] text-white hover:bg-[#333333] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer inline-flex items-center gap-1 transition-colors shrink-0"
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                            <span>Add</span>
-                          </button>
-                        </div>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => setModalCategory(catMeta.category)}
-                        className="btn-secondary h-8 px-3 text-xs border-[#F28C00]/50 text-[#D97706] hover:border-[#F28C00] hover:bg-[#FFF7ED] shrink-0"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Add Risk</span>
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setModalCategory(catMeta.category)}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#D97706] hover:underline cursor-pointer shrink-0"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Add Risk
+                    </button>
                   )}
                 </div>
 
                 {/* Active Table — Only Added Risk Points */}
                 {addedItems.length === 0 ? (
                   <div className="px-6 py-4 text-xs text-[#64748B]">
-                    No risk points selected for {catMeta.title}. Select a risk point above or click &ldquo;+ Add Risk&rdquo; to add one.
+                    No risk points selected for {catMeta.title}. Click &ldquo;+ Add Risk&rdquo; above to add one.
                   </div>
                 ) : (
                   <div className="overflow-x-auto overflow-y-visible no-scrollbar">

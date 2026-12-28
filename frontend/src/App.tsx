@@ -689,7 +689,6 @@ export default function App() {
                       };
                       handleOpenPCRF(id, rec ? stageTabMap[rec.currentStage] || 'approval' : 'approval');
                     }}
-                    onDecision={handleDecision}
                   />
                 ))}
 

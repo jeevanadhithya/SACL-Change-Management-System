@@ -28,6 +28,7 @@ import {
   getPartCompanyIds,
   getStageApproverLabel,
   getStageFillerRole,
+  hasCftMembersApprovalForStage,
   normalizeChangeAccess,
   partBelongsToCompany,
   submitStageForApproval,
@@ -1868,13 +1869,14 @@ async function startServer() {
       });
 
       const approverLabel = getStageApproverLabel('PCRF', newRecord.form1.facilityScope);
+      const cleanCustomer = String(newRecord.form1.customer || '').replace(/\.+$/, '').trim();
       db.pcrfs.unshift(newRecord);
       db.notifications.unshift(
         {
           id: `notif-${Date.now()}`,
           type: 'Approval Required',
-          title: `Form 1 Ready for ${approverLabel} Approval`,
-          message: `${actorName} initiated ${newRecord.title} (${resolvedChangeType} · ${newRecord.form1.facilityScope}) for ${newRecord.form1.customer}. Sent directly to ${approverLabel} for approval.`,
+          title: `Form 1 Needs ${approverLabel.replace(/\s+Leader$/i, '')} Approval`,
+          message: `${newRecord.title} (${cleanCustomer}) · By ${actorName}`,
           pcrfId: newRecord.id,
           pcrfNo,
           targetRoles: ['CFT_LEADER', 'HOD', 'HOF', 'COF', 'ADMIN'],
@@ -1884,8 +1886,8 @@ async function startServer() {
         {
           id: `notif-${Date.now() + 1}`,
           type: 'New Change Request',
-          title: `New Change Request Initiated (${pcrfNo})`,
-          message: `${actorName} raised ${newRecord.title} (${resolvedChangeType} · ${newRecord.form1.facilityScope}) for ${newRecord.form1.customer}. Awaiting ${approverLabel} approval before Forms 2–7 CFT meeting entry.`,
+          title: 'New Change Request Raised',
+          message: `${newRecord.title} (${cleanCustomer}) · Waiting for ${approverLabel}`,
           pcrfId: newRecord.id,
           pcrfNo,
           targetRoles: ['CFT'],
@@ -2002,6 +2004,12 @@ async function startServer() {
       return;
     }
 
+    const cftApprovalCheck = hasCftMembersApprovalForStage(existing);
+    if (!cftApprovalCheck.approved) {
+      res.status(400).json({ error: cftApprovalCheck.reason });
+      return;
+    }
+
     const { comments } = (req.body || {}) as { comments?: string };
     const submitted = submitStageForApproval(existing, auth.name, auth.role, comments);
     const stageMeta = WORKFLOW_STAGE_ORDER.find((s) => s.key === existing.currentStage);
@@ -2012,8 +2020,8 @@ async function startServer() {
     db.notifications.unshift({
       id: `notif-${Date.now()}`,
       type: 'Approval Required',
-      title: `${stageLabel} Ready for Approval`,
-      message: `${auth.name} submitted ${stageLabel} to ${approverLabel} for approval.`,
+      title: `${stageLabel} Needs Approval`,
+      message: `Sent by ${auth.name} · Waiting for ${approverLabel}`,
       pcrfId: existing.id,
       pcrfNo: existing.pcrfNo,
       targetRoles: ['CFT_LEADER', 'HOD', 'HOF', 'COF', 'PLANT_HEAD', 'ADMIN'],
@@ -2142,21 +2150,21 @@ async function startServer() {
               ? 'Request Rejected'
               : 'Returned for Correction',
       title: assignedToFiller
-        ? `CFT Team Action: ${nextStageMeta?.label || transitioned.currentStage}`
+        ? `Fill ${nextStageMeta?.label || transitioned.currentStage}`
         : awaitingPlantHeadFinal
-          ? 'All Forms Completed — Plant Head Final Approval Required'
+          ? 'Needs Plant Head Final Approval'
           : decision === 'APPROVE' && transitioned.overallStatus === 'Closed'
-            ? 'Plant Head Final Approval Recorded — Closed'
+            ? 'Change Request Closed'
             : decision === 'APPROVE'
               ? 'Stage Approved'
               : decision === 'REJECT'
                 ? 'Request Rejected'
-                : `Returned for Revision (${nextStageMeta?.label || transitioned.currentStage})`,
+                : `Returned: ${nextStageMeta?.label || transitioned.currentStage}`,
       message: assignedToFiller
-        ? `${actorName} approved the previous stage. CFT Team can now complete ${nextStageMeta?.label || transitioned.currentStage} and submit to CFT Leader for approval.`
+        ? `Previous step approved by ${actorName} · Ready for CFT Team`
         : awaitingPlantHeadFinal
-          ? `All forms (Forms 1–7) and SOP updates are complete for ${existing.pcrfNo}. Routed to Plant Head for final approval & signature.`
-          : `${actorName} (${actorRole}): ${comments || 'Decision recorded.'}`,
+          ? 'All 7 forms completed · Ready for Plant Head sign-off'
+          : `${actorName}: ${trimmedComments || 'Decision recorded.'}`,
       pcrfId: existing.id,
       pcrfNo: existing.pcrfNo,
       targetRoles: awaitingPlantHeadFinal

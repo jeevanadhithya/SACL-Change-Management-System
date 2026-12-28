@@ -1190,6 +1190,93 @@ export function canUserSubmitStageForApproval(
   return false;
 }
 
+export function hasCftMembersApprovalForStage(
+  record: ChangeRequestRecord,
+): { approved: boolean; reason: string } {
+  const stage = record.currentStage;
+  if (stage === 'FEASIBILITY') {
+    const approvedCount = (record.form2?.cftSignatures || []).filter(
+      (s) => Boolean(s?.signed && s?.name?.trim()),
+    ).length;
+    return approvedCount >= 6
+      ? { approved: true, reason: '' }
+      : {
+          approved: false,
+          reason:
+            'Please select all 6 CFT Members and click "Approve as CFT Members" before submitting to the CFT Leader.',
+        };
+  }
+  if (stage === 'RISK_ANALYSIS') {
+    const approvedCount = (record.form3?.cftSignatures || []).filter(
+      (s) => Boolean(s?.signed && s?.name?.trim()),
+    ).length;
+    return approvedCount >= 6
+      ? { approved: true, reason: '' }
+      : {
+          approved: false,
+          reason:
+            'Please select all 6 CFT Members and click "Approve as CFT Members" before submitting to the CFT Leader.',
+        };
+  }
+  if (stage === 'CHANGE_CHECKLIST' || stage === 'CLOSEOUT_SOPS') {
+    const signOffs = record.form5?.signOffs || [];
+    const selectedCount = signOffs.filter((s) => Boolean(s?.name?.trim())).length;
+    const approvedCount = signOffs.filter(
+      (s) => Boolean(s?.name?.trim() && s?.sign?.trim()),
+    ).length;
+    return approvedCount >= 1 && approvedCount === selectedCount
+      ? { approved: true, reason: '' }
+      : {
+          approved: false,
+          reason:
+            'Please select the approving CFT Members and click "Approve as CFT Members" before submitting to the CFT Leader.',
+        };
+  }
+  if (stage === 'TIMING_PLAN') {
+    const selectedMembers = (record.form4?.cftMembers || []).filter((m) =>
+      Boolean(m && m.trim()),
+    ).length;
+    return Boolean(record.form4?.cftMembersApproved) && selectedMembers >= 6
+      ? { approved: true, reason: '' }
+      : {
+          approved: false,
+          reason:
+            'Please select all 6 CFT Members and click "Approve as CFT Members" before submitting to the CFT Leader.',
+        };
+  }
+  if (stage === 'PTR') {
+    const approvals = record.form6?.coreTeamApprovals || [];
+    const signedCount = approvals.filter(
+      (row) =>
+        Boolean(row.ptr1Sign?.trim() && row.ptr1Status && row.ptr1Status !== 'Pending') ||
+        Boolean(row.ptr2Sign?.trim() && row.ptr2Status && row.ptr2Status !== 'Pending') ||
+        Boolean(row.ptr3Sign?.trim() && row.ptr3Status && row.ptr3Status !== 'Pending'),
+    ).length;
+    return signedCount >= 1
+      ? { approved: true, reason: '' }
+      : {
+          approved: false,
+          reason:
+            'Please record CFT Member approvals in the Core Team table and click "Approve as CFT Members" before submitting to the CFT Leader.',
+        };
+  }
+  if (stage === 'PPAP') {
+    const signOffs = record.form7?.coreTeamSignOffs || [];
+    const selectedCount = signOffs.filter((s) => Boolean(s?.name?.trim())).length;
+    const approvedCount = signOffs.filter(
+      (s) => Boolean(s?.name?.trim() && s?.date?.trim()),
+    ).length;
+    return approvedCount >= 1 && approvedCount === selectedCount
+      ? { approved: true, reason: '' }
+      : {
+          approved: false,
+          reason:
+            'Please select the approving CFT Members and click "Approve as CFT Members" before submitting to the CFT Leader.',
+        };
+  }
+  return { approved: true, reason: '' };
+}
+
 export function canUserEditStageForm(
   user: {
     role: UserRole;
@@ -2562,4 +2649,86 @@ export function createEmptyOfficialFormTemplate(): ChangeRequestRecord {
     activityHistory: [],
   };
 }
+
+export function formatNotificationForDisplay(notification: {
+  title: string;
+  message?: string;
+}): { title: string; message: string } {
+  const rawTitle = (notification.title || '').trim();
+  const rawMsg = (notification.message || '').replace(/\.{2,}/g, '.').trim();
+
+  // Pattern 1: Form 1 Ready for <Approver> Approval
+  const initMatch = rawMsg.match(
+    /^(.+?)\s+initiated\s+(.+?)\s+\([^)]+\)\s+for\s+(.+?)\.\s*Sent directly to\s+(.+?)\s+for approval\.?$/i,
+  );
+  if (initMatch) {
+    const [, actor, part, customer, approver] = initMatch;
+    const cleanApprover = approver.replace(/\s+Leader$/i, '').trim();
+    return {
+      title: `Form 1 Needs ${cleanApprover} Approval`,
+      message: `${part.trim()} (${customer.replace(/\.+$/, '').trim()}) · By ${actor.trim()}`,
+    };
+  }
+
+  // Pattern 2: New Change Request Initiated (CFT notice)
+  const raisedMatch = rawMsg.match(
+    /^(.+?)\s+raised\s+(.+?)\s+\([^)]+\)\s+for\s+(.+?)\.\s*Awaiting\s+(.+?)\s+approval/i,
+  );
+  if (raisedMatch) {
+    const [, , part, customer, approver] = raisedMatch;
+    return {
+      title: 'New Change Request Raised',
+      message: `${part.trim()} (${customer.replace(/\.+$/, '').trim()}) · Waiting for ${approver.trim()}`,
+    };
+  }
+
+  // Pattern 3: All Forms Completed — Plant Head Final Approval Required
+  if (
+    /Plant Head Final Approval Required/i.test(rawTitle) ||
+    /All forms \(Forms 1[–-]7\).*Routed to Plant Head/i.test(rawMsg)
+  ) {
+    return {
+      title: 'Needs Plant Head Final Approval',
+      message: 'All 7 forms completed · Ready for Plant Head sign-off',
+    };
+  }
+
+  // Pattern 4: Seed CFT Team Action: 04 Change Tracking Sheet
+  if (/passed Feasibility and Risk Analysis/i.test(rawMsg)) {
+    return {
+      title: 'Fill 04 Change Tracking',
+      message: 'Feasibility & Risk approved · Ready for CFT Team',
+    };
+  }
+
+  // Pattern 5: <Actor> approved the previous stage. CFT Team can now complete <Stage>...
+  const nextStageMatch = rawMsg.match(
+    /^(.+?)\s+approved the previous stage\.\s*CFT Team can now complete\s+(.+?)\s+and submit/i,
+  );
+  if (nextStageMatch) {
+    const [, actor, stage] = nextStageMatch;
+    return {
+      title: `Fill ${stage.trim()}`,
+      message: `Previous step approved by ${actor.trim()} · Ready for CFT Team`,
+    };
+  }
+
+  // Pattern 6: <Actor> submitted <Stage> to <Approver> for approval.
+  const submittedMatch = rawMsg.match(
+    /^(.+?)\s+submitted\s+(.+?)\s+to\s+(.+?)\s+for approval\.?$/i,
+  );
+  if (submittedMatch) {
+    const [, actor, stage, approver] = submittedMatch;
+    return {
+      title: `${stage.trim()} Needs Approval`,
+      message: `Sent by ${actor.trim()} · Waiting for ${approver.trim()}`,
+    };
+  }
+
+  return {
+    title: rawTitle.replace(/^CFT Team Action:\s*/i, 'Fill '),
+    message: rawMsg,
+  };
+}
+
 
