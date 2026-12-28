@@ -11,7 +11,11 @@ import {
 import { AppShell, type NavSectionKey } from './components/AppShell';
 import { ApprovalCenter } from './components/ApprovalCenter';
 import { ChangeRequestDetails, type DetailsTabKey } from './components/ChangeRequestDetails';
-import { CompanyDashboard } from './components/CompanyDashboard';
+import {
+  CompanyDashboard,
+  CompanyLoginPage,
+  CompanyPartsPage,
+} from './components/CompanyDashboard';
 import { CompanyViewPage } from './components/CompanyViewPage';
 import { CreatePCRFPage } from './components/CreatePCRFPage';
 import { LoginPage } from './components/LoginPage';
@@ -29,7 +33,6 @@ import {
   DocumentCenterPage,
   MyTasksPage,
   NotificationsPage,
-  ReportsAnalyticsPage,
   UsersRolesPage,
 } from './components/SecondaryPages';
 import type {
@@ -46,14 +49,19 @@ import type {
   UserRole,
 } from './types/pcms';
 import { notifyError, notifySuccess, Toaster } from './utils/notify';
-import { createEmptyOfficialFormTemplate, normalizeChangeRequestRecord } from './utils/workflow';
+import {
+  createEmptyOfficialFormTemplate,
+  dedupeChangeRequests,
+  getChangeRequestsListForUser,
+  normalizeChangeRequestRecord,
+} from './utils/workflow';
 import { AppTooltipProvider } from './components/ui/Tooltip';
 import { DashboardSkeleton } from './components/ui/Skeleton';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
 
 const STORAGE_KEY = 'sacl_pcms_user';
 
-const PCRF_CREATOR_ROLES: UserRole[] = ['ADMIN', 'EMPLOYEE', 'COMPANY'];
+const PCRF_CREATOR_ROLES: UserRole[] = ['ADMIN', 'EMPLOYEE'];
 
 function getDefaultNavForUser(_u: UserAccount | null | undefined): NavSectionKey {
   return 'dashboard';
@@ -107,6 +115,7 @@ export default function App() {
 
   const autostartAttemptedRef = useRef(false);
   const sessionValidatedRef = useRef(false);
+  const creatingPcrfRef = useRef(false);
 
   const clearSessionState = useCallback(() => {
     clearAuthSession();
@@ -148,8 +157,8 @@ export default function App() {
         .then(({ user: freshUser }) => {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(freshUser));
           setUser(freshUser);
-          if (freshUser.role === 'CFT') {
-            setActiveNav((prev) => (prev === 'approvals' ? 'tasks' : prev));
+          if (freshUser.role !== 'CFT_LEADER') {
+            setActiveNav((prev) => (prev === 'tasks' ? 'dashboard' : prev));
           }
         })
         .catch(() => {
@@ -196,7 +205,7 @@ export default function App() {
         canLoadUsers ? api.getUsers() : Promise.resolve({ users: [] as UserAccount[] }),
         canLoadAudits ? api.getAuditLogs() : Promise.resolve({ auditLogs: [] as AuditLogItem[] }),
       ]);
-      setPcrfs((pcrfRes.pcrfs || []).map(normalizeChangeRequestRecord));
+      setPcrfs(dedupeChangeRequests((pcrfRes.pcrfs || []).map(normalizeChangeRequestRecord)));
       setNotifications(notifRes.notifications);
       setCompanies(masterRes.companies || []);
       setDepartments(masterRes.departments);
@@ -265,8 +274,20 @@ export default function App() {
     if (nav !== 'create-pcrf') {
       setCreatePcrfCompanyId(undefined);
     }
+    if (nav === 'tasks' && user?.role !== 'CFT_LEADER') {
+      setActiveNav('dashboard');
+      return;
+    }
+    if (nav === 'create-pcrf' && user && !PCRF_CREATOR_ROLES.includes(user.role)) {
+      setActiveNav('pcrfs');
+      return;
+    }
+    if ((nav === 'parts' || nav === 'company-login') && user?.role !== 'COMPANY') {
+      setActiveNav('dashboard');
+      return;
+    }
     if (user?.role === 'CFT' && nav === 'approvals') {
-      setActiveNav('tasks');
+      setActiveNav('pcrfs');
       return;
     }
     setActiveNav(nav);
@@ -292,14 +313,22 @@ export default function App() {
   }
 
   async function handleCreatePCRF(payload: Record<string, unknown>): Promise<ChangeRequestRecord> {
-    const { pcrf } = await api.createPCRF(payload);
-    const normalized = normalizeChangeRequestRecord(pcrf);
-    setPcrfs((prev) => [normalized, ...prev]);
-    await loadWorkspaceData();
-    notifySuccess(`${normalized.pcrfNo} created and sent to CFT Leader for approval (CFT Team notified).`);
-    setActiveNav('pcrfs');
-    handleOpenPCRF(normalized.id, 'overview');
-    return normalized;
+    if (creatingPcrfRef.current) {
+      throw new Error('Submission already in progress.');
+    }
+    creatingPcrfRef.current = true;
+    try {
+      const { pcrf } = await api.createPCRF(payload);
+      const normalized = normalizeChangeRequestRecord(pcrf);
+      setPcrfs((prev) => dedupeChangeRequests([normalized, ...prev]));
+      await loadWorkspaceData();
+      notifySuccess(`${normalized.pcrfNo} created and sent to CFT Leader for approval (CFT Team notified).`);
+      setActiveNav('pcrfs');
+      handleOpenPCRF(normalized.id, 'overview');
+      return normalized;
+    } finally {
+      creatingPcrfRef.current = false;
+    }
   }
 
   async function handleSaveForm<K extends FormIdentifier>(
@@ -485,6 +514,7 @@ export default function App() {
     : null;
 
   const canCreatePCRF = PCRF_CREATOR_ROLES.includes(user.role);
+  const changeRequestsForUser = getChangeRequestsListForUser(user, pcrfs);
 
   const navMeta: Record<NavSectionKey, { title: string; crumbs: string[] }> = {
     dashboard: { title: 'Dashboard', crumbs: ['Dashboard'] },
@@ -497,8 +527,9 @@ export default function App() {
     'forms-hub': { title: 'Quality Forms', crumbs: ['Engineering', 'Quality Forms'] },
     tasks: { title: 'My Tasks', crumbs: ['My Tasks'] },
     notifications: { title: 'Notifications', crumbs: ['Notifications'] },
-    reports: { title: 'Reports', crumbs: ['Engineering', 'Reports'] },
-    documents: { title: 'Document Center', crumbs: ['Engineering', 'Document Center'] },
+    documents: { title: 'Document Center', crumbs: ['Document Center'] },
+    parts: { title: 'Manufactured Parts', crumbs: ['Manufactured Parts'] },
+    'company-login': { title: 'Company Login', crumbs: ['Company Login'] },
     users: { title: 'Users & Roles', crumbs: ['Administration', 'Users & Roles'] },
     companies: { title: 'Companies', crumbs: ['Administration', 'Companies'] },
     'add-company': { title: 'Add Company', crumbs: ['Administration', 'Companies', 'Add Company'] },
@@ -533,7 +564,7 @@ export default function App() {
           breadcrumbs={currentMeta.crumbs}
           pageTitle={currentMeta.title}
           searchQuery={searchQuery}
-          pcrfs={pcrfs}
+          pcrfs={changeRequestsForUser}
           companies={companies}
           parts={parts}
           onSearchSubmit={(q) => {
@@ -624,7 +655,7 @@ export default function App() {
 
               {activeNav === 'pcrfs' && (
                 <PCRFListPage
-                  pcrfs={pcrfs}
+                  pcrfs={changeRequestsForUser}
                   companies={companies}
                   departments={departments}
                   viewedPcrfIds={viewedPcrfIds}
@@ -662,35 +693,27 @@ export default function App() {
                   </div>
                 ))}
 
-              {activeNav === 'approvals' &&
-                (user.role === 'CFT' ? (
-                  <MyTasksPage
-                    pcrfs={pcrfs}
-                    user={user}
-                    viewedPcrfIds={viewedPcrfIds}
-                    onOpenPCRF={(id) => handleOpenPCRF(id, 'overview')}
-                  />
-                ) : (
-                  <ApprovalCenter
-                    user={user}
-                    pcrfs={pcrfs}
-                    onOpenPCRF={(id) => {
-                      const rec = pcrfs.find((item) => item.id === id);
-                      const stageTabMap: Record<string, DetailsTabKey> = {
-                        PCRF: 'form1',
-                        FEASIBILITY: 'form2',
-                        RISK_ANALYSIS: 'form3',
-                        CHANGE_CHECKLIST: 'form5',
-                        TIMING_PLAN: 'form4',
-                        PTR: 'form6',
-                        PPAP: 'form7',
-                        CLOSEOUT_SOPS: 'form5',
-                        CLOSURE: 'approval',
-                      };
-                      handleOpenPCRF(id, rec ? stageTabMap[rec.currentStage] || 'approval' : 'approval');
-                    }}
-                  />
-                ))}
+              {activeNav === 'approvals' && user.role !== 'CFT' && (
+                <ApprovalCenter
+                  user={user}
+                  pcrfs={pcrfs}
+                  onOpenPCRF={(id) => {
+                    const rec = pcrfs.find((item) => item.id === id);
+                    const stageTabMap: Record<string, DetailsTabKey> = {
+                      PCRF: 'form1',
+                      FEASIBILITY: 'form2',
+                      RISK_ANALYSIS: 'form3',
+                      CHANGE_CHECKLIST: 'form5',
+                      TIMING_PLAN: 'form4',
+                      PTR: 'form6',
+                      PPAP: 'form7',
+                      CLOSEOUT_SOPS: 'form5',
+                      CLOSURE: 'approval',
+                    };
+                    handleOpenPCRF(id, rec ? stageTabMap[rec.currentStage] || 'approval' : 'approval');
+                  }}
+                />
+              )}
 
               {activeNav === 'forms-hub' && user.role === 'ADMIN' && (
                 <ConsultancyFormsHub
@@ -699,7 +722,7 @@ export default function App() {
                 />
               )}
 
-              {activeNav === 'tasks' && (
+              {activeNav === 'tasks' && user.role === 'CFT_LEADER' && (
                 <MyTasksPage
                   pcrfs={pcrfs}
                   user={user}
@@ -719,7 +742,7 @@ export default function App() {
 
               {activeNav === 'documents' && (
                 <DocumentCenterPage
-                  pcrfs={pcrfs}
+                  pcrfs={changeRequestsForUser}
                   viewedPcrfIds={viewedPcrfIds}
                   onPrintForm={(pcrfId, formKey) => {
                     markPcrfViewed(pcrfId);
@@ -728,7 +751,29 @@ export default function App() {
                 />
               )}
 
-              {activeNav === 'reports' && <ReportsAnalyticsPage pcrfs={pcrfs} />}
+              {activeNav === 'parts' && user.role === 'COMPANY' && (
+                <CompanyPartsPage
+                  user={user}
+                  company={
+                    companies.find((c) => c.id === user.companyId) ||
+                    companies.find((c) => c.name === user.companyName) ||
+                    null
+                  }
+                  parts={parts}
+                />
+              )}
+
+              {activeNav === 'company-login' && user.role === 'COMPANY' && (
+                <CompanyLoginPage
+                  user={user}
+                  company={
+                    companies.find((c) => c.id === user.companyId) ||
+                    companies.find((c) => c.name === user.companyName) ||
+                    null
+                  }
+                  users={users}
+                />
+              )}
 
               {activeNav === 'users' && user.role === 'ADMIN' && (
                 <UsersRolesPage

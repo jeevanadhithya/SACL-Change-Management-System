@@ -137,9 +137,9 @@ export function OfficialFormPrintModal({
         formKey: activeForm,
         isBlankTemplate,
       });
-      notifySuccess('Official form downloaded with dynamic alignment.');
+      notifySuccess('Official form downloaded as PDF.');
     } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Download failed.');
+      notifyError(err instanceof Error ? err.message : 'PDF download failed.');
     } finally {
       setDownloading(false);
     }
@@ -224,7 +224,7 @@ export function OfficialFormPrintModal({
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#242424] hover:bg-white/15 border border-white/15 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer transition-colors"
               >
                 <Download className="w-4 h-4 text-[#F28C00]" />
-                <span>{downloading ? 'Downloading...' : 'Download'}</span>
+                <span>{downloading ? 'Generating PDF...' : 'Download PDF'}</span>
               </button>
               <button
                 type="button"

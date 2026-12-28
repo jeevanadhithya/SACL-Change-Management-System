@@ -75,6 +75,7 @@ export function CompanyViewPage({
   onOpenPCRF,
   onCreatePCRFForCompany,
 }: CompanyViewPageProps) {
+  void onCreatePCRFForCompany;
   const isAdmin = currentUser.role === 'ADMIN';
   const availableCompanies = allCompanies.length > 0 ? allCompanies : [company];
   const canManageCompanyAssets =
@@ -231,8 +232,8 @@ export function CompanyViewPage({
 
   async function handleAddUser(e: React.FormEvent) {
     e.preventDefault();
-    if (!newUsername.trim() || !newFullName.trim() || !newPassword.trim()) {
-      notifyError('Username, name, and password required.');
+    if (!newUsername.trim() || !newPassword.trim()) {
+      notifyError('Username and password required.');
       return;
     }
     if (newPassword.trim().length < 4) {
@@ -243,13 +244,13 @@ export function CompanyViewPage({
     try {
       await onCreateCompanyAccount(company.id, {
         username: newUsername.trim(),
-        name: newFullName.trim(),
+        name: newFullName.trim() || company.name,
         email: newEmail.trim() || undefined,
         password: newPassword.trim(),
         role: 'COMPANY',
         department: newDept.trim() || company.unitName,
       });
-      notifySuccess('User added.');
+      notifySuccess('Company login created.');
       setNewUsername('');
       setNewFullName('');
       setNewEmail('');
@@ -274,7 +275,7 @@ export function CompanyViewPage({
 
   async function handleSaveUserEdit(userId: string) {
     if (!editUserName.trim()) {
-      notifyError('Full name required.');
+      notifyError('Company display name required.');
       return;
     }
     setUserSaving(true);
@@ -445,26 +446,16 @@ export function CompanyViewPage({
         backLabel="Back to Companies"
         onBack={onBack}
         actions={
-          <div className="flex flex-wrap items-center gap-3">
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={() => setEditingCompany((v) => !v)}
-                className="btn-secondary whitespace-nowrap shrink-0"
-              >
-                <Edit3 className="w-4 h-4" />
-                <span>{editingCompany ? 'Close Editor' : 'Edit Company Details'}</span>
-              </button>
-            )}
+          isAdmin ? (
             <button
               type="button"
-              onClick={onCreatePCRFForCompany}
-              className="btn-primary whitespace-nowrap shrink-0"
+              onClick={() => setEditingCompany((v) => !v)}
+              className="btn-secondary whitespace-nowrap shrink-0"
             >
-              <Plus className="w-4 h-4" />
-              <span>New Change Request</span>
+              <Edit3 className="w-4 h-4" />
+              <span>{editingCompany ? 'Close Editor' : 'Edit Company Details'}</span>
             </button>
-          </div>
+          ) : undefined
         }
       />
 
@@ -716,14 +707,14 @@ export function CompanyViewPage({
                 </div>
                 <div>
                   <label htmlFor="cv-new-fullname" className="field-label">
-                    Full Name *
+                    Company Display Name
                   </label>
                   <input
                     id="cv-new-fullname"
                     type="text"
                     value={newFullName}
                     onChange={(e) => setNewFullName(e.target.value)}
-                    placeholder="e.g., K. Arvind"
+                    placeholder={company.name}
                     className="field-input"
                   />
                 </div>
@@ -795,7 +786,7 @@ export function CompanyViewPage({
                     type="email"
                     value={newEmail}
                     onChange={(e) => setNewEmail(e.target.value)}
-                    placeholder="person@company.com"
+                    placeholder="portal@company.com"
                     className="field-input"
                   />
                 </div>
@@ -938,7 +929,7 @@ export function CompanyViewPage({
                               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-end">
                                 <div>
                                   <label htmlFor={`edit-u-name-${u.id}`} className="field-label">
-                                    Full Name
+                                    Company Display Name
                                   </label>
                                   <input
                                     id={`edit-u-name-${u.id}`}
@@ -1639,7 +1630,7 @@ export function CompanyViewPage({
                         compact
                         icon={FileText}
                         title={`No Change Requests for ${company.code}`}
-                        description="Click New Change Request above to initiate a PCRF for this customer."
+                        description="Initiate change requests for this customer from the Change Requests section."
                       />
                     </td>
                   </tr>

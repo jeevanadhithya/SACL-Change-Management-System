@@ -19,6 +19,8 @@ import { CoreTeamCftSelector } from './CftMembersApprovalSection';
 interface ChecklistForManagingAndTrackingChangeProps {
   data: Form5ChangeChecklist;
   currentUser?: UserAccount;
+  facility?: string;
+  department?: string;
   reviewers?: ReviewerRecord[];
   saving: boolean;
   readOnly?: boolean;
@@ -96,6 +98,8 @@ function normalizeChecklist(raw: Form5ChangeChecklist): Form5ChangeChecklist {
 
 export function ChecklistForManagingAndTrackingChange({
   data,
+  facility,
+  department,
   reviewers = [],
   saving,
   readOnly = false,
@@ -719,21 +723,34 @@ export function ChecklistForManagingAndTrackingChange({
                 signed: Boolean(s.name && s.sign),
               }))}
               reviewers={reviewers}
+              facility={facility}
+              department={department}
               readOnly={readOnly}
-              heading="Core Team Approvals (CFT Members Meeting Sign-Off)"
-              slotLabelPrefix="Approver"
-              onSelectSlot={(idx, name, rev) =>
+              heading="CFT Members Approval"
+              onReplaceSlots={(pickedReviewers) =>
+                setForm((prev) => {
+                  const existingByName = new Map(
+                    prev.signOffs
+                      .filter((s) => Boolean(s.name?.trim()))
+                      .map((s) => [s.name.trim().toLowerCase(), s]),
+                  );
+                  return {
+                    ...prev,
+                    signOffs: pickedReviewers.map((rev) => {
+                      const prevRow = existingByName.get(rev.name.trim().toLowerCase());
+                      return {
+                        name: rev.name,
+                        title: rev.email || rev.processArea,
+                        sign: prevRow?.sign || '',
+                      };
+                    }),
+                  };
+                })
+              }
+              onRemoveSlot={(idx) =>
                 setForm((prev) => ({
                   ...prev,
-                  signOffs: prev.signOffs.map((s, i) =>
-                    i === idx
-                      ? {
-                          name,
-                          title: rev?.processArea || '',
-                          sign: '',
-                        }
-                      : s,
-                  ),
+                  signOffs: prev.signOffs.filter((_, i) => i !== idx),
                 }))
               }
               onApproveAll={(date) =>
@@ -744,7 +761,7 @@ export function ChecklistForManagingAndTrackingChange({
                     s.name.trim()
                       ? {
                           ...s,
-                          sign: date,
+                          sign: s.sign || date,
                           title: s.title || 'CFT Member',
                         }
                       : s,

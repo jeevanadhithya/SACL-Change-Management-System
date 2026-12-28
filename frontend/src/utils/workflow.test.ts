@@ -18,24 +18,37 @@ import {
   createEmptyOfficialFormTemplate,
   createEmptyWeeks,
   createInitialWorkflow,
+  dedupeChangeRequests,
   doesStageRequireCftMemberReview,
+  filterReviewersForProcess,
   formatNotificationForDisplay,
   generateChangeRequestNumber,
   getAllowedChangeTypes,
+  getFacilityTrackDisplayText,
   getAllowedFacilityScopes,
+  getAvailableFormsForDocumentCenter,
+  getChangeRequestsListForUser,
+  getDashboardBuckets,
+  getDashboardRecordPhaseLabel,
+  getDocumentRecordDate,
   getEffectiveStagePhase,
   getPendingCftReviewTracks,
   getPendingFacilityTracks,
+  getStageFormDisplay,
   hasCftMembersApprovalForStage,
   isInitiatorOwner,
   isRecordPendingApprovalForUser,
   isRecordPendingCftReviewForUser,
+  matchesDocumentDateFilter,
   normalizeChangeRequestRecord,
+  partitionChangeRequestsActiveAndCompleted,
   REQUIRED_CFT_MEMBER_APPROVALS,
+  resolveProcessScopeForChange,
   submitStageForApproval,
   syncInterconnectedFields,
+  WORKFLOW_STAGE_ORDER,
 } from './workflow';
-import type { ChangeRequestRecord, Form6PTR, UserAccount } from '../types/pcms';
+import type { ChangeRequestRecord, Form6PTR, ReviewerRecord, UserAccount } from '../types/pcms';
 
 function makeDummyRecord(): ChangeRequestRecord {
   return {
@@ -890,21 +903,19 @@ test('hasCftMembersApprovalForStage requires CFT Members approval before submitt
   rec.currentStage = 'PCRF';
   assert.equal(hasCftMembersApprovalForStage(rec).approved, true);
 
-  // Stage 2 Feasibility requires 6/6 signed CFT members
+  // Stage 2 Feasibility requires 1+ added CFT members and all added members signed
   rec.currentStage = 'FEASIBILITY';
+  rec.form2.cftSignatures = [];
+  assert.equal(hasCftMembersApprovalForStage(rec).approved, false);
   rec.form2.cftSignatures = [
-    { slot: 1, name: 'Mr.V.M.Krishnan', department: 'Foundry', signed: false, date: '' },
-    { slot: 2, name: 'Mr.R.Samidurai', department: 'Machine Shop', signed: false, date: '' },
-    { slot: 3, name: 'Mr.S.Baskaran', department: 'Quality Assurance', signed: false, date: '' },
-    { slot: 4, name: 'Mr.K.Dharmaraja', department: 'Engineering', signed: false, date: '' },
-    { slot: 5, name: 'E.Murugasamy', department: 'Maintenance', signed: false, date: '' },
-    { slot: 6, name: 'Mr.P.Sanaulla', department: 'Planning', signed: false, date: '' },
+    { slot: 1, name: 'Mr.V.M.Krishnan', department: 'krishnan.vm@sakthiauto.com', signed: false, date: '' },
+    { slot: 2, name: 'Mr.S.Baskaran', department: 'baskaran.s@sakthiauto.com', signed: false, date: '' },
   ];
   assert.equal(hasCftMembersApprovalForStage(rec).approved, false);
   rec.form2.cftSignatures = rec.form2.cftSignatures.map((s) => ({ ...s, signed: true, date: '2026-12-27' }));
   assert.equal(hasCftMembersApprovalForStage(rec).approved, true);
 
-  // Stage 3 Risk Analysis requires 6/6 signed CFT members
+  // Stage 3 Risk Analysis requires 1+ added & signed CFT members
   rec.currentStage = 'RISK_ANALYSIS';
   rec.form3.cftSignatures = [];
   assert.equal(hasCftMembersApprovalForStage(rec).approved, false);
@@ -914,17 +925,16 @@ test('hasCftMembersApprovalForStage requires CFT Members approval before submitt
   // Stage 4 Change Tracking (form5) requires selected CFT members to be approved (signed)
   rec.currentStage = 'CHANGE_CHECKLIST';
   rec.form5.signOffs = [
-    { name: 'Mr.K.G.Mohanasundaram', title: 'Casting', sign: '' },
-    { name: 'Mr.S.Baskaran', title: 'Casting', sign: '' },
-    { name: 'Mr.V.M.Krishnan', title: 'Casting', sign: '' },
+    { name: 'Mr.K.G.Mohanasundaram', title: 'Casting process', sign: '' },
+    { name: 'Mr.S.Baskaran', title: 'Casting process', sign: '' },
   ];
   assert.equal(hasCftMembersApprovalForStage(rec).approved, false);
   rec.form5.signOffs = rec.form5.signOffs.map((s) => ({ ...s, sign: '2026-12-27' }));
   assert.equal(hasCftMembersApprovalForStage(rec).approved, true);
 
-  // Stage 5 Timing Plan requires 6 members + cftMembersApproved flag
+  // Stage 5 Timing Plan requires 1+ added members + cftMembersApproved flag
   rec.currentStage = 'TIMING_PLAN';
-  rec.form4.cftMembers = ['A', 'B', 'C', 'D', 'E', 'F'];
+  rec.form4.cftMembers = ['Mr.V.M.Krishnan', 'Mr.S.Baskaran'];
   rec.form4.cftMembersApproved = false;
   assert.equal(hasCftMembersApprovalForStage(rec).approved, false);
   rec.form4.cftMembersApproved = true;
@@ -988,3 +998,280 @@ test('formatNotificationForDisplay shortens verbose workflow notifications clean
   assert.equal(plantHead.title, 'Needs Plant Head Final Approval');
   assert.equal(plantHead.message, 'All 7 forms completed · Ready for Plant Head sign-off');
 });
+
+test('getDocumentRecordDate and matchesDocumentDateFilter match form1 date or createdAt fallback', () => {
+  const withForm1Date = {
+    form1: { date: '2026-12-21' } as never,
+    createdAt: '2026-12-22T10:15:00.000Z',
+  };
+  assert.equal(getDocumentRecordDate(withForm1Date), '2026-12-21');
+  assert.equal(matchesDocumentDateFilter(withForm1Date, ''), true);
+  assert.equal(matchesDocumentDateFilter(withForm1Date, '2026-12-21'), true);
+  assert.equal(matchesDocumentDateFilter(withForm1Date, '2026-12-22'), false);
+
+  const fallbackCreatedAt = {
+    form1: { date: '' } as never,
+    createdAt: '2026-12-27T08:02:00.000Z',
+  };
+  assert.equal(getDocumentRecordDate(fallbackCreatedAt), '2026-12-27');
+  assert.equal(matchesDocumentDateFilter(fallbackCreatedAt, '2026-12-27'), true);
+  assert.equal(matchesDocumentDateFilter(fallbackCreatedAt, '2026-12-21'), false);
+});
+
+test('getStageFormDisplay returns accurate form names and codes for workflow stages', () => {
+  const tracking = getStageFormDisplay('CHANGE_CHECKLIST');
+  assert.equal(tracking.stageNumber, '04');
+  assert.equal(tracking.stageLabel, 'Change Tracking');
+  assert.equal(tracking.formCode, 'QF/07/MRO-03');
+  assert.equal(tracking.formName, 'Checklist for Managing & Tracking Change');
+
+  const closure = getStageFormDisplay('CLOSURE');
+  assert.equal(closure.stageNumber, 'C2');
+  assert.equal(closure.formCode, 'QF/07/MRO-15');
+  assert.match(closure.formName, /Plant Head Final Closure/);
+});
+
+test('getDashboardBuckets partitions active, approval, and completed records across roles', () => {
+  const activeFilling = {
+    ...makeDummyRecord(),
+    id: 'cr-1',
+    pcrfNo: 'SA-BD-2180/001/01',
+    companyId: 'comp-tata',
+    currentStage: 'CHANGE_CHECKLIST' as const,
+    stagePhase: 'FILLING' as const,
+    overallStatus: 'In Implementation' as const,
+    createdByEmployeeId: 'EMP001',
+    createdBy: 'S. Baskaran',
+  };
+  const awaitingPlantHead = {
+    ...makeDummyRecord(),
+    id: 'cr-2',
+    pcrfNo: 'SA-WH-5120/001/01',
+    companyId: 'comp-maruti',
+    currentStage: 'CLOSURE' as const,
+    stagePhase: 'AWAITING_APPROVAL' as const,
+    overallStatus: 'In Implementation' as const,
+    createdByEmployeeId: 'EMP002',
+    createdBy: 'P. Sanaulla',
+  };
+  const completedTata = {
+    ...makeDummyRecord(),
+    id: 'cr-3',
+    pcrfNo: 'SA-KN-1100/001/01',
+    companyId: 'comp-tata',
+    currentStage: 'CLOSURE' as const,
+    stagePhase: 'AWAITING_APPROVAL' as const,
+    overallStatus: 'Closed' as const,
+    createdByEmployeeId: 'EMP001',
+    createdBy: 'S. Baskaran',
+    workflow: makeDummyRecord().workflow.map((st) =>
+      st.key === 'CLOSURE' ? { ...st, status: 'COMPLETED' as const, updatedAt: '2026-12-20' } : st,
+    ),
+  };
+  const all = [activeFilling, awaitingPlantHead, completedTata];
+
+  // Admin sees all active (2), only awaiting approval pending decision (1), and completed (1)
+  const adminBuckets = getDashboardBuckets({ role: 'ADMIN', facility: 'Corporate' }, all);
+  assert.equal(adminBuckets.active.length, 2);
+  assert.equal(adminBuckets.approval.length, 1);
+  assert.equal(adminBuckets.approval[0].id, 'cr-2');
+  assert.equal(adminBuckets.completed.length, 1);
+  assert.equal(adminBuckets.completed[0].id, 'cr-3');
+
+  // CFT Team sees active (2), awaiting approval stage count (1), completed (1)
+  const cftBuckets = getDashboardBuckets({ role: 'CFT', facility: 'Corporate' }, all);
+  assert.equal(cftBuckets.active.length, 2);
+  assert.equal(cftBuckets.approval.length, 1);
+  assert.equal(cftBuckets.completed.length, 1);
+
+  // Company login only sees its own company records
+  const tataBuckets = getDashboardBuckets(
+    { role: 'COMPANY', companyId: 'comp-tata' },
+    all,
+  );
+  assert.equal(tataBuckets.active.length, 1);
+  assert.equal(tataBuckets.active[0].id, 'cr-1');
+  assert.equal(tataBuckets.approval.length, 0);
+  assert.equal(tataBuckets.completed.length, 1);
+  assert.equal(tataBuckets.completed[0].id, 'cr-3');
+
+  // Employee login scopes to own created requests
+  const empBuckets = getDashboardBuckets(
+    { role: 'EMPLOYEE', employeeId: 'EMP001', name: 'S. Baskaran' },
+    all,
+  );
+  assert.equal(empBuckets.active.length, 1);
+  assert.equal(empBuckets.completed.length, 1);
+
+  assert.equal(getDashboardRecordPhaseLabel(activeFilling), 'CFT Team Entry');
+  assert.equal(getDashboardRecordPhaseLabel(awaitingPlantHead), 'Awaiting Plant Head Approval');
+  assert.equal(getDashboardRecordPhaseLabel(completedTata), 'Completed & Closed (2026-12-20)');
+});
+
+test('resolveProcessScopeForChange and filterReviewersForProcess scope CFT members by Casting, Machining, or Both', () => {
+  const sampleReviewers: ReviewerRecord[] = [
+    { id: 'rev-c1', name: 'Mr.V.M.Krishnan', email: 'krishnan.vm@sakthiauto.com', processArea: 'Casting process' },
+    { id: 'rev-c2', name: 'Mr.S.Baskaran', email: 'baskaran.s@sakthiauto.com', processArea: 'Casting process' },
+    { id: 'rev-m1', name: 'Mr.R.Samidurai', email: 'samidurai@sakthiauto.com', processArea: 'Machining process' },
+    { id: 'rev-m2', name: 'Mr.P.Sanaulla', email: 'cncdesign_sacl@sakthiauto.com', processArea: 'Machining process' },
+  ];
+
+  assert.equal(resolveProcessScopeForChange('Casting', 'Machining Process'), 'Casting');
+  assert.equal(resolveProcessScopeForChange('Machining', 'Casting Process'), 'Machining');
+  assert.equal(resolveProcessScopeForChange('Both', 'Casting Process'), 'Both');
+  assert.equal(resolveProcessScopeForChange('', 'Casting Process'), 'Casting');
+  assert.equal(resolveProcessScopeForChange('', 'Machining Process'), 'Machining');
+
+  const castingOnly = filterReviewersForProcess(sampleReviewers, 'Casting', 'Casting Process');
+  assert.equal(castingOnly.length, 2);
+  assert.ok(castingOnly.every((r) => r.processArea === 'Casting process'));
+
+  const machiningOnly = filterReviewersForProcess(sampleReviewers, 'Machining', 'Machining Process');
+  assert.equal(machiningOnly.length, 2);
+  assert.ok(machiningOnly.every((r) => r.processArea === 'Machining process'));
+
+  const both = filterReviewersForProcess(sampleReviewers, 'Both', 'Casting Process');
+  assert.equal(both.length, 4);
+});
+
+test('getChangeRequestsListForUser scopes initiators strictly to their own initiated requests and partitions completed rows', () => {
+  const recA = {
+    ...makeDummyRecord(),
+    id: 'cr-emp-a',
+    pcrfNo: 'SA-SK-4410/001/01',
+    createdByEmployeeId: 'CAST_MAINT',
+    createdBy: 'Mr.S.Baskaran',
+    overallStatus: 'In Review' as const,
+  };
+  const recBActive = {
+    ...makeDummyRecord(),
+    id: 'cr-emp-b-1',
+    pcrfNo: 'SA-BD-2180/001/01',
+    createdByEmployeeId: 'MACH_DESIGN',
+    createdBy: 'Mr.P.Sanaulla',
+    overallStatus: 'In Implementation' as const,
+  };
+  const recBClosed = {
+    ...makeDummyRecord(),
+    id: 'cr-emp-b-2',
+    pcrfNo: 'SA-WH-5120/001/01',
+    createdByEmployeeId: 'MACH_DESIGN',
+    createdBy: 'Mr.P.Sanaulla',
+    overallStatus: 'Closed' as const,
+  };
+
+  const all = [recA, recBActive, recBClosed];
+
+  const baskaranVisible = getChangeRequestsListForUser(
+    { role: 'EMPLOYEE', employeeId: 'CAST_MAINT', name: 'Mr.S.Baskaran' },
+    all,
+  );
+  assert.deepEqual(
+    baskaranVisible.map((r) => r.id),
+    ['cr-emp-a'],
+  );
+
+  const sanaullaVisible = getChangeRequestsListForUser(
+    { role: 'EMPLOYEE', employeeId: 'MACH_DESIGN', name: 'Mr.P.Sanaulla' },
+    all,
+  );
+  assert.deepEqual(
+    sanaullaVisible.map((r) => r.id),
+    ['cr-emp-b-1', 'cr-emp-b-2'],
+  );
+  const sanaullaParts = partitionChangeRequestsActiveAndCompleted(sanaullaVisible);
+  assert.deepEqual(
+    sanaullaParts.active.map((r) => r.id),
+    ['cr-emp-b-1'],
+  );
+  assert.deepEqual(
+    sanaullaParts.completed.map((r) => r.id),
+    ['cr-emp-b-2'],
+  );
+
+  for (const role of ['CFT', 'CFT_LEADER', 'PLANT_HEAD', 'ADMIN'] as const) {
+    assert.equal(getChangeRequestsListForUser({ role }, all).length, 3);
+  }
+  const allParts = partitionChangeRequestsActiveAndCompleted(all);
+  assert.equal(allParts.active.length, 2);
+  assert.equal(allParts.completed.length, 1);
+});
+
+test('getAvailableFormsForDocumentCenter returns strictly approved/completed forms only', () => {
+  const unapproved = {
+    overallStatus: 'In Review' as const,
+    workflow: WORKFLOW_STAGE_ORDER.map((s, i) => ({
+      key: s.key,
+      label: s.label,
+      formCode: s.formCode,
+      status: i === 0 ? ('IN_PROGRESS' as const) : ('PENDING' as const),
+    })),
+  };
+  assert.equal(getAvailableFormsForDocumentCenter(unapproved).length, 0);
+
+  const partial = {
+    overallStatus: 'In Implementation' as const,
+    workflow: WORKFLOW_STAGE_ORDER.map((s) => ({
+      key: s.key,
+      label: s.label,
+      formCode: s.formCode,
+      status:
+        s.key === 'PCRF' || s.key === 'FEASIBILITY' || s.key === 'RISK_ANALYSIS'
+          ? ('COMPLETED' as const)
+          : s.key === 'CHANGE_CHECKLIST'
+            ? ('IN_PROGRESS' as const)
+            : ('PENDING' as const),
+    })),
+  };
+  assert.deepEqual(
+    getAvailableFormsForDocumentCenter(partial).map((f) => f.code),
+    ['QF/07/MRO-15', 'QF/07/MRO-02', 'QF/07/MKT-14'],
+  );
+
+  const closed = {
+    overallStatus: 'Closed' as const,
+    workflow: [],
+  };
+  assert.equal(getAvailableFormsForDocumentCenter(closed).length, 7);
+});
+
+test('dedupeChangeRequests removes duplicate id or pcrfNo entries preserving first occurrence', () => {
+  const first = { ...makeDummyRecord(), id: 'pcrf-1', pcrfNo: 'SA-SK-4410/001/01' };
+  const dupById = { ...makeDummyRecord(), id: 'pcrf-1', pcrfNo: 'SA-SK-4410/001/01' };
+  const dupByNo = { ...makeDummyRecord(), id: 'pcrf-2', pcrfNo: 'sa-sk-4410/001/01' };
+  const uniqueSecond = { ...makeDummyRecord(), id: 'pcrf-3', pcrfNo: 'SA-BD-2180/001/01' };
+
+  const deduped = dedupeChangeRequests([first, dupById, dupByNo, uniqueSecond]);
+  assert.deepEqual(
+    deduped.map((r) => r.id),
+    ['pcrf-1', 'pcrf-3'],
+  );
+});
+
+test('getFacilityTrackDisplayText marks non-applicable facility tracks as Not Required', () => {
+  const base = makeDummyRecord().form1;
+  const foundryOnly = {
+    ...base,
+    facilityScope: 'Foundry' as const,
+    foundryApprovalStatus: 'Pending' as const,
+    machineShopApprovalStatus: 'Pending' as const,
+  };
+  assert.equal(getFacilityTrackDisplayText(foundryOnly, 'Foundry'), 'Pending');
+  assert.equal(getFacilityTrackDisplayText(foundryOnly, 'Machine Shop'), 'Not Required');
+
+  const approvedBoth = {
+    ...base,
+    facilityScope: 'Foundry & Machine Shop' as const,
+    foundryApprovalStatus: 'Approved' as const,
+    cftLeaderFoundrySign: 'Mr. P.A.J.Abdulnassir',
+    machineShopApprovalStatus: 'Pending' as const,
+  };
+  assert.equal(
+    getFacilityTrackDisplayText(approvedBoth, 'Foundry'),
+    'Approved · Mr. P.A.J.Abdulnassir',
+  );
+  assert.equal(getFacilityTrackDisplayText(approvedBoth, 'Machine Shop'), 'Pending');
+});
+
+
+

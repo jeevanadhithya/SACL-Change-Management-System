@@ -1,17 +1,14 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
-  ArrowUpRight,
   CheckCircle2,
+  Clock,
   Cog,
   FileText,
-  FolderOpen,
+  KeyRound,
   Mail,
   MapPin,
   Package,
-  Plus,
-  Printer,
   ShieldCheck,
-  Trash2,
   Users,
 } from 'lucide-react';
 import type {
@@ -20,13 +17,17 @@ import type {
   PartMasterRecord,
   UserAccount,
 } from '../types/pcms';
-import { partBelongsToCompany, WORKFLOW_STAGE_ORDER } from '../utils/workflow';
-import { notifyError, notifySuccess } from '../utils/notify';
+import {
+  type DashboardFilterKey,
+  getDashboardBuckets,
+  getDashboardRecordPhaseLabel,
+  getStageFormDisplay,
+  partBelongsToCompany,
+} from '../utils/workflow';
 import { RoleDisplayLabel, StatusText } from './ui/StatusBadge';
-import { Select } from './ui/Select';
 import { PageHeader } from './ui/PageHeader';
 import { EmptyState } from './ui/EmptyState';
-import { IndustrialImage } from './ui/IndustrialVisual';
+import { IconTile, IndustrialImage } from './ui/IndustrialVisual';
 import type { PrintFormSelection } from './print/OfficialFormsPrintTemplates';
 import { useJQueryDynamicAlignment } from '../utils/jqueryDynamicAlign';
 import sakthiFacilityFoundryImg from '../assets/images/sakthi-facility-foundry.webp';
@@ -57,86 +58,26 @@ export function CompanyDashboard({
   onPrintForm,
   onCreatePCRF,
 }: CompanyDashboardProps) {
+  void users;
+  void parts;
+  void onCreatePart;
+  void onDeletePart;
+  void onOpenPCRF;
+  void onPrintForm;
+  void onCreatePCRF;
+
   const companyId = company?.id || user.companyId || '';
   const companyCode = company?.code || user.companyCode || 'COMPANY';
-  const companyName = company?.name || user.companyName || user.department || 'Customer Company Workspace';
+  const companyName = company?.name || user.companyName || user.name || 'Company Workspace';
   const facilityScope = company?.facilityType || user.facility || 'Machine Shop';
+  const welcomeDisplayName = (company?.name || user.name || 'Partner').replace(/\.+$/, '');
 
-  const companyUsers = users.filter((u) => u.companyId === companyId);
-  const companyParts = parts.filter((pt) => partBelongsToCompany(pt, companyId));
-  const companyPcrfs = pcrfs.filter((p) => p.companyId === companyId);
-  const closedPcrfsCount = companyPcrfs.filter((p) => p.overallStatus === 'Closed').length;
-  const companyDocuments = companyPcrfs.flatMap((p) =>
-    (p.documents || []).map((doc) => ({
-      ...doc,
-      pcrfId: p.id,
-      pcrfNo: p.pcrfNo,
-      partName: p.form1.partName,
-    })),
+  const buckets = useMemo(
+    () => getDashboardBuckets({ ...user, companyId }, pcrfs),
+    [user, companyId, pcrfs],
   );
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'account' | 'parts' | 'documents'>('overview');
-  const accountTableRef = useRef<HTMLDivElement>(null);
-  const partsTableRef = useRef<HTMLDivElement>(null);
-  const companyPcrfTableRef = useRef<HTMLDivElement>(null);
-
-  useJQueryDynamicAlignment(accountTableRef, undefined, [activeTab, companyUsers.length]);
-  useJQueryDynamicAlignment(partsTableRef, undefined, [activeTab, companyParts.length]);
-  useJQueryDynamicAlignment(companyPcrfTableRef, undefined, [activeTab, companyPcrfs.length]);
-
-  // Add Manufactured Part state
-  const [showAddPart, setShowAddPart] = useState(false);
-  const [partNumber, setPartNumber] = useState('');
-  const [partName, setPartName] = useState('');
-  const [partDrawing, setPartDrawing] = useState('');
-  const [partRev, setPartRev] = useState('Rev 01');
-  const [partMaterial, setPartMaterial] = useState('');
-  const [partProcess, setPartProcess] = useState('');
-  const [partFacility, setPartFacility] = useState<PartMasterRecord['facility']>(
-    facilityScope === 'Foundry'
-      ? 'Foundry'
-      : facilityScope === 'Foundry & Machine Shop'
-      ? 'Foundry & Machine Shop'
-      : 'Machine Shop',
-  );
-  const [partSpecs, setPartSpecs] = useState('');
-  const [partSaving, setPartSaving] = useState(false);
-
-  async function handleCreateManufacturedPart(e: React.FormEvent) {
-    e.preventDefault();
-    if (!partNumber.trim() || !partName.trim()) {
-      notifyError('Part number and name required.');
-      return;
-    }
-    setPartSaving(true);
-    try {
-      await onCreatePart({
-        companyId: companyId || undefined,
-        partNumber: partNumber.trim().toUpperCase(),
-        partName: partName.trim(),
-        customer: companyName,
-        facility: partFacility,
-        currentRevision: partRev.trim() || 'Rev 01',
-        drawingNumber: partDrawing.trim(),
-        materialGrade: partMaterial.trim(),
-        processType: partProcess.trim(),
-        specifications: partSpecs.trim(),
-      });
-      notifySuccess('Part added.');
-      setPartNumber('');
-      setPartName('');
-      setPartDrawing('');
-      setPartRev('Rev 01');
-      setPartMaterial('');
-      setPartProcess('');
-      setPartSpecs('');
-      setShowAddPart(false);
-    } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Failed to add part.');
-    } finally {
-      setPartSaving(false);
-    }
-  }
+  const [selectedBox, setSelectedBox] = useState<DashboardFilterKey>('active');
 
   return (
     <div className="space-y-6">
@@ -162,27 +103,318 @@ export function CompanyDashboard({
               Sakthi Auto Partner Portal · {companyCode}
             </p>
             <h2 className="text-[22px] sm:text-[24px] leading-tight font-bold text-white tracking-[-0.02em]">
-              Welcome, {user.name}.
+              Welcome, {welcomeDisplayName}.
             </h2>
             <p className="text-[13px] text-neutral-300 truncate">
-              {companyName} · {facilityScope}
+              {company?.unitName || user.department} · {facilityScope}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => onCreatePCRF(companyId || undefined)}
-            className="btn-primary shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            <span>New Change Request</span>
-          </button>
         </div>
       </section>
       <div className="sr-only">
         <PageHeader title={companyName} />
       </div>
 
-      {/* Company Details Summary Card */}
+      {/* 3 Interactive Summary Filter Boxes: Active / Approval / Completed */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-6" role="group" aria-label="Company Dashboard Status Filter">
+        {(
+          [
+            {
+              key: 'active' as const,
+              label: 'Active',
+              caption: 'In-progress requests',
+              count: buckets.active.length,
+              icon: FileText,
+              selectedClasses: '!border-[#FDBA74] ring-1 ring-inset ring-[#FED7AA] bg-[#FFF7ED] shadow-xs',
+              iconTone: 'orange' as const,
+              countColor: 'text-[#111113]',
+            },
+            {
+              key: 'approval' as const,
+              label: 'Approval',
+              caption: 'Pending sign-off',
+              count: buckets.approval.length,
+              icon: Clock,
+              selectedClasses: '!border-[#FDBA74] ring-1 ring-inset ring-[#FED7AA] bg-[#FFF7ED] shadow-xs',
+              iconTone: 'orange' as const,
+              countColor: 'text-[#111113]',
+            },
+            {
+              key: 'completed' as const,
+              label: 'Completed',
+              caption: 'Closed requests',
+              count: buckets.completed.length,
+              icon: CheckCircle2,
+              selectedClasses: '!border-[#86EFAC] ring-1 ring-inset ring-[#BBF7D0] bg-[#F0FDF4] shadow-xs',
+              iconTone: 'green' as const,
+              countColor: 'text-[#16A34A]',
+            },
+          ]
+        ).map((box) => {
+          const isSelected = selectedBox === box.key;
+          return (
+            <button
+              key={box.key}
+              type="button"
+              aria-pressed={isSelected}
+              onClick={() => setSelectedBox(box.key)}
+              className={`surface-card p-6 text-left transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F28C00] ${
+                isSelected ? box.selectedClasses : 'hover:border-[#D4D4D8] hover:bg-[#FAFAFA]'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-4">
+                <span className="text-xs font-bold uppercase tracking-[0.06em] text-[#52525B] leading-4">
+                  {box.label}
+                </span>
+                <IconTile icon={box.icon} tone={isSelected ? box.iconTone : 'neutral'} size="sm" />
+              </div>
+              <p className={`kpi-value mt-3 tabular-nums ${box.countColor}`}>{box.count}</p>
+              <p className="mt-1.5 text-xs text-[#606770] truncate">{box.caption}</p>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Filtered Company Change Requests Details Directly Below the 3 Boxes (Display Only) */}
+      <section className="surface-card overflow-hidden">
+        <div className="surface-header flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5">
+            <FileText className="w-4 h-4 text-[#F28C00]" />
+            <div className="flex items-center gap-2">
+              <h3 className="text-[15px] font-bold text-[#222222]">
+                {selectedBox === 'active'
+                  ? 'Active Change Requests'
+                  : selectedBox === 'approval'
+                    ? 'Approval Details'
+                    : 'Completed Change Requests'}
+              </h3>
+              <span className="text-xs font-mono font-semibold text-[#52525B] tabular-nums">
+                ({buckets[selectedBox].length})
+              </span>
+            </div>
+          </div>
+        </div>
+        <div className="overflow-x-auto no-scrollbar min-h-[260px]">
+          <table className="w-full table-fixed text-left border-collapse text-sm">
+            <colgroup>
+              <col className="w-[16%]" />
+              <col className="w-[21%]" />
+              <col className="w-[35%]" />
+              <col className="w-[8%]" />
+              <col className="w-[10%]" />
+              <col className="w-[10%]" />
+            </colgroup>
+            <thead>
+              <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
+                <th className="h-10 px-6">PCRF No.</th>
+                <th className="h-10 px-4">Part &amp; Customer</th>
+                <th className="h-10 px-4">
+                  {selectedBox === 'active'
+                    ? 'Active Form & Stage'
+                    : selectedBox === 'approval'
+                      ? 'Form Awaiting Approval'
+                      : 'Completed Form & Closure Details'}
+                </th>
+                <th className="h-10 px-4">Priority</th>
+                <th className="h-10 px-4">Status</th>
+                <th className="h-10 px-6">Due Date</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E5E7EB]">
+              {buckets[selectedBox].length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="p-0 h-[216px] align-middle">
+                    <EmptyState
+                      compact
+                      icon={FileText}
+                      title={
+                        selectedBox === 'active'
+                          ? `No active change requests for ${companyCode}`
+                          : selectedBox === 'approval'
+                            ? `No requests awaiting approval for ${companyCode}`
+                            : `No completed change requests for ${companyCode}`
+                      }
+                    />
+                  </td>
+                </tr>
+              ) : (
+                buckets[selectedBox].map((p) => {
+                  const formInfo = getStageFormDisplay(p.currentStage);
+                  const phaseLabel = getDashboardRecordPhaseLabel(p);
+                  return (
+                    <tr key={p.id} className="hover:bg-[#F8F9FA] transition-colors">
+                      <td className="py-4 px-6 font-mono text-xs font-bold text-[#D97706] whitespace-nowrap">
+                        {p.pcrfNo}
+                      </td>
+                      <td className="py-4 px-4">
+                        <p className="font-semibold text-[#222222]">{p.form1.partName}</p>
+                        <p className="text-xs text-[#606770] mt-0.5">
+                          {p.form1.customer}
+                          {p.form1.partNo ? ` · ${p.form1.partNo}` : ''}
+                        </p>
+                      </td>
+                      <td className="py-4 px-4">
+                        <p className="text-xs font-semibold text-[#222222]">
+                          {formInfo.formName}
+                          {formInfo.formCode ? (
+                            <span className="ml-1.5 font-mono text-[11px] font-medium text-[#606770]">
+                              ({formInfo.formCode})
+                            </span>
+                          ) : null}
+                        </p>
+                        <p className="text-[11px] text-[#606770] mt-0.5">
+                          {formInfo.stageNumber ? `${formInfo.stageNumber} · ` : ''}
+                          {formInfo.stageLabel} ·{' '}
+                          <span
+                            className={
+                              p.overallStatus === 'Closed'
+                                ? 'font-medium text-[#16A34A]'
+                                : 'font-medium text-[#D97706]'
+                            }
+                          >
+                            {phaseLabel}
+                          </span>
+                        </p>
+                      </td>
+                      <td className="py-4 px-4">
+                        <StatusText status={p.priority} />
+                      </td>
+                      <td className="py-4 px-4">
+                        <StatusText status={p.overallStatus} />
+                      </td>
+                      <td className="py-4 px-6 font-mono text-xs text-[#606770] whitespace-nowrap tabular-nums">
+                        {p.dueDate}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+export function CompanyPartsPage({
+  user,
+  company,
+  parts,
+}: {
+  user: UserAccount;
+  company: CompanyRecord | null;
+  parts: PartMasterRecord[];
+}) {
+  const companyId = company?.id || user.companyId || '';
+  const companyCode = company?.code || user.companyCode || 'COMPANY';
+  const companyName = company?.name || user.companyName || user.name || 'Company Workspace';
+  const companyParts = useMemo(
+    () => parts.filter((pt) => partBelongsToCompany(pt, companyId)),
+    [parts, companyId],
+  );
+  const partsTableRef = useRef<HTMLDivElement>(null);
+  useJQueryDynamicAlignment(partsTableRef, undefined, [companyParts.length]);
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Manufactured Parts"
+        subtitle={`Components supplied by Sakthi Auto for ${companyName}`}
+      />
+
+      <section className="surface-card overflow-hidden">
+        <div className="surface-header flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-[#FFF7ED] text-[#D97706] flex items-center justify-center shrink-0 border border-[#FED7AA]">
+              <Package className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="text-[15px] font-bold text-[#222222]">
+                Supplied Components ({companyParts.length})
+              </h3>
+              <p className="text-xs text-[#606770]">
+                Engineering drawings, material grades, and active revisions for {companyCode}.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div ref={partsTableRef} className="overflow-x-auto no-scrollbar">
+          <table className="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
+                <th className="h-10 px-6">Part No.</th>
+                <th className="h-10 px-4">Drawing No.</th>
+                <th className="h-10 px-4">Component Name</th>
+                <th className="h-10 px-4">Material</th>
+                <th className="h-10 px-4">Process</th>
+                <th className="h-10 px-6">Revision</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E5E7EB]">
+              {companyParts.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="p-0">
+                    <EmptyState
+                      compact
+                      icon={Package}
+                      title={`No manufactured components for ${companyCode}`}
+                      description="Manufactured parts linked to this company will be listed here."
+                    />
+                  </td>
+                </tr>
+              ) : (
+                companyParts.map((pt) => (
+                  <tr key={pt.id} className="hover:bg-[#F8F9FA] transition-colors">
+                    <td className="py-4 px-6 font-mono text-xs font-bold text-[#222222] whitespace-nowrap">
+                      {pt.partNumber}
+                    </td>
+                    <td className="py-4 px-4 font-mono text-xs text-[#606770] whitespace-nowrap">
+                      {pt.drawingNumber || '—'}
+                    </td>
+                    <td className="py-4 px-4 font-semibold text-[#222222]">{pt.partName}</td>
+                    <td className="py-4 px-4 text-xs text-[#222222]">{pt.materialGrade || '—'}</td>
+                    <td className="py-4 px-4 text-xs text-[#606770]">{pt.processType || '—'}</td>
+                    <td className="py-4 px-6 font-mono text-xs font-bold text-[#D97706] whitespace-nowrap">
+                      {pt.currentRevision}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+export function CompanyLoginPage({
+  user,
+  company,
+  users,
+}: {
+  user: UserAccount;
+  company: CompanyRecord | null;
+  users: UserAccount[];
+}) {
+  const companyId = company?.id || user.companyId || '';
+  const companyName = company?.name || user.companyName || user.name || 'Company Workspace';
+  const companyUsers = useMemo(
+    () => users.filter((u) => u.companyId === companyId),
+    [users, companyId],
+  );
+  const accountTableRef = useRef<HTMLDivElement>(null);
+  useJQueryDynamicAlignment(accountTableRef, undefined, [companyUsers.length]);
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Company Login"
+        subtitle={`Registered organization details and portal login credentials for ${companyName}`}
+      />
+
       {company && (
         <section className="surface-card p-6">
           <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
@@ -218,522 +450,58 @@ export function CompanyDashboard({
         </section>
       )}
 
-      {/* 3 KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-        <button
-          type="button"
-          onClick={() => setActiveTab('parts')}
-          className="surface-card-interactive p-5 text-left cursor-pointer"
-        >
-          <div className="flex items-center justify-between text-xs font-semibold text-[#606770]">
-            <span>Manufactured Parts</span>
-            <Package className="w-4 h-4 text-[#F28C00]" />
+      <section className="surface-card overflow-hidden">
+        <div className="surface-header flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-[#FFF7ED] text-[#D97706] flex items-center justify-center shrink-0 border border-[#FED7AA]">
+              <KeyRound className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="text-[15px] font-bold text-[#222222]">Company Portal Account</h3>
+              <p className="text-xs text-[#606770]">
+                Single dedicated view-only portal login assigned to {companyName.replace(/\.+$/, '')}.
+              </p>
+            </div>
           </div>
-          <p className="kpi-value text-[#D97706] mt-3 tabular-nums">{companyParts.length}</p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('overview')}
-          className="surface-card-interactive p-5 text-left cursor-pointer"
-        >
-          <div className="flex items-center justify-between text-xs font-semibold text-[#606770]">
-            <span>Change Requests</span>
-            <FileText className="w-4 h-4 text-[#222222]" />
-          </div>
-          <p className="kpi-value text-[#222222] mt-3 tabular-nums">{companyPcrfs.length}</p>
-        </button>
-
-        <div className="surface-card p-5 text-left">
-          <div className="flex items-center justify-between text-xs font-semibold text-[#606770]">
-            <span>Completed &amp; Closed</span>
-            <CheckCircle2 className="w-4 h-4 text-[#16A34A]" />
-          </div>
-          <p className="kpi-value text-[#16A34A] mt-3 tabular-nums">{closedPcrfsCount}</p>
         </div>
-      </div>
 
-      {/* Navigation Tabs */}
-      <div className="surface-card flex flex-wrap items-center gap-1.5 p-1.5 w-fit">
-        {(
-          [
-            { key: 'overview', label: 'Overview' },
-            { key: 'account', label: 'Company Login' },
-            { key: 'parts', label: `Parts (${companyParts.length})` },
-            { key: 'documents', label: `Documents (${companyPcrfs.length})` },
-          ] as const
-        ).map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            onClick={() => setActiveTab(t.key)}
-            className={`h-9 px-4 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-              activeTab === t.key
-                ? 'bg-[#171717] text-white'
-                : 'text-[#606770] hover:text-[#222222] hover:bg-[#F5F6F7]'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      {/* SECTION 1: Single Company Login Account */}
-      {(activeTab === 'overview' || activeTab === 'account') && (
-        <section className="surface-card overflow-hidden">
-          <div className="surface-header flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-[#FFF7ED] text-[#D97706] flex items-center justify-center shrink-0 border border-[#FED7AA]">
-                <Users className="w-4 h-4" />
-              </div>
-              <h3 className="text-[15px] font-bold text-[#222222]">Company Login Account</h3>
-            </div>
-          </div>
-
-          <div ref={accountTableRef} className="overflow-x-auto no-scrollbar">
-            <table className="w-full text-left border-collapse text-sm">
-              <thead>
-                <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
-                  <th className="h-10 px-6">Login ID</th>
-                  <th className="h-10 px-4">Account Holder &amp; Email</th>
-                  <th className="h-10 px-4">Role</th>
-                  <th className="h-10 px-4">Unit</th>
-                  <th className="h-10 px-6">Status</th>
+        <div ref={accountTableRef} className="overflow-x-auto no-scrollbar">
+          <table className="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
+                <th className="h-10 px-6">Login ID</th>
+                <th className="h-10 px-4">Company Display Name &amp; Email</th>
+                <th className="h-10 px-4">Role</th>
+                <th className="h-10 px-4">Division / Unit</th>
+                <th className="h-10 px-6">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E5E7EB]">
+              {(companyUsers.length > 0 ? companyUsers.slice(0, 1) : [user]).map((u) => (
+                <tr key={u.id} className="hover:bg-[#F8F9FA] transition-colors">
+                  <td className="py-4 px-6 font-mono text-xs font-bold text-[#222222]">
+                    {u.username || u.employeeId}
+                  </td>
+                  <td className="py-4 px-4">
+                    <p className="font-semibold text-[#222222]">{u.name}</p>
+                    <p className="text-xs text-[#606770] mt-0.5">{u.email}</p>
+                  </td>
+                  <td className="py-4 px-4 text-xs font-bold text-[#D97706]">
+                    {RoleDisplayLabel(u.role)}
+                  </td>
+                  <td className="py-4 px-4 text-xs text-[#606770]">{u.department}</td>
+                  <td className="py-4 px-6 text-xs font-semibold text-[#16A34A]">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Users className="w-3.5 h-3.5" />
+                      <span>{u.active ? 'Active' : 'Inactive'}</span>
+                    </span>
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E5E7EB]">
-                {(companyUsers.length > 0 ? companyUsers.slice(0, 1) : [user]).map((u) => (
-                  <tr key={u.id} className="hover:bg-[#F8F9FA] transition-colors">
-                    <td className="py-4 px-6 font-mono text-xs font-bold text-[#222222]">
-                      {u.username || u.employeeId}
-                    </td>
-                    <td className="py-4 px-4">
-                      <p className="font-semibold text-[#222222]">{u.name}</p>
-                      <p className="text-xs text-[#606770] mt-0.5">{u.email}</p>
-                    </td>
-                    <td className="py-4 px-4 text-xs font-bold text-[#D97706]">
-                      {RoleDisplayLabel(u.role)}
-                    </td>
-                    <td className="py-4 px-4 text-xs text-[#606770]">{u.department}</td>
-                    <td className="py-4 px-6 text-xs font-semibold text-[#16A34A]">
-                      {u.active ? 'Active' : 'Inactive'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
-
-      {/* SECTION 2: Manufactured Parts for this Company */}
-      {(activeTab === 'overview' || activeTab === 'parts') && (
-        <section className="surface-card overflow-hidden">
-          <div className="surface-header flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-[#FFF7ED] text-[#D97706] flex items-center justify-center shrink-0 border border-[#FED7AA]">
-                <Package className="w-4 h-4" />
-              </div>
-              <div>
-                <h3 className="text-[15px] font-bold text-[#222222]">
-                  Manufactured Parts ({companyParts.length})
-                </h3>
-                <p className="text-xs text-[#606770]">Components supplied to {companyName}.</p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowAddPart((v) => !v)}
-              className="btn-primary"
-            >
-              <Plus className="w-4 h-4" />
-              <span>{showAddPart ? 'Close Form' : 'Add Manufactured Part'}</span>
-            </button>
-          </div>
-
-          {showAddPart && (
-            <form
-              onSubmit={handleCreateManufacturedPart}
-              className="p-6 bg-[#F8F9FA] border-b border-[#E5E7EB] space-y-6"
-            >
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div>
-                  <label htmlFor="cd-part-no" className="field-label">
-                    Part Number <span className="text-[#DC2626]">*</span>
-                  </label>
-                  <input
-                    id="cd-part-no"
-                    type="text"
-                    value={partNumber}
-                    onChange={(e) => setPartNumber(e.target.value)}
-                    placeholder="PT-2001"
-                    className="field-input font-mono"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="cd-part-name" className="field-label">
-                    Part Name <span className="text-[#DC2626]">*</span>
-                  </label>
-                  <input
-                    id="cd-part-name"
-                    type="text"
-                    value={partName}
-                    onChange={(e) => setPartName(e.target.value)}
-                    placeholder="Steering Knuckle LH"
-                    className="field-input"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="cd-part-drg" className="field-label">
-                    Drawing Number
-                  </label>
-                  <input
-                    id="cd-part-drg"
-                    type="text"
-                    value={partDrawing}
-                    onChange={(e) => setPartDrawing(e.target.value)}
-                    placeholder="DRG-2001-A"
-                    className="field-input font-mono"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="cd-part-rev" className="field-label">
-                    Revision
-                  </label>
-                  <input
-                    id="cd-part-rev"
-                    type="text"
-                    value={partRev}
-                    onChange={(e) => setPartRev(e.target.value)}
-                    placeholder="Rev 01"
-                    className="field-input font-mono"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="cd-part-mat" className="field-label">
-                    Material Grade
-                  </label>
-                  <input
-                    id="cd-part-mat"
-                    type="text"
-                    value={partMaterial}
-                    onChange={(e) => setPartMaterial(e.target.value)}
-                    placeholder="SG500/7 Ductile Iron"
-                    className="field-input"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="cd-part-proc" className="field-label">
-                    Manufacturing Process
-                  </label>
-                  <input
-                    id="cd-part-proc"
-                    type="text"
-                    value={partProcess}
-                    onChange={(e) => setPartProcess(e.target.value)}
-                    placeholder="VMC Machining"
-                    className="field-input"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="cd-part-fac" className="field-label">
-                    Facility
-                  </label>
-                  <Select
-                    id="cd-part-fac"
-                    value={partFacility}
-                    onChange={(e) => setPartFacility(e.target.value as PartMasterRecord['facility'])}
-                    className="field-input"
-                  >
-                    <option value="Machine Shop">Machine Shop</option>
-                    <option value="Foundry">Foundry</option>
-                    <option value="Foundry & Machine Shop">Foundry &amp; Machine Shop</option>
-                  </Select>
-                </div>
-                <div>
-                  <label htmlFor="cd-part-specs" className="field-label">
-                    Critical Specifications
-                  </label>
-                  <input
-                    id="cd-part-specs"
-                    type="text"
-                    value={partSpecs}
-                    onChange={(e) => setPartSpecs(e.target.value)}
-                    placeholder="e.g., Bore Ø42 ±0.015mm, Ra 1.6"
-                    className="field-input"
-                  />
-                </div>
-              </div>
-              <div className="flex justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={() => setShowAddPart(false)}
-                  className="btn-secondary"
-                >
-                  Cancel
-                </button>
-                <button type="submit" disabled={partSaving} className="btn-dark hover:bg-[#F28C00]">
-                  <Plus className="w-4 h-4" />
-                  <span>{partSaving ? 'Saving...' : 'Save Manufactured Part'}</span>
-                </button>
-              </div>
-            </form>
-          )}
-
-          <div ref={partsTableRef} className="overflow-x-auto no-scrollbar">
-            <table className="w-full text-left border-collapse text-sm">
-              <thead>
-                <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
-                  <th className="h-10 px-6">Part No.</th>
-                  <th className="h-10 px-4">Drawing No.</th>
-                  <th className="h-10 px-4">Component Name</th>
-                  <th className="h-10 px-4">Material</th>
-                  <th className="h-10 px-4">Process</th>
-                  <th className="h-10 px-4">Revision</th>
-                  <th className="h-10 px-6 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E5E7EB]">
-                {companyParts.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="p-0">
-                      <EmptyState
-                        compact
-                        icon={Package}
-                        title={`No manufactured components for ${companyCode}`}
-                        description="Add manufactured parts to link them when raising change requests."
-                      />
-                    </td>
-                  </tr>
-                ) : (
-                  companyParts.map((pt) => (
-                    <tr key={pt.id} className="hover:bg-[#F8F9FA] transition-colors">
-                      <td className="py-4 px-6 font-mono text-xs font-bold text-[#222222] whitespace-nowrap">
-                        {pt.partNumber}
-                      </td>
-                      <td className="py-4 px-4 font-mono text-xs text-[#606770] whitespace-nowrap">
-                        {pt.drawingNumber || '—'}
-                      </td>
-                      <td className="py-4 px-4 font-semibold text-[#222222]">{pt.partName}</td>
-                      <td className="py-4 px-4 text-xs text-[#222222]">
-                        {pt.materialGrade || '—'}
-                      </td>
-                      <td className="py-4 px-4 text-xs text-[#606770]">
-                        {pt.processType || '—'}
-                      </td>
-                      <td className="py-4 px-4 font-mono text-xs font-bold text-[#D97706] whitespace-nowrap">
-                        {pt.currentRevision}
-                      </td>
-                      <td className="py-4 px-6 text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            try {
-                              await onDeletePart(pt.id);
-                              notifySuccess('Part removed.');
-                            } catch (err) {
-                              notifyError(
-                                err instanceof Error ? err.message : 'Failed to remove part.',
-                              );
-                            }
-                          }}
-                          className="btn-compact border border-[#FCA5A5] bg-white text-[#DC2626] hover:bg-[#FEF2F2]"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>Remove</span>
-                        </button>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
-
-      {/* SECTION 3: Company Change Requests */}
-      {activeTab === 'overview' && (
-        <section className="surface-card overflow-hidden">
-          <div className="surface-header flex items-center justify-between gap-4">
-            <div className="flex items-center gap-2.5">
-              <FileText className="w-4 h-4 text-[#F28C00]" />
-              <h3 className="text-[15px] font-bold text-[#222222]">
-                Company Change Requests ({companyPcrfs.length})
-              </h3>
-            </div>
-            <button
-              type="button"
-              onClick={() => onCreatePCRF(companyId || undefined)}
-              className="btn-compact bg-[#171717] hover:bg-[#F28C00] text-white"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>New Request</span>
-            </button>
-          </div>
-          <div ref={companyPcrfTableRef} className="overflow-x-auto no-scrollbar">
-            <table className="w-full text-left border-collapse text-sm">
-              <thead>
-                <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
-                  <th className="h-10 px-6">PCRF No.</th>
-                  <th className="h-10 px-4">Part &amp; Customer</th>
-                  <th className="h-10 px-4">Active Stage</th>
-                  <th className="h-10 px-4">Status</th>
-                  <th className="h-10 px-6 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E5E7EB]">
-                {companyPcrfs.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="p-0">
-                      <EmptyState
-                        compact
-                        icon={FileText}
-                        title={`No change requests for ${companyCode}`}
-                        description="Click New Request to initiate a process or product change."
-                      />
-                    </td>
-                  </tr>
-                ) : (
-                  companyPcrfs.map((p) => {
-                    const stObj = WORKFLOW_STAGE_ORDER.find((s) => s.key === p.currentStage);
-                    return (
-                      <tr
-                        key={p.id}
-                        onClick={() => onOpenPCRF(p.id)}
-                        className="hover:bg-[#FFF7ED]/60 transition-colors cursor-pointer"
-                      >
-                        <td className="py-4 px-6 font-mono text-xs font-bold text-[#D97706]">
-                          {p.pcrfNo}
-                        </td>
-                        <td className="py-4 px-4">
-                          <p className="font-semibold text-[#222222]">{p.form1.partName}</p>
-                          <p className="text-xs text-[#606770] mt-0.5">{p.form1.customer}</p>
-                        </td>
-                        <td className="py-4 px-4 text-xs font-semibold text-[#222222]">
-                          {stObj?.label || p.currentStage}
-                        </td>
-                        <td className="py-4 px-4">
-                          <StatusText status={p.overallStatus} />
-                        </td>
-                        <td className="py-4 px-6 text-right">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onOpenPCRF(p.id);
-                            }}
-                            className="btn-compact bg-[#171717] hover:bg-[#F28C00] text-white"
-                          >
-                            <span>Open</span>
-                            <ArrowUpRight className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
-
-      {/* SECTION 4: Company Related Documents & Printable 7-Form Dossiers */}
-      {(activeTab === 'overview' || activeTab === 'documents') && (
-        <section className="surface-card overflow-hidden">
-          <div className="surface-header flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-[#FFF7ED] text-[#D97706] flex items-center justify-center shrink-0 border border-[#FED7AA]">
-                <FolderOpen className="w-4 h-4" />
-              </div>
-              <div>
-                <h3 className="text-[15px] font-bold text-[#222222]">
-                  {companyName} — Related Documents &amp; Quality Forms
-                </h3>
-                <p className="text-xs text-[#606770]">
-                  Change request forms and supporting documents for {companyName}.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="p-6 space-y-6">
-            {companyPcrfs.length === 0 ? (
-              <EmptyState
-                compact
-                icon={FolderOpen}
-                title={`No documents for ${companyCode}`}
-                description="Quality forms and reports will appear once change requests are created."
-              />
-            ) : (
-              <div className="divide-y divide-[#E5E7EB] border border-[#E5E7EB] rounded-lg bg-white">
-                {companyPcrfs.map((p) => (
-                  <div
-                    key={p.id}
-                    className="p-4 flex flex-wrap items-center justify-between gap-4 hover:bg-[#F8F9FA] transition-colors"
-                  >
-                    <div>
-                      <span className="font-mono text-xs font-bold text-[#D97706]">{p.pcrfNo}</span>
-                      <p className="text-sm font-bold text-[#222222] mt-0.5">
-                        {p.form1.partName}{' '}
-                        <span className="font-mono text-xs font-normal text-[#606770]">
-                          ({p.form1.partNo})
-                        </span>
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {onPrintForm && p.overallStatus === 'Closed' && (
-                        <button
-                          type="button"
-                          onClick={() => onPrintForm(p.id, 'complete')}
-                          className="btn-compact bg-[#F28C00] hover:bg-[#D97706] text-white"
-                        >
-                          <Printer className="w-3.5 h-3.5" />
-                          <span>Print Full Report</span>
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => onOpenPCRF(p.id)}
-                        className="btn-compact bg-[#171717] hover:bg-[#F28C00] text-white"
-                      >
-                        <span>Open</span>
-                        <ArrowUpRight className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {companyDocuments.length > 0 && (
-              <div className="border-t border-[#E5E7EB] pt-5 space-y-2.5">
-                <p className="text-xs font-bold text-[#222222] uppercase tracking-wider">
-                  Attached Evidence Documents ({companyDocuments.length})
-                </p>
-                <div className="divide-y divide-[#E5E7EB] border border-[#E5E7EB] rounded-lg bg-white">
-                  {companyDocuments.map((doc) => (
-                    <div
-                      key={doc.id}
-                      className="px-4 py-3 flex flex-wrap items-center justify-between gap-4 text-xs"
-                    >
-                      <div>
-                        <p className="font-semibold text-[#222222]">{doc.name}</p>
-                        <p className="text-[#606770] mt-0.5">
-                          <span className="font-mono font-bold text-[#D97706]">{doc.pcrfNo}</span> ·{' '}
-                          {doc.partName} · {doc.category}
-                        </p>
-                      </div>
-                      <span className="font-mono text-[#606770] tabular-nums">{doc.uploadedDate}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        </section>
-      )}
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
     </div>
   );
 }

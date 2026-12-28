@@ -58,7 +58,7 @@ router.get('/pcrfs/:id', verifyToken, processChangeRequisitionFormController.get
 router.post(
   '/pcrfs',
   verifyToken,
-  requireRole('ADMIN', 'EMPLOYEE', 'COMPANY'),
+  requireRole('ADMIN', 'EMPLOYEE'),
   processChangeRequisitionFormController.createPCRF,
 );
 

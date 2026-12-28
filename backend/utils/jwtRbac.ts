@@ -40,7 +40,7 @@ export const RBAC_ROLES = {
     'PLANT_HEAD',
   ] as UserRole[],
   ADMIN_ONLY: ['ADMIN'] as UserRole[],
-  PCRF_CREATORS: ['ADMIN', 'EMPLOYEE', 'COMPANY'] as UserRole[],
+  PCRF_CREATORS: ['ADMIN', 'EMPLOYEE'] as UserRole[],
   AUDIT_VIEWERS: ['ADMIN', 'PLANT_HEAD', 'CFT_LEADER'] as UserRole[],
   MASTER_MANAGERS: ['ADMIN', 'COF', 'CFT_LEADER'] as UserRole[],
   APPROVERS: ['ADMIN', 'HOD', 'HOF', 'COF', 'CFT_LEADER', 'PLANT_HEAD'] as UserRole[],

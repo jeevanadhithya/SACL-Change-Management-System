@@ -250,27 +250,29 @@ function hasCftMembersApprovalForStage(record) {
   if (!record) return { approved: false, reason: 'Change request is required.' };
   const stage = record.currentStage;
   if (stage === 'FEASIBILITY') {
-    const approvedCount = (record.form2?.cftSignatures || []).filter(
-      (s) => Boolean(s?.signed && s?.name?.trim()),
-    ).length;
-    return approvedCount >= 6
+    const selected = (record.form2?.cftSignatures || []).filter((s) => Boolean(s?.name?.trim()));
+    const approvedCount = selected.filter((s) => Boolean(s.signed)).length;
+    return selected.length >= 1 && approvedCount === selected.length
       ? { approved: true, reason: '' }
       : {
           approved: false,
           reason:
-            'Please select all 6 CFT Members and click "Approve as CFT Members" before submitting to the CFT Leader.',
+            selected.length === 0
+              ? 'Please add and approve at least one CFT Member before submitting to the CFT Leader.'
+              : 'Please approve all added CFT Members before submitting to the CFT Leader.',
         };
   }
   if (stage === 'RISK_ANALYSIS') {
-    const approvedCount = (record.form3?.cftSignatures || []).filter(
-      (s) => Boolean(s?.signed && s?.name?.trim()),
-    ).length;
-    return approvedCount >= 6
+    const selected = (record.form3?.cftSignatures || []).filter((s) => Boolean(s?.name?.trim()));
+    const approvedCount = selected.filter((s) => Boolean(s.signed)).length;
+    return selected.length >= 1 && approvedCount === selected.length
       ? { approved: true, reason: '' }
       : {
           approved: false,
           reason:
-            'Please select all 6 CFT Members and click "Approve as CFT Members" before submitting to the CFT Leader.',
+            selected.length === 0
+              ? 'Please add and approve at least one CFT Member before submitting to the CFT Leader.'
+              : 'Please approve all added CFT Members before submitting to the CFT Leader.',
         };
   }
   if (stage === 'CHANGE_CHECKLIST' || stage === 'CLOSEOUT_SOPS') {
@@ -284,19 +286,19 @@ function hasCftMembersApprovalForStage(record) {
       : {
           approved: false,
           reason:
-            'Please select the approving CFT Members and click "Approve as CFT Members" before submitting to the CFT Leader.',
+            'Please add and approve CFT Members before submitting to the CFT Leader.',
         };
   }
   if (stage === 'TIMING_PLAN') {
     const selectedMembers = (record.form4?.cftMembers || []).filter((m) =>
       Boolean(m && m.trim()),
     ).length;
-    return Boolean(record.form4?.cftMembersApproved) && selectedMembers >= 6
+    return Boolean(record.form4?.cftMembersApproved) && selectedMembers >= 1
       ? { approved: true, reason: '' }
       : {
           approved: false,
           reason:
-            'Please select all 6 CFT Members and click "Approve as CFT Members" before submitting to the CFT Leader.',
+            'Please add and approve at least one CFT Member before submitting to the CFT Leader.',
         };
   }
   if (stage === 'PTR') {
@@ -312,7 +314,7 @@ function hasCftMembersApprovalForStage(record) {
       : {
           approved: false,
           reason:
-            'Please record CFT Member approvals in the Core Team table and click "Approve as CFT Members" before submitting to the CFT Leader.',
+            'Please record CFT Member approvals in the Core Team table before submitting to the CFT Leader.',
         };
   }
   if (stage === 'PPAP') {
@@ -326,7 +328,7 @@ function hasCftMembersApprovalForStage(record) {
       : {
           approved: false,
           reason:
-            'Please select the approving CFT Members and click "Approve as CFT Members" before submitting to the CFT Leader.',
+            'Please add and approve CFT Members before submitting to the CFT Leader.',
         };
   }
   return { approved: true, reason: '' };

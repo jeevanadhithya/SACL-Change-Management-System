@@ -8,15 +8,15 @@ import {
   ClipboardCheck,
   FileText,
   FolderOpen,
+  KeyRound,
   LayoutDashboard,
   ListChecks,
   LogOut,
   Menu,
-  PlusCircle,
+  Package,
   ShieldCheck,
   UserCircle,
   Users,
-  BarChart3,
   History,
   Landmark,
   X,
@@ -42,8 +42,9 @@ export type NavSectionKey =
   | 'forms-hub'
   | 'tasks'
   | 'notifications'
-  | 'reports'
   | 'documents'
+  | 'parts'
+  | 'company-login'
   | 'users'
   | 'companies'
   | 'add-company'
@@ -75,13 +76,6 @@ const NAV_ITEMS: NavItemConfig[] = [
     group: 'Core',
   },
   {
-    key: 'create-pcrf',
-    label: 'New Change Request',
-    icon: PlusCircle,
-    roles: ['ADMIN', 'EMPLOYEE', 'COMPANY'],
-    group: 'Core',
-  },
-  {
     key: 'approvals',
     label: 'Approval Center',
     icon: CheckCircle2,
@@ -92,7 +86,28 @@ const NAV_ITEMS: NavItemConfig[] = [
     key: 'tasks',
     label: 'My Tasks',
     icon: ListChecks,
-    roles: ['ADMIN', 'HOF', 'COF', 'HOD', 'EMPLOYEE', 'COMPANY', 'CFT', 'CFT_LEADER', 'PLANT_HEAD'],
+    roles: ['CFT_LEADER'],
+    group: 'Core',
+  },
+  {
+    key: 'documents',
+    label: 'Document Center',
+    icon: FolderOpen,
+    roles: ['ADMIN', 'HOF', 'COF', 'HOD', 'COMPANY', 'CFT', 'CFT_LEADER', 'PLANT_HEAD'],
+    group: 'Core',
+  },
+  {
+    key: 'parts',
+    label: 'Manufactured Parts',
+    icon: Package,
+    roles: ['COMPANY'],
+    group: 'Core',
+  },
+  {
+    key: 'company-login',
+    label: 'Company Login',
+    icon: KeyRound,
+    roles: ['COMPANY'],
     group: 'Core',
   },
   {
@@ -100,20 +115,6 @@ const NAV_ITEMS: NavItemConfig[] = [
     label: 'Quality Forms',
     icon: ClipboardCheck,
     roles: ['ADMIN'],
-    group: 'Engineering & Forms',
-  },
-  {
-    key: 'documents',
-    label: 'Document Center',
-    icon: FolderOpen,
-    roles: ['ADMIN', 'HOF', 'COF', 'HOD', 'COMPANY', 'CFT', 'CFT_LEADER', 'PLANT_HEAD'],
-    group: 'Engineering & Forms',
-  },
-  {
-    key: 'reports',
-    label: 'Reports',
-    icon: BarChart3,
-    roles: ['ADMIN', 'HOF', 'COF', 'HOD', 'CFT_LEADER', 'PLANT_HEAD'],
     group: 'Engineering & Forms',
   },
   {
