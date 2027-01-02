@@ -29,7 +29,7 @@ const SHORT_ROLE_LABELS: Record<UserRole, string> = {
   CFT_LEADER: 'Approver (CFT Leader)',
   PLANT_HEAD: 'Authoriser (Plant Head)',
   ADMIN: 'Admin',
-  COMPANY: 'Company',
+  COMPANY: 'Customer',
 };
 
 function curatePortalAccounts(accounts: PortalAccountOption[]): PortalAccountOption[] {

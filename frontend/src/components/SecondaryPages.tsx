@@ -1282,13 +1282,7 @@ export function DocumentCenterPage({
         )}
       </div>
 
-      <div
-        className={
-          filteredPcrfs.length === 0
-            ? ''
-            : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-start'
-        }
-      >
+      <div className="space-y-4">
         {filteredPcrfs.length === 0 ? (
           <div className="surface-card">
             <EmptyState
@@ -1321,154 +1315,117 @@ export function DocumentCenterPage({
           </div>
         ) : (
           filteredPcrfs.map((p) => {
-            const docDateLabel = formatRecordDateLabel(p);
             const availableForms = getAvailableFormsForDocumentCenter(p);
-            const isExpanded = Boolean(expandedCards[p.id]);
-            const availableLabel =
-              availableForms.length === 0
-                ? 'No approved forms yet'
-                : availableForms.length === 7
-                  ? 'All 7 Forms Available'
-                  : `${availableForms.length} Form${availableForms.length === 1 ? '' : 's'} Available`;
+            const availableKeys = new Set(availableForms.map((af) => af.formKey));
+            const orderedForms = FORM_CARDS;
+            const showFullReportActions = p.overallStatus === 'Closed' || availableForms.length === 7;
 
             return (
               <div key={p.id} className="surface-card overflow-hidden">
-                <button
-                  type="button"
-                  aria-expanded={isExpanded}
-                  onClick={() => toggleCardExpanded(p.id)}
-                  className="w-full text-left p-4 space-y-3 hover:bg-[#FAFAFA] transition-colors cursor-pointer"
-                >
+                <div className="px-6 py-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#E4E4E7]">
                   <div className="space-y-1 min-w-0">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        {!viewedSet.has(p.id) && (
-                          <span
-                            title="Not Viewed"
-                            className="w-2 h-2 rounded-full bg-[#F28C00] shrink-0"
-                          />
-                        )}
-                        <span className="font-mono text-xs font-bold text-[#D97706] tabular-nums truncate">
-                          {p.pcrfNo}
-                        </span>
-                      </div>
-                      <StatusText status={p.overallStatus} />
-                    </div>
-                    <h3 className="text-sm font-bold text-[#222222] leading-snug line-clamp-2">
-                      {p.form1.partName}
-                    </h3>
-                    <p className="text-xs text-[#606770] truncate">
-                      <span className="font-mono">{p.form1.partNo}</span> · {p.form1.customer}
-                    </p>
-                    <p className="text-[11px] text-[#606770] truncate">
-                      {p.form1.department}
-                      {docDateLabel ? (
-                        <>
-                          {' · '}
-                          <span className="font-mono tabular-nums">{docDateLabel}</span>
-                        </>
-                      ) : null}
-                    </p>
-                  </div>
-
-                  <div className="pt-2.5 border-t border-[#E5E7EB] flex items-center justify-between gap-2">
-                    <span
-                      className={`text-xs font-semibold ${
-                        availableForms.length > 0 ? 'text-[#166534]' : 'text-[#606770]'
-                      }`}
-                    >
-                      {availableLabel}
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#52525B] shrink-0">
-                      <span>{isExpanded ? 'Hide Forms' : 'View Forms'}</span>
-                      {isExpanded ? (
-                        <ChevronUp className="w-4 h-4 text-[#F28C00]" />
-                      ) : (
-                        <ChevronDown className="w-4 h-4 text-[#606770]" />
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                      {!viewedSet.has(p.id) && (
+                        <span
+                          title="Not Viewed"
+                          className="w-2 h-2 rounded-full bg-[#F28C00] shrink-0"
+                        />
                       )}
-                    </span>
+                      <span className="font-mono text-xs font-bold text-[#F28C00] tabular-nums">
+                        {p.pcrfNo}
+                      </span>
+                      <span className="text-xs text-[#9CA3AF]">·</span>
+                      <span className="text-xs text-[#52525B] truncate">
+                        {p.form1.department}
+                      </span>
+                    </div>
+                    <h3 className="text-[14.5px] font-bold text-[#111113] leading-snug">
+                      {p.form1.partName}
+                      {p.form1.partNo ? ` (${p.form1.partNo})` : ''} — {p.form1.customer}
+                    </h3>
                   </div>
-                </button>
 
-                {isExpanded && (
-                  <div className="px-4 pb-4 pt-3 border-t border-[#E5E7EB] bg-[#FAFAFA] space-y-2.5">
-                    {availableForms.length === 0 ? (
-                      <p className="text-xs text-[#606770] py-1">
-                        No approved forms are available to print or download yet. Forms appear here once approved.
-                      </p>
-                    ) : (
-                      <div className="space-y-1.5">
-                        {availableForms.map((fc) => {
-                          const isDownloadingThis = downloadingId === `${p.id}:${fc.formKey}`;
-                          return (
-                            <div
-                              key={fc.formKey}
-                              className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-white border border-[#E5E7EB]"
-                            >
-                              <div className="min-w-0">
-                                <p className="font-mono text-[11px] font-bold text-[#166534] truncate">
-                                  {fc.stageNo} · {fc.code}
-                                </p>
-                                <p className="text-xs font-medium text-[#222222] truncate">
-                                  {fc.title}
-                                </p>
-                              </div>
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                <button
-                                  type="button"
-                                  aria-label={`Print ${fc.code}`}
-                                  onClick={() => onPrintForm(p.id, fc.formKey)}
-                                  className="inline-flex items-center gap-1 h-7 px-2.5 rounded border border-[#D1D5DB] bg-white hover:border-[#171717] text-[11px] font-semibold text-[#222222] cursor-pointer transition-colors"
-                                >
-                                  <Printer className="w-3 h-3 text-[#606770]" />
-                                  <span>Print</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  aria-label={`Download ${fc.code} as PDF`}
-                                  disabled={downloadingId !== null}
-                                  onClick={() => handleDownload(p, fc.formKey)}
-                                  className="inline-flex items-center gap-1 h-7 px-2.5 rounded border border-[#86EFAC] bg-[#F0FDF4] hover:bg-[#DCFCE7] disabled:opacity-50 text-[11px] font-semibold text-[#166534] cursor-pointer transition-colors"
-                                >
-                                  <Download
-                                    className={`w-3 h-3 text-[#16A34A] ${
-                                      isDownloadingThis ? 'animate-pulse' : ''
-                                    }`}
-                                  />
-                                  <span>{isDownloadingThis ? '...' : 'PDF'}</span>
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-
-                    {p.overallStatus === 'Closed' && (
-                      <div className="pt-2 border-t border-[#E5E7EB] flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-3 shrink-0">
+                    <StatusText status={p.overallStatus} />
+                    {showFullReportActions && (
+                      <>
                         <button
                           type="button"
                           disabled={downloadingId !== null}
                           onClick={() => handleDownload(p, 'complete')}
-                          className="btn-secondary flex-1 justify-center !h-8 !px-2.5 !text-[11px] whitespace-nowrap"
+                          className="btn-secondary !h-9 !px-3.5 !text-xs whitespace-nowrap"
                         >
                           <Download className="w-3.5 h-3.5 shrink-0" />
                           <span>
-                            {downloadingId === `${p.id}:complete` ? 'Generating PDF...' : 'Download PDF'}
+                            {downloadingId === `${p.id}:complete`
+                              ? 'Generating PDF...'
+                              : 'Download Full Report'}
                           </span>
                         </button>
                         <button
                           type="button"
                           onClick={() => onPrintForm(p.id, 'complete')}
-                          className="btn-primary flex-1 justify-center !h-8 !px-2.5 !text-[11px] whitespace-nowrap"
+                          className="btn-primary !h-9 !px-3.5 !text-xs whitespace-nowrap"
                         >
                           <Printer className="w-3.5 h-3.5 shrink-0" />
-                          <span>Print Report</span>
+                          <span>Print Full Report</span>
                         </button>
-                      </div>
+                      </>
                     )}
                   </div>
-                )}
+                </div>
+
+                <div className="px-6 py-4 flex flex-wrap items-center gap-2.5 bg-white">
+                  {orderedForms.map((fc) => {
+                    const isAvailable = availableKeys.has(fc.formKey);
+                    const isDownloadingThis = downloadingId === `${p.id}:${fc.formKey}`;
+
+                    if (!isAvailable) {
+                      return (
+                        <div
+                          key={fc.formKey}
+                          title={`${fc.code} — not yet available`}
+                          className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-[#E4E4E7] bg-[#FAFAFA] text-[#9CA3AF] text-[11.5px] font-semibold select-none"
+                        >
+                          <FileText className="w-3.5 h-3.5 shrink-0" />
+                          <span>{fc.title}</span>
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <div
+                        key={fc.formKey}
+                        className="inline-flex items-stretch h-8 rounded-md border border-[#86EFAC] bg-white overflow-hidden"
+                      >
+                        <button
+                          type="button"
+                          title={`Print ${fc.title} (${fc.code})`}
+                          aria-label={`Print ${fc.title}`}
+                          onClick={() => onPrintForm(p.id, fc.formKey)}
+                          className="inline-flex items-center gap-1.5 px-2.5 text-[#15803D] hover:bg-[#F0FDF4] text-[11.5px] font-semibold cursor-pointer transition-colors"
+                        >
+                          <Printer className="w-3.5 h-3.5 shrink-0" />
+                          <span>{fc.title}</span>
+                        </button>
+                        <button
+                          type="button"
+                          title={`Download ${fc.title} as PDF`}
+                          aria-label={`Download ${fc.code} as PDF`}
+                          disabled={downloadingId !== null}
+                          onClick={() => handleDownload(p, fc.formKey)}
+                          className="inline-flex items-center justify-center px-2 border-l border-[#86EFAC] text-[#15803D] hover:bg-[#DCFCE7] disabled:opacity-50 cursor-pointer transition-colors"
+                        >
+                          <Download
+                            className={`w-3.5 h-3.5 shrink-0 ${
+                              isDownloadingThis ? 'animate-pulse' : ''
+                            }`}
+                          />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             );
           })
@@ -2158,7 +2115,7 @@ export function CompaniesPage({
         <EmptyState
           icon={Building2}
           title="Administrator Access Required"
-          description="Companies can only be added or managed from the System Administrator workspace."
+          description="Customers can only be added or managed from the System Administrator workspace."
         />
       </div>
     );
@@ -2186,7 +2143,7 @@ export function CompaniesPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Companies"
+        title="Customers"
         subtitle="OEM customer portals, single-login access, and supplied part links"
         actions={
           <button
@@ -2195,7 +2152,7 @@ export function CompaniesPage({
             className="btn-primary whitespace-nowrap shrink-0"
           >
             <Plus className="w-4 h-4" />
-            <span>Add Company</span>
+            <span>Add Customer</span>
           </button>
         }
       />
@@ -2203,14 +2160,14 @@ export function CompaniesPage({
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="surface-card p-6">
           <div className="flex items-center justify-between text-xs font-medium text-[#606770]">
-            <span>Registered Companies</span>
+            <span>Registered Customers</span>
             <Landmark className="w-4 h-4 text-[#F28C00]" />
           </div>
           <p className="kpi-value text-[#222222] mt-3">{companies.length}</p>
         </div>
         <div className="surface-card p-6">
           <div className="flex items-center justify-between text-xs font-medium text-[#606770]">
-            <span>Active Company Logins</span>
+            <span>Active Customer Logins</span>
             <Users className="w-4 h-4 text-[#222222]" />
           </div>
           <p className="kpi-value text-[#D97706] mt-3">{companyScopedUsersCount}</p>
@@ -2227,11 +2184,11 @@ export function CompaniesPage({
       <div className="surface-card overflow-hidden">
         <div className="surface-header flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <span className="text-sm font-bold text-[#222222] tabular-nums">
-            All Registered Companies ({filteredCompanies.length})
+            All Registered Customers ({filteredCompanies.length})
           </span>
           <div className="flex flex-wrap items-center gap-3">
             <Select
-              aria-label="Filter companies by facility"
+              aria-label="Filter customers by facility"
               value={facilityFilter}
               onChange={(e) => setFacilityFilter(e.target.value)}
               className="h-10 min-w-[170px] px-3 text-xs font-semibold border border-[#D1D5DB] rounded-lg bg-white text-[#222222]"
@@ -2247,7 +2204,7 @@ export function CompaniesPage({
               <Search className="w-4 h-4 text-[#606770] absolute left-3.5 top-3 pointer-events-none" />
               <input
                 type="search"
-                aria-label="Search companies"
+                aria-label="Search customers"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search code, name, or city..."
@@ -2262,10 +2219,10 @@ export function CompaniesPage({
             <thead>
               <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
                 <th className="h-10 px-6">Code</th>
-                <th className="h-10 px-4">Company / Customer Name</th>
+                <th className="h-10 px-4">Customer Name</th>
                 <th className="h-10 px-4">Facility Scope</th>
                 <th className="h-10 px-4">Location</th>
-                <th className="h-10 px-4">Company Login</th>
+                <th className="h-10 px-4">Customer Login</th>
                 <th className="h-10 px-4">Manufactured Parts</th>
                 <th className="h-10 px-6 text-right">Actions</th>
               </tr>
@@ -2276,17 +2233,17 @@ export function CompaniesPage({
                   <td colSpan={7}>
                     <EmptyState
                       icon={Building2}
-                      title="No Companies Found"
+                      title="No Customers Found"
                       description={
                         companies.length === 0
-                          ? 'Click "Add Company" to register a customer company and its single login account.'
-                          : 'No registered companies match your search or facility filter.'
+                          ? 'Click "Add Customer" to register a customer and its single login account.'
+                          : 'No registered customers match your search or facility filter.'
                       }
                       action={
                         companies.length === 0 ? (
                           <button type="button" onClick={onOpenAddCompany} className="btn-primary">
                             <Plus className="w-4 h-4" />
-                            <span>Add Company</span>
+                            <span>Add Customer</span>
                           </button>
                         ) : (
                           <button
@@ -2351,7 +2308,7 @@ export function CompaniesPage({
                       <td className="py-4 px-6 text-right whitespace-nowrap">
                         <button
                           type="button"
-                          aria-label={`Manage company ${c.code}`}
+                          aria-label={`Manage customer ${c.code}`}
                           onClick={(e) => {
                             e.stopPropagation();
                             onViewCompany(c.id);
@@ -2411,7 +2368,7 @@ export function AddCompanyPage({
         <EmptyState
           icon={Building2}
           title="Administrator Access Required"
-          description="Only the System Administrator can register new customer companies and provision company logins."
+          description="Only the System Administrator can register new customers and provision customer logins."
         />
       </div>
     );
@@ -2429,12 +2386,12 @@ export function AddCompanyPage({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const nextErrors: Record<string, string> = {};
-    if (!code.trim()) nextErrors.code = 'Company code is required.';
-    if (!name.trim()) nextErrors.name = 'Company name is required.';
+    if (!code.trim()) nextErrors.code = 'Customer code is required.';
+    if (!name.trim()) nextErrors.name = 'Customer name is required.';
     if (!location.trim()) nextErrors.location = 'Location is required.';
     if (!initUsername.trim()) nextErrors.initUsername = 'Login username is required.';
     const resolvedDisplayName = initFullName.trim() || name.trim();
-    if (!resolvedDisplayName) nextErrors.initFullName = 'Company display name is required.';
+    if (!resolvedDisplayName) nextErrors.initFullName = 'Customer display name is required.';
     if (!initPassword.trim() || initPassword.trim().length < 4) {
       nextErrors.initPassword = 'Password must be at least 4 characters.';
     }
@@ -2464,7 +2421,7 @@ export function AddCompanyPage({
           department: unitName.trim() || 'Customer Portal',
         },
       });
-      notifySuccess('Company registered.');
+      notifySuccess('Customer registered.');
       onCompanyCreated(created ? created.id : undefined);
     } catch (err) {
       notifyError(err instanceof Error ? err.message : 'Failed to add company.');
@@ -2476,9 +2433,9 @@ export function AddCompanyPage({
   return (
     <div className="w-full space-y-6">
       <PageHeader
-        title="Add Customer Company"
+        title="Add Customer"
         subtitle="Create a customer record with its single dedicated portal login account"
-        backLabel="Back to Companies"
+        backLabel="Back to Customers"
         onBack={onCancel}
       />
 
@@ -2487,13 +2444,13 @@ export function AddCompanyPage({
           <section className="surface-card p-6 space-y-6">
             <div className="flex items-center gap-2 border-b border-[#E5E7EB] pb-4">
               <Building2 className="w-4 h-4 text-[#F28C00]" />
-              <h3 className="text-sm font-bold text-[#222222]">1. Customer Company Details</h3>
+              <h3 className="text-sm font-bold text-[#222222]">1. Customer Details</h3>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <div>
                 <label htmlFor="comp-code" className="field-label">
-                  Company Code *
+                  Customer Code *
                 </label>
                 <input
                   id="comp-code"
@@ -2520,7 +2477,7 @@ export function AddCompanyPage({
               </div>
               <div className="sm:col-span-2">
                 <label htmlFor="comp-name" className="field-label">
-                  Company Name *
+                  Customer Name *
                 </label>
                 <input
                   id="comp-name"
@@ -2626,17 +2583,17 @@ export function AddCompanyPage({
             <div className="flex items-center justify-between gap-2 border-b border-[#E5E7EB] pb-4">
               <div className="flex items-center gap-2">
                 <KeyRound className="w-4 h-4 text-[#F28C00]" />
-                <h3 className="text-sm font-bold text-[#222222]">2. Company Login Account</h3>
+                <h3 className="text-sm font-bold text-[#222222]">2. Customer Login Account</h3>
               </div>
               <span className="text-[11px] font-semibold text-[#606770]">
-                1 portal login per company
+                1 portal login per customer
               </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label htmlFor="comp-acc-username" className="field-label">
-                  Company Login Username *
+                  Customer Login Username *
                 </label>
                 <input
                   id="comp-acc-username"
@@ -2660,7 +2617,7 @@ export function AddCompanyPage({
               </div>
               <div>
                 <label htmlFor="comp-acc-name" className="field-label">
-                  Company Display Name
+                  Customer Display Name
                 </label>
                 <input
                   id="comp-acc-name"
@@ -2671,7 +2628,7 @@ export function AddCompanyPage({
                     setInitFullName(e.target.value);
                     clearError('initFullName');
                   }}
-                  placeholder={name.trim() || 'Defaults to Company Name'}
+                  placeholder={name.trim() || 'Defaults to Customer Name'}
                   className={`field-input ${fieldErrors.initFullName ? 'border-[#DC2626]' : ''}`}
                 />
                 {fieldErrors.initFullName && (
@@ -2694,7 +2651,7 @@ export function AddCompanyPage({
                       setInitPassword(e.target.value);
                       clearError('initPassword');
                     }}
-                    placeholder="Set company password"
+                    placeholder="Set customer password"
                     className={`field-input !pr-10 ${
                       fieldErrors.initPassword ? 'border-[#DC2626]' : ''
                     }`}
@@ -2733,7 +2690,7 @@ export function AddCompanyPage({
                   id="comp-acc-role"
                   type="text"
                   readOnly
-                  value="Company"
+                  value="Customer"
                   className="field-input bg-[#F8F9FA] text-xs font-bold text-[#D97706] cursor-not-allowed"
                 />
               </div>
@@ -2758,7 +2715,7 @@ export function AddCompanyPage({
             <div className="flex items-center justify-between gap-2 pb-4 border-b border-[#E5E7EB]">
               <div className="flex items-center gap-2">
                 <Landmark className="w-4 h-4 text-[#F28C00]" />
-                <h3 className="text-sm font-bold text-[#222222]">Registered Companies</h3>
+                <h3 className="text-sm font-bold text-[#222222]">Registered Customers</h3>
               </div>
               <span className="font-mono text-xs font-bold text-[#606770] tabular-nums">
                 {companies.length}
@@ -2766,7 +2723,7 @@ export function AddCompanyPage({
             </div>
 
             {companies.length === 0 ? (
-              <p className="text-xs text-[#606770]">No customer companies registered yet.</p>
+              <p className="text-xs text-[#606770]">No customers registered yet.</p>
             ) : (
               <ul className="space-y-2 max-h-72 overflow-y-auto no-scrollbar">
                 {companies.map((c) => (
@@ -2824,6 +2781,42 @@ export function DepartmentsPage({
   const [showAdd, setShowAdd] = useState(false);
   const [search, setSearch] = useState('');
   const [facilityFilter, setFacilityFilter] = useState('ALL');
+  const [expandedDepts, setExpandedDepts] = useState<Record<string, boolean>>({});
+
+  function toggleDeptExpanded(id: string) {
+    setExpandedDepts((prev) => ({ ...prev, [id]: !prev[id] }));
+  }
+
+  function getDepartmentProcesses(d: DepartmentRecord): string[] {
+    const codeUpper = (d.code || '').toUpperCase();
+    const nameLower = (d.name || '').toLowerCase();
+    if (codeUpper === 'CAST' || nameLower.includes('casting') || d.facility === 'Foundry') {
+      return [
+        'CFT leader',
+        'Design & Tooling',
+        'Quality',
+        'Production',
+        'Maintenance',
+        'QA & Finishing',
+        'Coating',
+      ];
+    }
+    if (codeUpper === 'MACH' || nameLower.includes('machin') || d.facility === 'Machine Shop') {
+      return [
+        'CFT leader',
+        'Tooling',
+        'Design',
+        'NPD',
+        'QA',
+        'Production',
+        'Maintenance',
+      ];
+    }
+    if (codeUpper === 'GEN' || nameLower.includes('general')) {
+      return ['Plant head', 'Marketing', 'VAE (Quality system)'];
+    }
+    return ['CFT leader', 'Process Owner', 'Quality Assurance'];
+  }
 
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
@@ -2987,7 +2980,7 @@ export function DepartmentsPage({
 
       <div className="surface-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#F5F6F7] border border-[#E5E7EB] w-fit">
-          {(['ALL', 'Foundry', 'Machine Shop', 'Quality', 'Corporate'] as const).map((f) => {
+          {(['ALL', 'Foundry', 'Machine Shop'] as const).map((f) => {
             const active = facilityFilter === f;
             return (
               <button
@@ -3028,20 +3021,59 @@ export function DepartmentsPage({
           />
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-          {filteredDepartments.map((d) => (
-            <div key={d.id} className="surface-card p-6 space-y-2.5">
-              <div className="flex justify-between items-center gap-2">
-                <span className="font-mono text-xs font-bold text-[#D97706]">{d.code}</span>
-                <span className="text-xs font-medium text-[#606770]">{d.facility}</span>
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 items-start">
+          {filteredDepartments.map((d) => {
+            const isExpanded = Boolean(expandedDepts[d.id]);
+            const processes = getDepartmentProcesses(d);
+            return (
+              <div key={d.id} className="surface-card overflow-hidden">
+                <button
+                  type="button"
+                  aria-expanded={isExpanded}
+                  onClick={() => toggleDeptExpanded(d.id)}
+                  className="w-full text-left p-6 space-y-2.5 hover:bg-[#FAFAFA] transition-colors cursor-pointer"
+                >
+                  <div className="flex justify-between items-center gap-2">
+                    <span className="font-mono text-xs font-bold text-[#D97706]">{d.code}</span>
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#606770]">
+                      <span>{d.facility}</span>
+                      {isExpanded ? (
+                        <ChevronUp className="w-4 h-4 text-[#F28C00]" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4 text-[#606770]" />
+                      )}
+                    </span>
+                  </div>
+                  <h3 className="text-base font-bold text-[#222222]">{d.name}</h3>
+                  <p className="text-xs text-[#606770] tabular-nums pt-1 border-t border-[#E5E7EB]">
+                    HOD: <strong className="text-[#222222]">{d.hodName || 'Unassigned'}</strong> ·{' '}
+                    {d.memberCount} members
+                  </p>
+                </button>
+
+                {isExpanded && (
+                  <div className="px-6 py-4 border-t border-[#E4E4E7] bg-[#FAFAFA] space-y-2">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-[#52525B]">
+                      Assigned Processes &amp; Roles
+                    </p>
+                    <ol className="space-y-1.5">
+                      {processes.map((proc, idx) => (
+                        <li
+                          key={proc}
+                          className="flex items-center gap-2.5 px-3 py-2 rounded-md bg-white border border-[#E4E4E7] text-xs font-medium text-[#111113]"
+                        >
+                          <span className="font-mono text-[11px] font-bold text-[#F28C00] w-4 shrink-0">
+                            {idx + 1}.
+                          </span>
+                          <span>{proc}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                )}
               </div>
-              <h3 className="text-base font-bold text-[#222222]">{d.name}</h3>
-              <p className="text-xs text-[#606770] tabular-nums pt-1 border-t border-[#E5E7EB]">
-                HOD: <strong className="text-[#222222]">{d.hodName || 'Unassigned'}</strong> ·{' '}
-                {d.memberCount} members
-              </p>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

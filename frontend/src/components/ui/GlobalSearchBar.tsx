@@ -300,7 +300,7 @@ export function GlobalSearchBar({
             kind: 'company',
             primaryText: c.name,
             secondaryText: `${c.code} · ${c.location || c.unitName}`,
-            badge: 'Company',
+            badge: 'Customer',
             companyId: c.id,
             score: starts ? 870 : 730,
           });

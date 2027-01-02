@@ -18,16 +18,18 @@ function KeyValueGrid({
   items: Array<{ label: string; value: React.ReactNode; mono?: boolean }>;
 }) {
   return (
-    <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px bg-[#E2E8F0] border border-[#E2E8F0] rounded-lg overflow-hidden">
+    <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px bg-[#E4E4E7] border border-[#E4E4E7] rounded-lg overflow-hidden">
       {items.map((item) => (
-        <div key={item.label} className="bg-[#F8FAFC] px-4 py-3 min-w-0">
-          <dt className="text-[11.5px] font-medium text-[#52525B]">{item.label}</dt>
+        <div key={item.label} className="bg-white px-5 py-4 min-w-0 flex flex-col justify-start">
+          <dt className="text-[10.5px] font-semibold uppercase tracking-[0.05em] text-[#52525B]">
+            {item.label}
+          </dt>
           <dd
-            className={`text-[13px] font-semibold text-[#111113] mt-0.5 break-words leading-snug ${
+            className={`text-[13px] font-semibold text-[#111113] mt-1.5 break-words leading-relaxed ${
               item.mono ? 'font-mono tabular-nums' : ''
             }`}
           >
-            {item.value || <span className="text-[#94A3B8] font-normal">—</span>}
+            {item.value || <span className="text-[#9CA3AF] font-normal">—</span>}
           </dd>
         </div>
       ))}
@@ -49,8 +51,8 @@ export function FormApprovalSummaryTable({ record, formKey }: FormApprovalSummar
     const f1 = record.form1;
     const rows = f1.particularsRows || [];
     return (
-      <div className="surface-card p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3">
+      <div className="surface-card p-6 space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4E4E7] pb-4">
           <div>
             <span className="font-mono text-[11px] font-bold text-[#D97706]">QF/07/MRO-15</span>
             <h3 className="text-[15px] font-bold text-[#111113]">
@@ -79,17 +81,17 @@ export function FormApprovalSummaryTable({ record, formKey }: FormApprovalSummar
           ]}
         />
 
-        <div className="border border-[#E2E8F0] rounded-lg overflow-x-auto no-scrollbar">
+        <div className="border border-[#E4E4E7] rounded-lg overflow-x-auto no-scrollbar">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[11.5px] font-semibold text-[#52525B]">
-                <th className="py-2.5 px-4 w-[24%]">Particulars</th>
-                <th className="py-2.5 px-4 w-[31%]">Current Status</th>
-                <th className="py-2.5 px-4 w-[33%]">Change Required</th>
-                <th className="py-2.5 px-4 w-[12%]">Facility</th>
+              <tr className="bg-[#FAFAFA] border-b border-[#E4E4E7] text-[11px] font-semibold uppercase tracking-[0.05em] text-[#52525B]">
+                <th className="py-3.5 px-5 w-[24%]">Particulars</th>
+                <th className="py-3.5 px-5 w-[31%]">Current Status</th>
+                <th className="py-3.5 px-5 w-[33%]">Change Required</th>
+                <th className="py-3.5 px-5 w-[12%]">Facility</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E2E8F0] bg-white">
+            <tbody className="divide-y divide-[#E4E4E7] bg-white">
               {rows.length === 0 ? (
                 <tr>
                   <td colSpan={4} className="py-3 px-4 text-[#606770]">
@@ -98,17 +100,17 @@ export function FormApprovalSummaryTable({ record, formKey }: FormApprovalSummar
                 </tr>
               ) : (
                 rows.map((r) => (
-                  <tr key={r.id} className="hover:bg-[#FFFBF5] transition-colors">
-                    <td className="py-2.5 px-4 font-semibold text-[#111113]">
+                  <tr key={r.id} className="hover:bg-[#FAFAFA] transition-colors">
+                    <td className="py-3.5 px-5 font-semibold text-[#111113]">
                       {r.particulars === 'Any Other'
                         ? r.customParticular || 'Any Other'
                         : r.particulars || '—'}
                     </td>
-                    <td className="py-2.5 px-4 text-[#52525B]">{r.currentStatus || '—'}</td>
-                    <td className="py-2.5 px-4 text-[#111113] font-medium">
+                    <td className="py-3.5 px-5 text-[#52525B]">{r.currentStatus || '—'}</td>
+                    <td className="py-3.5 px-5 text-[#111113] font-medium">
                       {r.changeRequired || '—'}
                     </td>
-                    <td className="py-2.5 px-4 font-mono text-[#52525B]">{r.targetFacility}</td>
+                    <td className="py-3.5 px-5 font-mono text-[#52525B]">{r.targetFacility}</td>
                   </tr>
                 ))
               )}
@@ -153,8 +155,8 @@ export function FormApprovalSummaryTable({ record, formKey }: FormApprovalSummar
     const reqs = f2.requirements || [];
     const signed = (f2.cftSignatures || []).filter((s) => s.signed && s.name);
     return (
-      <div className="surface-card p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3">
+      <div className="surface-card p-6 space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4E4E7] pb-4">
           <div>
             <span className="font-mono text-[11px] font-bold text-[#D97706]">QF/07/MRO-02</span>
             <h3 className="text-[15px] font-bold text-[#111113]">
@@ -177,21 +179,21 @@ export function FormApprovalSummaryTable({ record, formKey }: FormApprovalSummar
           ]}
         />
 
-        <div className="border border-[#E2E8F0] rounded-lg overflow-x-auto no-scrollbar">
+        <div className="border border-[#E4E4E7] rounded-lg overflow-x-auto no-scrollbar">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[11.5px] font-semibold text-[#52525B]">
-                <th className="py-2.5 px-4 w-[28%]">Section</th>
-                <th className="py-2.5 px-4 w-[54%]">Requirement</th>
-                <th className="py-2.5 px-4 w-[18%]">Decision</th>
+              <tr className="bg-[#FAFAFA] border-b border-[#E4E4E7] text-[11px] font-semibold uppercase tracking-[0.05em] text-[#52525B]">
+                <th className="py-3.5 px-5 w-[28%]">Section</th>
+                <th className="py-3.5 px-5 w-[54%]">Requirement</th>
+                <th className="py-3.5 px-5 w-[18%]">Decision</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E2E8F0] bg-white">
+            <tbody className="divide-y divide-[#E4E4E7] bg-white">
               {reqs.map((req) => (
-                <tr key={req.id} className="hover:bg-[#FFFBF5] transition-colors">
-                  <td className="py-2.5 px-4 text-[#52525B]">{req.section}</td>
-                  <td className="py-2.5 px-4 text-[#111113] font-medium">{req.description}</td>
-                  <td className="py-2.5 px-4">
+                <tr key={req.id} className="hover:bg-[#FAFAFA] transition-colors">
+                  <td className="py-3.5 px-5 text-[#52525B]">{req.section}</td>
+                  <td className="py-3.5 px-5 text-[#111113] font-medium">{req.description}</td>
+                  <td className="py-3.5 px-5">
                     <StatusText status={req.decision} />
                   </td>
                 </tr>
@@ -221,8 +223,8 @@ export function FormApprovalSummaryTable({ record, formKey }: FormApprovalSummar
     const rows = f3.riskRows || [];
     const signed = (f3.cftSignatures || []).filter((s) => s.signed && s.name);
     return (
-      <div className="surface-card p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3">
+      <div className="surface-card p-6 space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4E4E7] pb-4">
           <div>
             <span className="font-mono text-[11px] font-bold text-[#D97706]">QF/07/MKT-14</span>
             <h3 className="text-[15px] font-bold text-[#111113]">
@@ -253,18 +255,18 @@ export function FormApprovalSummaryTable({ record, formKey }: FormApprovalSummar
           ]}
         />
 
-        <div className="border border-[#E2E8F0] rounded-lg overflow-x-auto no-scrollbar">
+        <div className="border border-[#E4E4E7] rounded-lg overflow-x-auto no-scrollbar">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[11.5px] font-semibold text-[#52525B]">
-                <th className="py-2.5 px-4 w-[12%]">4M / Area</th>
-                <th className="py-2.5 px-4 w-[24%]">Risk Point</th>
-                <th className="py-2.5 px-4 w-[12%]">Level</th>
-                <th className="py-2.5 px-4 w-[26%]">Control Method</th>
-                <th className="py-2.5 px-4 w-[26%]">Actions / QCD Effect</th>
+              <tr className="bg-[#FAFAFA] border-b border-[#E4E4E7] text-[11px] font-semibold uppercase tracking-[0.05em] text-[#52525B]">
+                <th className="py-3.5 px-5 w-[12%]">4M / Area</th>
+                <th className="py-3.5 px-5 w-[24%]">Risk Point</th>
+                <th className="py-3.5 px-5 w-[12%]">Level</th>
+                <th className="py-3.5 px-5 w-[26%]">Control Method</th>
+                <th className="py-3.5 px-5 w-[26%]">Actions / QCD Effect</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E2E8F0] bg-white">
+            <tbody className="divide-y divide-[#E4E4E7] bg-white">
               {rows.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-3 px-4 text-[#606770]">
@@ -273,14 +275,14 @@ export function FormApprovalSummaryTable({ record, formKey }: FormApprovalSummar
                 </tr>
               ) : (
                 rows.map((row) => (
-                  <tr key={row.id} className="hover:bg-[#FFFBF5] transition-colors">
-                    <td className="py-2.5 px-4 font-semibold text-[#52525B]">{row.category}</td>
-                    <td className="py-2.5 px-4 font-semibold text-[#111113]">{row.riskPoint}</td>
-                    <td className="py-2.5 px-4">
+                  <tr key={row.id} className="hover:bg-[#FAFAFA] transition-colors">
+                    <td className="py-3.5 px-5 font-semibold text-[#52525B]">{row.category}</td>
+                    <td className="py-3.5 px-5 font-semibold text-[#111113]">{row.riskPoint}</td>
+                    <td className="py-3.5 px-5">
                       <StatusText status={row.riskLevel || 'Pending'} />
                     </td>
-                    <td className="py-2.5 px-4 text-[#52525B]">{row.controlMethod || '—'}</td>
-                    <td className="py-2.5 px-4 text-[#111113]">
+                    <td className="py-3.5 px-5 text-[#52525B]">{row.controlMethod || '—'}</td>
+                    <td className="py-3.5 px-5 text-[#111113]">
                       {[row.actions, row.effectOnQCD].filter(Boolean).join(' · ') || '—'}
                     </td>
                   </tr>
@@ -302,8 +304,8 @@ export function FormApprovalSummaryTable({ record, formKey }: FormApprovalSummar
       .map(([k]) => k.toUpperCase());
 
     return (
-      <div className="surface-card p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3">
+      <div className="surface-card p-6 space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4E4E7] pb-4">
           <div>
             <span className="font-mono text-[11px] font-bold text-[#D97706]">QF/07/MRO-03</span>
             <h3 className="text-[15px] font-bold text-[#111113]">
@@ -337,18 +339,18 @@ export function FormApprovalSummaryTable({ record, formKey }: FormApprovalSummar
           ]}
         />
 
-        <div className="border border-[#E2E8F0] rounded-lg overflow-x-auto no-scrollbar">
+        <div className="border border-[#E4E4E7] rounded-lg overflow-x-auto no-scrollbar">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[11.5px] font-semibold text-[#52525B]">
-                <th className="py-2.5 px-4 w-[32%]">Affected Area (Yes)</th>
-                <th className="py-2.5 px-4 w-[24%]">Action / Comments</th>
-                <th className="py-2.5 px-4 w-[16%]">Responsibility</th>
-                <th className="py-2.5 px-4 w-[14%]">Reqd / Actual</th>
-                <th className="py-2.5 px-4 w-[14%]">Doc No. / Rev</th>
+              <tr className="bg-[#FAFAFA] border-b border-[#E4E4E7] text-[11px] font-semibold uppercase tracking-[0.05em] text-[#52525B]">
+                <th className="py-3.5 px-5 w-[32%]">Affected Area (Yes)</th>
+                <th className="py-3.5 px-5 w-[24%]">Action / Comments</th>
+                <th className="py-3.5 px-5 w-[16%]">Responsibility</th>
+                <th className="py-3.5 px-5 w-[14%]">Reqd / Actual</th>
+                <th className="py-3.5 px-5 w-[14%]">Doc No. / Rev</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E2E8F0] bg-white">
+            <tbody className="divide-y divide-[#E4E4E7] bg-white">
               {activeItems.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-3 px-4 text-[#606770]">
@@ -357,14 +359,14 @@ export function FormApprovalSummaryTable({ record, formKey }: FormApprovalSummar
                 </tr>
               ) : (
                 activeItems.map((it) => (
-                  <tr key={it.id} className="hover:bg-[#FFFBF5] transition-colors">
-                    <td className="py-2.5 px-4 font-semibold text-[#111113]">{it.impactArea}</td>
-                    <td className="py-2.5 px-4 text-[#52525B]">{it.actionComments || '—'}</td>
-                    <td className="py-2.5 px-4 text-[#111113]">{it.responsibility || '—'}</td>
-                    <td className="py-2.5 px-4 font-mono text-[#52525B]">
+                  <tr key={it.id} className="hover:bg-[#FAFAFA] transition-colors">
+                    <td className="py-3.5 px-5 font-semibold text-[#111113]">{it.impactArea}</td>
+                    <td className="py-3.5 px-5 text-[#52525B]">{it.actionComments || '—'}</td>
+                    <td className="py-3.5 px-5 text-[#111113]">{it.responsibility || '—'}</td>
+                    <td className="py-3.5 px-5 font-mono text-[#52525B]">
                       {[it.reqdDate, it.actualDate].filter(Boolean).join(' → ') || '—'}
                     </td>
-                    <td className="py-2.5 px-4 font-mono text-[#52525B]">
+                    <td className="py-3.5 px-5 font-mono text-[#52525B]">
                       {[it.docNo, it.curRev].filter(Boolean).join(' / ') || '—'}
                     </td>
                   </tr>
@@ -387,8 +389,8 @@ export function FormApprovalSummaryTable({ record, formKey }: FormApprovalSummar
         Boolean(a.applicability?.trim()),
     );
     return (
-      <div className="surface-card p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3">
+      <div className="surface-card p-6 space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4E4E7] pb-4">
           <div>
             <span className="font-mono text-[11px] font-bold text-[#D97706]">QF/07/MKT-08</span>
             <h3 className="text-[15px] font-bold text-[#111113]">
@@ -413,18 +415,18 @@ export function FormApprovalSummaryTable({ record, formKey }: FormApprovalSummar
           ]}
         />
 
-        <div className="border border-[#E2E8F0] rounded-lg overflow-x-auto no-scrollbar">
+        <div className="border border-[#E4E4E7] rounded-lg overflow-x-auto no-scrollbar">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[11.5px] font-semibold text-[#52525B]">
-                <th className="py-2.5 px-4 w-[18%]">APQP Phase</th>
-                <th className="py-2.5 px-4 w-[32%]">Activity</th>
-                <th className="py-2.5 px-4 w-[18%]">Planned</th>
-                <th className="py-2.5 px-4 w-[18%]">Actual</th>
-                <th className="py-2.5 px-4 w-[14%]">Remarks</th>
+              <tr className="bg-[#FAFAFA] border-b border-[#E4E4E7] text-[11px] font-semibold uppercase tracking-[0.05em] text-[#52525B]">
+                <th className="py-3.5 px-5 w-[18%]">APQP Phase</th>
+                <th className="py-3.5 px-5 w-[32%]">Activity</th>
+                <th className="py-3.5 px-5 w-[18%]">Planned</th>
+                <th className="py-3.5 px-5 w-[18%]">Actual</th>
+                <th className="py-3.5 px-5 w-[14%]">Remarks</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E2E8F0] bg-white">
+            <tbody className="divide-y divide-[#E4E4E7] bg-white">
               {activities.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-3 px-4 text-[#606770]">
@@ -433,16 +435,16 @@ export function FormApprovalSummaryTable({ record, formKey }: FormApprovalSummar
                 </tr>
               ) : (
                 activities.map((a) => (
-                  <tr key={a.id} className="hover:bg-[#FFFBF5] transition-colors">
-                    <td className="py-2.5 px-4 text-[#52525B]">{a.apqpPhase}</td>
-                    <td className="py-2.5 px-4 font-semibold text-[#111113]">{a.activity}</td>
-                    <td className="py-2.5 px-4 font-mono text-[#52525B]">
+                  <tr key={a.id} className="hover:bg-[#FAFAFA] transition-colors">
+                    <td className="py-3.5 px-5 text-[#52525B]">{a.apqpPhase}</td>
+                    <td className="py-3.5 px-5 font-semibold text-[#111113]">{a.activity}</td>
+                    <td className="py-3.5 px-5 font-mono text-[#52525B]">
                       {formatWeeksSummary(a.plannedWeeks)}
                     </td>
-                    <td className="py-2.5 px-4 font-mono text-[#16A34A]">
+                    <td className="py-3.5 px-5 font-mono text-[#16A34A]">
                       {formatWeeksSummary(a.actualWeeks)}
                     </td>
-                    <td className="py-2.5 px-4 text-[#52525B]">{a.remarks || '—'}</td>
+                    <td className="py-3.5 px-5 text-[#52525B]">{a.remarks || '—'}</td>
                   </tr>
                 ))
               )}
@@ -461,8 +463,8 @@ export function FormApprovalSummaryTable({ record, formKey }: FormApprovalSummar
       { name: 'PTR 3', data: f6.ptr3 },
     ];
     return (
-      <div className="surface-card p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3">
+      <div className="surface-card p-6 space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4E4E7] pb-4">
           <div>
             <span className="font-mono text-[11px] font-bold text-[#D97706]">QF/07/MRO-16</span>
             <h3 className="text-[15px] font-bold text-[#111113]">06 · PTR Initiation Summary</h3>
@@ -482,29 +484,29 @@ export function FormApprovalSummaryTable({ record, formKey }: FormApprovalSummar
           ]}
         />
 
-        <div className="border border-[#E2E8F0] rounded-lg overflow-x-auto no-scrollbar">
+        <div className="border border-[#E4E4E7] rounded-lg overflow-x-auto no-scrollbar">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[11.5px] font-semibold text-[#52525B]">
-                <th className="py-2.5 px-4">Trial</th>
-                <th className="py-2.5 px-4">Required</th>
-                <th className="py-2.5 px-4">Run Date</th>
-                <th className="py-2.5 px-4">Qty</th>
-                <th className="py-2.5 px-4">Sample Status</th>
-                <th className="py-2.5 px-4">Action Plan</th>
+              <tr className="bg-[#FAFAFA] border-b border-[#E4E4E7] text-[11px] font-semibold uppercase tracking-[0.05em] text-[#52525B]">
+                <th className="py-3.5 px-5">Trial</th>
+                <th className="py-3.5 px-5">Required</th>
+                <th className="py-3.5 px-5">Run Date</th>
+                <th className="py-3.5 px-5">Qty</th>
+                <th className="py-3.5 px-5">Sample Status</th>
+                <th className="py-3.5 px-5">Action Plan</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E2E8F0] bg-white">
+            <tbody className="divide-y divide-[#E4E4E7] bg-white">
               {trials.map((t) => (
-                <tr key={t.name} className="hover:bg-[#FFFBF5] transition-colors">
-                  <td className="py-2.5 px-4 font-bold text-[#111113]">{t.name}</td>
-                  <td className="py-2.5 px-4">{t.data.required}</td>
-                  <td className="py-2.5 px-4 font-mono">{t.data.productionRunDate || '—'}</td>
-                  <td className="py-2.5 px-4 font-mono">{t.data.quantityProduced || '—'}</td>
-                  <td className="py-2.5 px-4">
+                <tr key={t.name} className="hover:bg-[#FAFAFA] transition-colors">
+                  <td className="py-3.5 px-5 font-bold text-[#111113]">{t.name}</td>
+                  <td className="py-3.5 px-5">{t.data.required}</td>
+                  <td className="py-3.5 px-5 font-mono">{t.data.productionRunDate || '—'}</td>
+                  <td className="py-3.5 px-5 font-mono">{t.data.quantityProduced || '—'}</td>
+                  <td className="py-3.5 px-5">
                     <StatusText status={t.data.sampleStatus} />
                   </td>
-                  <td className="py-2.5 px-4 text-[#52525B]">{t.data.actionPlanComments || '—'}</td>
+                  <td className="py-3.5 px-5 text-[#52525B]">{t.data.actionPlanComments || '—'}</td>
                 </tr>
               ))}
             </tbody>
@@ -516,8 +518,8 @@ export function FormApprovalSummaryTable({ record, formKey }: FormApprovalSummar
 
   const f7 = record.form7;
   return (
-    <div className="surface-card p-5 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3">
+    <div className="surface-card p-6 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4E4E7] pb-4">
         <div>
           <span className="font-mono text-[11px] font-bold text-[#D97706]">QF/07/MRO-05</span>
           <h3 className="text-[15px] font-bold text-[#111113]">

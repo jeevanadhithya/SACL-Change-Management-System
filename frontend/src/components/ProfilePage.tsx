@@ -130,7 +130,7 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
 
     const errs: Record<string, string> = {};
     if (name.trim().length < 2) {
-      errs.name = isCompany ? 'Enter a valid company name.' : 'Enter a valid full name.';
+      errs.name = isCompany ? 'Enter a valid customer name.' : 'Enter a valid full name.';
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) errs.email = 'Enter a valid email address.';
     if (!title.trim()) {
@@ -224,10 +224,10 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
   return (
     <div className="space-y-6">
       <PageHeader
-        title={isCompany ? 'Company Profile' : 'Account Profile'}
+        title={isCompany ? 'Customer Profile' : 'Account Profile'}
         subtitle={
           isCompany
-            ? 'Manage your company portal identity, facility scope, and notification preferences'
+            ? 'Manage your customer portal identity, facility scope, and notification preferences'
             : 'Manage your Sakthi Auto MCMS display identity, plant details, and portal preferences'
         }
       />
@@ -312,7 +312,7 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
               </div>
               <div className="min-w-0">
                 <h3 className="text-sm font-bold text-[#222222]">
-                  {isCompany ? 'Company Profile Details' : 'Personal & Work Profile'}
+                  {isCompany ? 'Customer Profile Details' : 'Personal & Work Profile'}
                 </h3>
               </div>
             </div>
@@ -322,7 +322,7 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label htmlFor="profile-full-name" className="field-label">
-                  {isCompany ? 'Company Name *' : 'Full Name *'}
+                  {isCompany ? 'Customer Name *' : 'Full Name *'}
                 </label>
                 <input
                   id="profile-full-name"
@@ -333,7 +333,7 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
                     setName(e.target.value);
                     clearProfileError('name');
                   }}
-                  placeholder={isCompany ? 'Enter company name' : 'Enter your full name'}
+                  placeholder={isCompany ? 'Enter customer name' : 'Enter your full name'}
                   className={`field-input ${profileErrors.name ? 'border-[#DC2626]' : ''}`}
                 />
                 {profileErrors.name && (
@@ -345,7 +345,7 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
 
               <div>
                 <label htmlFor="profile-email" className="field-label">
-                  {isCompany ? 'Company Contact Email *' : 'Work Email Address *'}
+                  {isCompany ? 'Customer Contact Email *' : 'Work Email Address *'}
                 </label>
                 <input
                   id="profile-email"
@@ -368,7 +368,7 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
 
               <div>
                 <label htmlFor="profile-phone" className="field-label">
-                  {isCompany ? 'Company Phone / Contact' : 'Phone / Mobile Number'}
+                  {isCompany ? 'Customer Phone / Contact' : 'Phone / Mobile Number'}
                 </label>
                 <input
                   id="profile-phone"
@@ -383,7 +383,7 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
               <div>
                 <label htmlFor="profile-initials" className="field-label">
                   {isCompany
-                    ? 'Company Monogram Initials (up to 3 chars)'
+                    ? 'Customer Monogram Initials (up to 3 chars)'
                     : 'Avatar Monogram Initials (up to 3 chars)'}
                 </label>
                 <input
@@ -416,7 +416,7 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
                   }}
                   placeholder={
                     isCompany
-                      ? 'e.g., Commercial Vehicles — Company Portal'
+                      ? 'e.g., Commercial Vehicles — Customer Portal'
                       : 'e.g., Senior Process Engineer'
                   }
                   className={`field-input ${profileErrors.title ? 'border-[#DC2626]' : ''}`}
@@ -471,7 +471,7 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
 
               <div>
                 <label htmlFor="profile-location" className="field-label">
-                  {isCompany ? 'Company Location / Plant' : 'Plant / Office Location'}
+                  {isCompany ? 'Customer Location / Plant' : 'Plant / Office Location'}
                 </label>
                 <input
                   id="profile-location"
@@ -488,7 +488,7 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
 
             <div>
               <label htmlFor="profile-bio" className="field-label">
-                {isCompany ? 'Company Notes & Supply Scope' : 'Role Scope & Engineering Notes'}
+                {isCompany ? 'Customer Notes & Supply Scope' : 'Role Scope & Engineering Notes'}
               </label>
               <textarea
                 id="profile-bio"
@@ -653,7 +653,7 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
             <dl className="divide-y divide-[#E5E7EB] text-xs">
               <div className="px-6 py-4 flex items-center justify-between gap-4">
                 <dt className="text-[#606770]">
-                  {isCompany ? 'Company Login ID' : 'Employee ID'}
+                  {isCompany ? 'Customer Login ID' : 'Employee ID'}
                 </dt>
                 <dd className="font-mono font-bold text-[#222222]">{user.employeeId}</dd>
               </div>
@@ -676,7 +676,7 @@ export function ProfilePage({ user, onUpdateProfile, onChangePassword }: Profile
               <div className="px-6 py-4 flex items-center justify-between gap-4">
                 <dt className="text-[#606770] inline-flex items-center gap-2">
                   <Building2 className="w-4 h-4 text-[#606770]" />
-                  <span>{user.role === 'COMPANY' ? 'Customer Company' : 'Organization'}</span>
+                  <span>{user.role === 'COMPANY' ? 'Customer' : 'Organization'}</span>
                 </dt>
                 <dd className="font-semibold text-[#222222] text-right truncate max-w-[180px]">
                   {user.companyName || 'Sakthi Auto Component Limited'}

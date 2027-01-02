@@ -105,7 +105,7 @@ const NAV_ITEMS: NavItemConfig[] = [
   },
   {
     key: 'company-login',
-    label: 'Company Login',
+    label: 'Customer Login',
     icon: KeyRound,
     roles: ['COMPANY'],
     group: 'Core',
@@ -133,7 +133,7 @@ const NAV_ITEMS: NavItemConfig[] = [
   },
   {
     key: 'companies',
-    label: 'Companies',
+    label: 'Customers',
     icon: Landmark,
     roles: ['ADMIN'],
     group: 'Administration',
@@ -575,17 +575,51 @@ export function AppShell({
             </AppTooltip>
             <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 min-w-0 flex-1">
               {breadcrumbs.length > 1 &&
-                breadcrumbs.slice(0, -1).map((crumb, idx) => (
-                  <React.Fragment key={`${crumb}-${idx}`}>
-                    <span className="text-[13px] leading-5 font-medium text-[#606770] whitespace-nowrap shrink-0 hidden sm:inline">
-                      {crumb}
-                    </span>
-                    <ChevronRight
-                      className="w-3.5 h-3.5 text-[#9CA3AF] shrink-0 hidden sm:inline"
-                      aria-hidden="true"
-                    />
-                  </React.Fragment>
-                ))}
+                breadcrumbs.slice(0, -1).map((crumb, idx) => {
+                  const normalized = crumb.trim().toLowerCase();
+                  const matchedItem = NAV_ITEMS.find(
+                    (item) => item.label.toLowerCase() === normalized,
+                  );
+                  const fallbackMap: Record<string, NavSectionKey> = {
+                    dashboard: 'dashboard',
+                    home: 'dashboard',
+                    'change requests': 'pcrfs',
+                    pcrfs: 'pcrfs',
+                    'new change request': 'create-pcrf',
+                    'approval center': 'approvals',
+                    approvals: 'approvals',
+                    'document center': 'documents',
+                    documents: 'documents',
+                    companies: 'companies',
+                    customers: 'companies',
+                    'users & roles': 'users',
+                    users: 'users',
+                    departments: 'departments',
+                    'quality forms': 'forms-hub',
+                    notifications: 'notifications',
+                    'audit logs': 'audit-logs',
+                    'my profile': 'profile',
+                    'my tasks': 'tasks',
+                  };
+                  const targetNav: NavSectionKey =
+                    matchedItem?.key || fallbackMap[normalized] || 'dashboard';
+
+                  return (
+                    <React.Fragment key={`${crumb}-${idx}`}>
+                      <button
+                        type="button"
+                        onClick={() => onSelectNav(targetNav)}
+                        className="text-[13px] leading-5 font-medium text-[#52525B] hover:text-[#111113] hover:underline underline-offset-2 whitespace-nowrap shrink-0 hidden sm:inline cursor-pointer transition-colors"
+                      >
+                        {crumb}
+                      </button>
+                      <ChevronRight
+                        className="w-3.5 h-3.5 text-[#9CA3AF] shrink-0 hidden sm:inline"
+                        aria-hidden="true"
+                      />
+                    </React.Fragment>
+                  );
+                })}
               <AppTooltip
                 content={pageTitle}
                 side="bottom"

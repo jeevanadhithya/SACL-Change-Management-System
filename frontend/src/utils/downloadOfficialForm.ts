@@ -146,8 +146,9 @@ export async function downloadOfficialFormDocument({
       const pageWidthMm = sheetIsLandscape ? 297 : 210;
       const pageHeightMm = sheetIsLandscape ? 210 : 297;
 
-      const sheetWidth = Math.max(sheet.scrollWidth, sheet.offsetWidth, 1);
-      const sheetHeight = Math.max(sheet.scrollHeight, sheet.offsetHeight, 1);
+      const rect = sheet.getBoundingClientRect();
+      const sheetWidth = Math.max(Math.ceil(rect.width), sheet.scrollWidth, sheet.offsetWidth, 1);
+      const sheetHeight = Math.max(Math.ceil(rect.height), sheet.scrollHeight, sheet.offsetHeight, 1);
 
       const canvas = await html2canvas(sheet, {
         scale: 2,
@@ -177,8 +178,10 @@ export async function downloadOfficialFormDocument({
       };
 
       const naturalHeightMm = (canvas.height * pageWidthMm) / canvas.width;
+      const isSinglePageSheet =
+        sheetNodes.length > 0 || ['form1', 'form2', 'form3', 'form6', 'form7'].includes(formKey);
 
-      if (naturalHeightMm <= pageHeightMm * 1.12) {
+      if (isSinglePageSheet || naturalHeightMm <= pageHeightMm * 1.15) {
         pdf = addPdfPage(pdf);
         const ratio = Math.min(pageWidthMm / canvas.width, pageHeightMm / canvas.height);
         const drawWidthMm = canvas.width * ratio;

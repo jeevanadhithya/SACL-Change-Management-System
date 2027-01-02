@@ -360,7 +360,7 @@ export function CompanyPartsPage({
                       compact
                       icon={Package}
                       title={`No manufactured components for ${companyCode}`}
-                      description="Manufactured parts linked to this company will be listed here."
+                      description="Manufactured parts linked to this customer will be listed here."
                     />
                   </td>
                 </tr>
@@ -411,7 +411,7 @@ export function CompanyLoginPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Company Login"
+        title="Customer Login"
         subtitle={`Registered organization details and portal login credentials for ${companyName}`}
       />
 
@@ -457,7 +457,7 @@ export function CompanyLoginPage({
               <KeyRound className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-[15px] font-bold text-[#222222]">Company Portal Account</h3>
+              <h3 className="text-[15px] font-bold text-[#222222]">Customer Portal Account</h3>
               <p className="text-xs text-[#606770]">
                 Single dedicated view-only portal login assigned to {companyName.replace(/\.+$/, '')}.
               </p>
@@ -470,7 +470,7 @@ export function CompanyLoginPage({
             <thead>
               <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold text-[#606770] uppercase tracking-wider">
                 <th className="h-10 px-6">Login ID</th>
-                <th className="h-10 px-4">Company Display Name &amp; Email</th>
+                <th className="h-10 px-4">Customer Display Name &amp; Email</th>
                 <th className="h-10 px-4">Role</th>
                 <th className="h-10 px-4">Division / Unit</th>
                 <th className="h-10 px-6">Status</th>

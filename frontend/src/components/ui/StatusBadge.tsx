@@ -72,7 +72,7 @@ export function RoleDisplayLabel(role: string): string {
       return 'Initiator (Process Owner)';
     case 'COMPANY':
     case 'COMPANY_USER':
-      return 'Company';
+      return 'Customer';
     case 'CFT':
       return 'CFT Team';
     case 'CFT_LEADER':

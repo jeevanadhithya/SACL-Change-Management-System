@@ -4,8 +4,19 @@ import { getActiveRiskRows } from '../../utils/workflow';
 
 function Box({ checked }: { checked: boolean }) {
   return (
-    <span className="inline-flex items-center justify-center w-3.5 h-3.5 border border-black bg-white text-[10px] font-bold leading-none mr-1 align-middle shrink-0">
-      {checked ? '✓' : ''}
+    <span className="inline-flex items-center justify-center w-3.5 h-3.5 border border-black bg-white mr-1.5 align-middle shrink-0">
+      {checked ? (
+        <svg viewBox="0 0 12 12" className="w-2.5 h-2.5" aria-hidden="true">
+          <path
+            d="M2 6.2L4.8 9L10 3"
+            fill="none"
+            stroke="#111111"
+            strokeWidth="1.9"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      ) : null}
     </span>
   );
 }
@@ -154,16 +165,16 @@ export function PrintForm1PCRF({
   const isDense = rowCount >= 8 || totalChars >= 1500;
   const densityClass = isDense ? ' official-table-compact' : '';
   const rowMinHeightClass = isBlankTemplate
-    ? 'min-h-[120px]'
+    ? 'min-h-[140px]'
     : rowCount <= 2 && totalChars < 700
-      ? 'min-h-[115px]'
+      ? 'min-h-[130px]'
       : rowCount <= 4 && totalChars < 1000
-        ? 'min-h-[60px]'
+        ? 'min-h-[70px]'
         : '';
   const boxMinHeightClass = isBlankTemplate
-    ? 'min-h-[110px]'
+    ? 'min-h-[115px]'
     : rowCount <= 4 && totalChars < 750
-      ? 'min-h-[95px]'
+      ? 'min-h-[100px]'
       : '';
 
   return (
@@ -175,37 +186,37 @@ export function PrintForm1PCRF({
         {/* Requisition Metadata Table */}
         <table className={`official-paper-table${densityClass} table-fixed`}>
           <colgroup>
+            <col style={{ width: '15%' }} />
             <col style={{ width: '16%' }} />
-            <col style={{ width: '16%' }} />
-            <col style={{ width: '23%' }} />
-            <col style={{ width: '17%' }} />
-            <col style={{ width: '11%' }} />
+            <col style={{ width: '21%' }} />
+            <col style={{ width: '21%' }} />
+            <col style={{ width: '10%' }} />
             <col style={{ width: '17%' }} />
           </colgroup>
           <tbody>
             <tr>
-              <td className="font-bold align-middle whitespace-nowrap">REQUISITION BY :</td>
-              <td className="align-middle break-words">{f.requisitionBy}</td>
-              <td className="font-bold align-middle whitespace-nowrap">REQUISITIONER SIGN :</td>
-              <td className="align-middle break-words">{f.requisitionerSign}</td>
-              <td className="font-bold align-middle whitespace-nowrap">PCRF NO. :</td>
-              <td className="font-bold align-middle break-words">{f.pcrfNo}</td>
+              <td className="font-bold align-middle">REQUISITION BY :</td>
+              <td className="align-middle">{f.requisitionBy}</td>
+              <td className="font-bold align-middle">REQUISITIONER SIGN :</td>
+              <td className="align-middle">{f.requisitionerSign}</td>
+              <td className="font-bold align-middle">PCRF NO. :</td>
+              <td className="font-bold align-middle">{f.pcrfNo}</td>
             </tr>
             <tr>
-              <td className="font-bold align-middle whitespace-nowrap">DEPARTMENT :</td>
-              <td className="align-middle break-words">{f.department}</td>
-              <td className="font-bold align-middle whitespace-nowrap">REQUISITIONER HOD SIGN :</td>
-              <td className="align-middle break-words">{f.requisitionerHodSign}</td>
-              <td className="font-bold align-middle whitespace-nowrap">DATE :</td>
+              <td className="font-bold align-middle">DEPARTMENT :</td>
+              <td className="align-middle">{f.department}</td>
+              <td className="font-bold align-middle">REQUISITIONER HOD SIGN :</td>
+              <td className="align-middle">{f.requisitionerHodSign}</td>
+              <td className="font-bold align-middle">DATE :</td>
               <td className="align-middle">{f.date}</td>
             </tr>
             <tr>
-              <td className="font-bold align-middle whitespace-nowrap">CUSTOMER :</td>
-              <td className="align-middle break-words">{f.customer}</td>
-              <td className="font-bold align-middle whitespace-nowrap">PART NAME :</td>
-              <td className="align-middle break-words">{f.partName}</td>
-              <td className="font-bold align-middle whitespace-nowrap">PART NO. :</td>
-              <td className="align-middle break-words">{f.partNo}</td>
+              <td className="font-bold align-middle">CUSTOMER :</td>
+              <td className="align-middle">{f.customer}</td>
+              <td className="font-bold align-middle">PART NAME :</td>
+              <td className="align-middle">{f.partName}</td>
+              <td className="font-bold align-middle">PART NO. :</td>
+              <td className="align-middle">{f.partNo}</td>
             </tr>
             <tr>
               <td className="font-bold align-middle">CLASSIFICATION</td>
@@ -252,56 +263,20 @@ export function PrintForm1PCRF({
                 </td>
               </tr>
             ) : (
-              partRows.map((row, rowIdx) => (
+              partRows.map((row) => (
                 <tr key={row.id}>
-                  <td className="align-top whitespace-pre-wrap break-words leading-snug py-1.5">
+                  <td className="align-top whitespace-pre-wrap leading-relaxed py-2">
                     <div className={rowMinHeightClass}>
                       {row.particulars === 'Any Other' && row.customParticular
                         ? `Any Other: ${row.customParticular}`
                         : row.particulars}
                     </div>
                   </td>
-                  <td className="align-top whitespace-pre-wrap break-words leading-snug py-1.5">
+                  <td className="align-top whitespace-pre-wrap leading-relaxed py-2">
                     <div className={rowMinHeightClass}>{row.currentStatus}</div>
                   </td>
-                  <td className="align-top whitespace-pre-wrap break-words leading-snug py-1.5">
-                    <div className={`${rowMinHeightClass} flex justify-between gap-2`}>
-                      <div className="whitespace-pre-wrap break-words flex-1">
-                        {row.changeRequired}
-                      </div>
-                      {rowIdx === 0 && (
-                        <div className="shrink-0 flex flex-col gap-1 text-[9px] font-bold pl-1.5 border-l border-black/15">
-                          <span className="inline-flex items-center justify-between gap-1">
-                            <span>F</span>
-                            <Box
-                              checked={
-                                !isBlankTemplate &&
-                                (row.targetFacility === 'F' || f.facilityScope === 'Foundry')
-                              }
-                            />
-                          </span>
-                          <span className="inline-flex items-center justify-between gap-1">
-                            <span>M</span>
-                            <Box
-                              checked={
-                                !isBlankTemplate &&
-                                (row.targetFacility === 'M' || f.facilityScope === 'Machine Shop')
-                              }
-                            />
-                          </span>
-                          <span className="inline-flex items-center justify-between gap-1">
-                            <span>F&amp;M</span>
-                            <Box
-                              checked={
-                                !isBlankTemplate &&
-                                (row.targetFacility === 'F&M' ||
-                                  f.facilityScope === 'Foundry & Machine Shop')
-                              }
-                            />
-                          </span>
-                        </div>
-                      )}
-                    </div>
+                  <td className="align-top whitespace-pre-wrap leading-relaxed py-2">
+                    <div className={rowMinHeightClass}>{row.changeRequired}</div>
                   </td>
                 </tr>
               ))
@@ -536,7 +511,7 @@ export function PrintForm1PCRF({
           </tbody>
         </table>
 
-        {/* CUSTOMER COMMUNICATION DETAIL (Fills remaining bottom space per PDF Page 1) */}
+        {/* CUSTOMER COMMUNICATION DETAIL */}
         <table className={`official-paper-table${densityClass} official-table-fill table-fixed`}>
           <tbody>
             <tr className="official-shade-bar">
@@ -545,13 +520,13 @@ export function PrintForm1PCRF({
               </td>
             </tr>
             <tr className="h-full">
-              <td className="bg-white align-top py-2 h-full">
-                <div className={`flex flex-col justify-between h-full ${isBlankTemplate ? 'min-h-[90px]' : 'min-h-[80px]'}`}>
-                  <div className="whitespace-pre-wrap break-words leading-snug">
+              <td className="bg-white align-top py-3 h-full">
+                <div className="flex flex-col justify-between h-full min-h-[80px]">
+                  <div className="whitespace-pre-wrap leading-relaxed">
                     {f.customerCommunicationDetail}
                   </div>
                   {!isBlankTemplate && (
-                    <div className={`${f.customerCommunicationDetail ? 'mt-2 pt-1.5 ' : ''}text-[10px] font-semibold flex justify-between gap-4`}>
+                    <div className="mt-4 text-[10px] font-semibold flex flex-wrap justify-between gap-4">
                       <span>
                         Change Reflection in SOP:{' '}
                         {f.changeReflectionInSOP ? `Yes (${f.sopDocumentRef})` : 'No'}
@@ -719,7 +694,7 @@ export function PrintForm2Feasibility({
         </table>
 
         {/* Requirements Grid */}
-        <table className={`official-paper-table ${reqTableDensity} table-fixed`.trim()}>
+        <table className={`official-paper-table ${reqTableDensity} official-table-fill table-fixed`.trim()}>
           <colgroup>
             <col style={{ width: '26%' }} />
             <col style={{ width: '54%' }} />
@@ -777,10 +752,7 @@ export function PrintForm2Feasibility({
           </tbody>
         </table>
 
-        {/* Continuous vertical column dividers filling remaining space before footer block */}
-        <OfficialGridFiller colWidths={['26%', '54%', '20%']} />
-
-        {/* Additional Resource, Conclusion, Signatures & Comments anchored to bottom of A4 sheet */}
+        {/* Additional Resource, Conclusion, Signatures & Comments */}
         <table className="official-paper-table official-table-compact official-table-footer-separated table-fixed">
           <colgroup>
             <col style={{ width: '25%' }} />
@@ -961,7 +933,7 @@ export function PrintForm3RiskAnalysis({
           </tbody>
         </table>
 
-        <table className={`official-paper-table ${riskTableDensity} table-fixed`.trim()}>
+        <table className={`official-paper-table ${riskTableDensity} official-table-fill table-fixed`.trim()}>
           <colgroup>
             {riskColWidths.map((w, idx) => (
               <col key={idx} style={{ width: w }} />
@@ -1032,9 +1004,6 @@ export function PrintForm3RiskAnalysis({
             )}
           </tbody>
         </table>
-
-        {/* Extend risk table column grid seamlessly down to footer block */}
-        <OfficialGridFiller colWidths={riskColWidths} />
 
         <table className="official-paper-table official-table-compact official-table-footer-separated table-fixed">
           <colgroup>
@@ -1671,7 +1640,7 @@ export function PrintForm5Checklist({
                 </table>
               )}
 
-              <table className="official-paper-table official-table-compact table-fixed">
+              <table className="official-paper-table official-table-compact official-table-fill table-fixed">
                 <colgroup>
                   {checklistColWidths.map((w, idx) => (
                     <col key={idx} style={{ width: w }} />
@@ -1752,9 +1721,7 @@ export function PrintForm5Checklist({
                 </tbody>
               </table>
 
-              <OfficialGridFiller colWidths={checklistColWidths} />
-
-              {/* Final Page Footer Block — anchored to bottom of A4 Landscape sheet */}
+              {/* Final Page Footer Block */}
               {pg.showFooter && (
                 <table className="official-paper-table official-table-compact official-table-footer-separated table-fixed">
                   <colgroup>
@@ -1829,7 +1796,7 @@ export function PrintForm5Checklist({
                       </td>
                     </tr>
                     <tr className="bg-white">
-                      <td className="font-bold bg-white align-middle">
+                      <td className="font-bold bg-white align-middle py-2.5">
                         <div>PREPARED AND SIGNED BY</div>
                         <div className="mt-1">CFT CORE TEAM :</div>
                         <div className="mt-1">
@@ -1837,7 +1804,7 @@ export function PrintForm5Checklist({
                         </div>
                       </td>
                       {coreSignOffs.map((s, idx) => (
-                        <td key={idx} className="bg-white align-middle break-words">
+                        <td key={idx} className="bg-white align-middle py-2.5">
                           <div>
                             <strong>SIGN :</strong> {s.sign}
                           </div>
@@ -1990,7 +1957,7 @@ export function PrintForm6PTR({
         </table>
 
         {/* PTR 1 / 2 / 3 Table — pure white matching PDF Page 9 */}
-        <table className={`official-paper-table ${ptrTableDensity} table-fixed`}>
+        <table className={`official-paper-table ${ptrTableDensity} official-table-fill table-fixed`}>
           <colgroup>
             <col style={{ width: '7%' }} />
             <col style={{ width: '45%' }} />
@@ -2127,15 +2094,13 @@ export function PrintForm6PTR({
           </tbody>
         </table>
 
-        <div className="flex-1 bg-white min-h-0" />
-
         <table className={`official-paper-table ${ptrTableDensity} official-table-footer-separated table-fixed`}>
           <colgroup>
-            <col style={{ width: '26%' }} />
-            <col style={{ width: '26%' }} />
-            <col style={{ width: '16%' }} />
-            <col style={{ width: '16%' }} />
-            <col style={{ width: '16%' }} />
+            <col style={{ width: '22%' }} />
+            <col style={{ width: '21%' }} />
+            <col style={{ width: '19%' }} />
+            <col style={{ width: '19%' }} />
+            <col style={{ width: '19%' }} />
           </colgroup>
           <thead>
             <tr className="text-center bg-white">
@@ -2261,7 +2226,7 @@ export function PrintForm7PPAP({
           }
         />
 
-        <table className={`official-paper-table${ppapTableDensity} table-fixed`}>
+        <table className={`official-paper-table${ppapTableDensity} official-table-fill table-fixed`}>
           <colgroup>
             <col style={{ width: '24%' }} />
             <col style={{ width: '40%' }} />
@@ -2454,8 +2419,6 @@ export function PrintForm7PPAP({
             </tr>
           </tbody>
         </table>
-
-        <div className="flex-1 bg-white min-h-0" />
 
         {/* Approved By Core Team — PURE WHITE 4-column box anchored at bottom of A4 sheet */}
         <table className={`official-paper-table${ppapTableDensity} official-table-footer-separated table-fixed`}>

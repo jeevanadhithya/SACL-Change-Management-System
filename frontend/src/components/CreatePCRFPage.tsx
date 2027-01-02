@@ -382,7 +382,7 @@ export function CreatePCRFPage({
     }
 
     const nextErrors: ValidationErrors = {};
-    if (!customer.trim()) nextErrors.customer = 'Customer company is required.';
+    if (!customer.trim()) nextErrors.customer = 'Customer is required.';
     if (!partName.trim()) nextErrors.partName = 'Part name is required.';
     if (!partNo.trim()) nextErrors.partNo = 'Part number is required.';
     const hasInvalidRow = particularsRows.some((row) => {
@@ -475,21 +475,10 @@ export function CreatePCRFPage({
 
       {/* Full-Width Requisition Workspace */}
       <form onSubmit={handleSubmit} noValidate className="space-y-6">
-        {/* Top Horizontal Card: Progress Tracker / Approval Routing */}
-        <div className="surface-card p-6 space-y-3">
+        {/* Top Horizontal Card: 9-Step Workflow Progress Tracker (matches ChangeRequestDetails) */}
+        <div className="surface-card p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-2">
-                <Clock className="w-4 h-4 text-[#F28C00]" />
-                <h3 className="text-[14px] font-bold text-[#222222]">
-                  Progress Tracker — Approval Routing
-                </h3>
-              </div>
-              <span className="text-xs text-[#606770]">
-                Current: <strong className="text-[#D97706]">Initiator Entry</strong> · Next on Submit:{' '}
-                <strong className="text-[#222222]">{forwardedTo}</strong>
-              </span>
-            </div>
+            <h3 className="text-[14px] font-bold text-[#111113]">Progress Tracker</h3>
             <div className="flex flex-wrap items-center gap-4 text-xs text-[#52525B]">
               <span className="inline-flex items-center gap-1.5 font-medium">
                 <span className="w-2.5 h-2.5 rounded-full bg-[#16A34A]" />
@@ -506,75 +495,57 @@ export function CreatePCRFPage({
             </div>
           </div>
 
-          <ol className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <ol className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-9 gap-2.5">
             {[
-              {
-                step: 1,
-                state: 'current' as const,
-                title: '1. Initiator (Form 1)',
-                detail: `${user.name} · submitted on creation`,
-              },
-              {
-                step: 2,
-                state: 'upcoming' as const,
-                title:
-                  facilityScope === 'Foundry'
-                    ? '2. Foundry CFT Leader'
-                    : facilityScope === 'Machine Shop'
-                      ? '2. Machine Shop CFT Leader'
-                      : '2. Division CFT Leaders',
-                detail: 'Next · Printable approval (CFT Team notified)',
-              },
-              {
-                step: 3,
-                state: 'upcoming' as const,
-                title: '3. CFT Team (Forms 2–7)',
-                detail: 'Collaborative CFT meeting entry & submit',
-              },
-              {
-                step: 4,
-                state: 'upcoming' as const,
-                title: '4. CFT Leader (Forms 2–7)',
-                detail: 'Printable review, edit & approval',
-              },
-              {
-                step: 5,
-                state: 'upcoming' as const,
-                title: '5. Plant Head Approval',
-                detail: 'Final sign-off after Forms 1–7',
-              },
-            ].map((item) => (
+              { code: '01', label: 'Initiation', status: 'Initiator Entry', isCurrent: true },
+              { code: '02', label: 'Feasibility', status: 'Pending', isCurrent: false },
+              { code: '03', label: 'Risk Analysis', status: 'Pending', isCurrent: false },
+              { code: '04', label: 'Change Tracking', status: 'Pending', isCurrent: false },
+              { code: '05', label: 'Timing Plan', status: 'Pending', isCurrent: false },
+              { code: '06', label: 'PTR', status: 'Pending', isCurrent: false },
+              { code: '07', label: 'PPAP', status: 'Pending', isCurrent: false },
+              { code: 'C1', label: 'SOPs & Controls', status: 'Pending', isCurrent: false },
+              { code: 'C2', label: 'Plant Head', status: 'Pending', isCurrent: false },
+            ].map((item, idx, arr) => (
               <li
-                key={item.step}
-                className={`flex items-start gap-2.5 p-3 rounded-lg border ${
-                  item.state === 'current'
+                key={item.code}
+                className={`p-3 rounded-lg border flex flex-col gap-2 min-w-0 ${
+                  item.isCurrent
                     ? 'bg-[#FFF7ED] border-2 border-[#F28C00]'
-                    : 'bg-[#F8F9FA] border-[#E5E7EB]'
+                    : 'bg-white border-[#E4E4E7]'
                 }`}
               >
-                <span
-                  className={`w-5 h-5 rounded-full text-[11px] font-mono font-bold flex items-center justify-center shrink-0 mt-0.5 ${
-                    item.state === 'current'
-                      ? 'bg-[#F28C00] text-white'
-                      : 'bg-[#E2E8F0] text-[#475569]'
-                  }`}
-                >
-                  {item.step}
-                </span>
-                <div className="min-w-0">
-                  <p
-                    className={`text-xs font-semibold leading-4 truncate ${
-                      item.state === 'current' ? 'text-[#B45309]' : 'text-[#222222]'
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`w-7 h-7 rounded-full text-[11px] font-mono font-bold flex items-center justify-center shrink-0 ${
+                      item.isCurrent
+                        ? 'bg-[#F28C00] text-white'
+                        : 'bg-[#F1F5F9] text-[#64748B]'
                     }`}
                   >
-                    {item.title}
+                    {item.code}
+                  </span>
+                  {idx < arr.length - 1 && (
+                    <span
+                      aria-hidden="true"
+                      className="h-0.5 flex-1 rounded-full bg-[#E2E8F0]"
+                    />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <p
+                    className={`text-xs font-bold leading-4 truncate ${
+                      item.isCurrent ? 'text-[#B45309]' : 'text-[#111113]'
+                    }`}
+                  >
+                    {item.label}
                   </p>
                   <p
                     className={`text-[11px] mt-0.5 leading-4 truncate ${
-                      item.state === 'current' ? 'text-[#D97706]' : 'text-[#606770]'
+                      item.isCurrent ? 'text-[#D97706] font-medium' : 'text-[#64748B]'
                     }`}
                   >
-                    {item.detail}
+                    {item.status}
                   </p>
                 </div>
               </li>
@@ -649,7 +620,7 @@ export function CreatePCRFPage({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label htmlFor="pcrf-company" className="field-label">
-                  Customer Company
+                  Customer
                 </label>
                 <Select
                   id="pcrf-company"
@@ -660,8 +631,8 @@ export function CreatePCRFPage({
                 >
                   <option value="">
                     {companies.length === 0
-                      ? 'No customer companies registered yet'
-                      : 'Select customer company'}
+                      ? 'No customers registered yet'
+                      : 'Select customer'}
                   </option>
                   {companies.map((comp) => (
                     <option key={comp.id} value={comp.id}>
@@ -688,7 +659,7 @@ export function CreatePCRFPage({
                       clearFieldError('customer');
                     }
                   }}
-                  placeholder="Customer company name"
+                  placeholder="Customer name"
                   className={`field-input ${
                     isLockedCompanyUser ? 'bg-[#F5F6F7] cursor-not-allowed' : ''
                   } ${errors.customer ? '!border-[#DC2626] ring-2 ring-[#DC2626]/15' : ''}`}
@@ -799,37 +770,6 @@ export function CreatePCRFPage({
                     <span>{errors.partNo}</span>
                   </p>
                 )}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label htmlFor="pcrf-priority" className="field-label">
-                  Priority
-                </label>
-                <Select
-                  id="pcrf-priority"
-                  value={priority}
-                  onChange={(e) => setPriority(e.target.value as 'Critical' | 'High' | 'Normal')}
-                  className="field-input"
-                >
-                  <option value="Normal">Normal</option>
-                  <option value="High">High</option>
-                  <option value="Critical">Critical</option>
-                </Select>
-              </div>
-
-              <div>
-                <label htmlFor="pcrf-due-date" className="field-label">
-                  Target Due Date
-                </label>
-                <input
-                  id="pcrf-due-date"
-                  type="date"
-                  value={dueDate}
-                  onChange={(e) => setDueDate(e.target.value)}
-                  className="field-input font-mono tabular-nums"
-                />
               </div>
             </div>
           </section>

@@ -842,8 +842,8 @@ export function ChangeRequestDetails({
           </div>
         </div>
 
-        {/* 4 Clean Key-Value Tiles for Instant Reading */}
-        <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg p-3.5">
+        {/* 5 Clean Key-Value Tiles for Instant Reading */}
+        <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg p-3.5">
           <div className="min-w-0">
             <dt className="text-xs font-medium text-[#52525B]">Part / Component</dt>
             <dd className="text-[13.5px] font-bold text-[#111113] mt-0.5 leading-snug">
@@ -869,6 +869,16 @@ export function ChangeRequestDetails({
             <dt className="text-xs font-medium text-[#52525B]">Requested By</dt>
             <dd className="text-[13.5px] font-bold text-[#111113] mt-0.5 leading-snug">
               {record.createdBy}
+            </dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-xs font-medium text-[#52525B]">Initiation Date</dt>
+            <dd className="text-[13.5px] font-bold font-mono tabular-nums text-[#111113] mt-0.5 leading-snug">
+              {(() => {
+                const raw = (record.form1.date || record.createdAt?.slice(0, 10) || '').trim();
+                const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw);
+                return m ? `${m[3]}-${m[2]}-${m[1]}` : raw || '—';
+              })()}
             </dd>
           </div>
         </dl>
@@ -900,6 +910,27 @@ export function ChangeRequestDetails({
               const display = getStageDisplayMeta(meta.key);
               const stageReachable = isStageVisible(meta.key);
               const targetTab = stageToTabMap[meta.key] || 'overview';
+              const wfStage = (record.workflow || []).find((w) => w.key === meta.key);
+              const wfDate = wfStage?.updatedAt?.slice(0, 10);
+              const stageDateMap: Record<string, string | undefined> = {
+                PCRF: record.form1.date || record.createdAt?.slice(0, 10),
+                FEASIBILITY: record.form2.date || wfDate || record.form1.date,
+                RISK_ANALYSIS: record.form3.date || wfDate || record.form1.date,
+                CHANGE_TRACKING: record.form5.actualImplementationDate || wfDate || record.form1.date,
+                TIMING_PLAN: record.form4.preparedDate || wfDate || record.form1.date,
+                PTR: record.form6.date || record.form6.requestDate || wfDate || record.form1.date,
+                PPAP: record.form7.date || record.form7.requestDate || wfDate || record.form1.date,
+                DOC_CONTROL: record.form5.actualImplementationDate || wfDate || record.form1.date,
+                CLOSURE: wfDate || (display.isCompleted ? record.form1.date : undefined),
+              };
+              const rawStageDate =
+                display.isCompleted || display.isCurrent ? stageDateMap[meta.key] : undefined;
+              const stageDate = (() => {
+                const raw = (rawStageDate || '').trim();
+                if (!raw) return undefined;
+                const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw);
+                return m ? `${m[3]}-${m[2]}-${m[1]}` : raw;
+              })();
               return (
                 <AppTooltip
                   key={meta.key}
@@ -961,6 +992,11 @@ export function ChangeRequestDetails({
                     <p className={`text-[11px] mt-1 font-semibold leading-tight ${display.textColor}`}>
                       {display.statusText}
                     </p>
+                    {stageDate ? (
+                      <p className="text-[10px] font-mono tabular-nums text-[#52525B] mt-1 leading-none">
+                        {stageDate}
+                      </p>
+                    ) : null}
                   </button>
                 </AppTooltip>
               );

@@ -221,10 +221,10 @@ export function CompanyViewPage({
         contactEmail: compEmail.trim(),
         active: compActive,
       });
-      notifySuccess('Company updated.');
+      notifySuccess('Customer updated.');
       setEditingCompany(false);
     } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Company update failed.');
+      notifyError(err instanceof Error ? err.message : 'Customer update failed.');
     } finally {
       setCompSaving(false);
     }
@@ -250,7 +250,7 @@ export function CompanyViewPage({
         role: 'COMPANY',
         department: newDept.trim() || company.unitName,
       });
-      notifySuccess('Company login created.');
+      notifySuccess('Customer login created.');
       setNewUsername('');
       setNewFullName('');
       setNewEmail('');
@@ -275,7 +275,7 @@ export function CompanyViewPage({
 
   async function handleSaveUserEdit(userId: string) {
     if (!editUserName.trim()) {
-      notifyError('Company display name required.');
+      notifyError('Customer display name required.');
       return;
     }
     setUserSaving(true);
@@ -443,7 +443,7 @@ export function CompanyViewPage({
         subtitle={`${company.code} · ${company.unitName} · ${company.facilityType} · ${
           company.active ? 'Active' : 'Inactive'
         }`}
-        backLabel="Back to Companies"
+        backLabel="Back to Customers"
         onBack={onBack}
         actions={
           isAdmin ? (
@@ -453,7 +453,7 @@ export function CompanyViewPage({
               className="btn-secondary whitespace-nowrap shrink-0"
             >
               <Edit3 className="w-4 h-4" />
-              <span>{editingCompany ? 'Close Editor' : 'Edit Company Details'}</span>
+              <span>{editingCompany ? 'Close Editor' : 'Edit Customer Details'}</span>
             </button>
           ) : undefined
         }
@@ -464,7 +464,7 @@ export function CompanyViewPage({
         <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#E5E7EB]">
           <div className="flex items-center gap-2">
             <Building2 className="w-4 h-4 text-[#F28C00]" />
-            <h3 className="text-sm font-bold text-[#222222]">Company Profile &amp; Plant Details</h3>
+            <h3 className="text-sm font-bold text-[#222222]">Customer Profile &amp; Plant Details</h3>
           </div>
           <div className="flex flex-wrap items-center gap-5 text-xs">
             <span className="font-semibold text-[#606770]">
@@ -493,7 +493,7 @@ export function CompanyViewPage({
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <div>
                 <label htmlFor="edit-comp-name" className="field-label">
-                  Company Name *
+                  Customer Name *
                 </label>
                 <input
                   id="edit-comp-name"
@@ -578,7 +578,7 @@ export function CompanyViewPage({
                   onChange={(e) => setCompActive(e.target.checked)}
                   className="w-4 h-4 accent-[#F28C00]"
                 />
-                <span>Company Active</span>
+                <span>Customer Active</span>
               </label>
               <div className="flex items-center gap-2">
                 <button
@@ -594,7 +594,7 @@ export function CompanyViewPage({
                   className="btn-dark hover:bg-[#F28C00]"
                 >
                   <Save className="w-4 h-4" />
-                  <span>{compSaving ? 'Saving...' : 'Save Company Details'}</span>
+                  <span>{compSaving ? 'Saving...' : 'Save Customer Details'}</span>
                 </button>
               </div>
             </div>
@@ -638,7 +638,7 @@ export function CompanyViewPage({
         {(
           [
             { key: 'all', label: 'All Sections' },
-            { key: 'users', label: 'Company Login' },
+            { key: 'users', label: 'Customer Login' },
             { key: 'parts', label: `Manufactured Parts (${companyParts.length})` },
             { key: 'pcrfs', label: `Linked PCRFs (${companyPcrfs.length})` },
           ] as const
@@ -667,7 +667,7 @@ export function CompanyViewPage({
                 <Users className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <h3 className="text-sm font-bold text-[#222222]">Company Login Account</h3>
+                <h3 className="text-sm font-bold text-[#222222]">Customer Login Account</h3>
               </div>
             </div>
 
@@ -678,7 +678,7 @@ export function CompanyViewPage({
                 className="btn-dark hover:bg-[#F28C00] shrink-0"
               >
                 <UserPlus className="w-4 h-4" />
-                <span>{showAddUser ? 'Close Form' : 'Create Company Login'}</span>
+                <span>{showAddUser ? 'Close Form' : 'Create Customer Login'}</span>
               </button>
             )}
           </div>
@@ -707,7 +707,7 @@ export function CompanyViewPage({
                 </div>
                 <div>
                   <label htmlFor="cv-new-fullname" className="field-label">
-                    Company Display Name
+                    Customer Display Name
                   </label>
                   <input
                     id="cv-new-fullname"
@@ -760,7 +760,7 @@ export function CompanyViewPage({
                     id="cv-new-role"
                     type="text"
                     readOnly
-                    value="Company"
+                    value="Customer"
                     className="field-input bg-[#F5F6F7] text-xs font-bold text-[#D97706] cursor-not-allowed"
                   />
                 </div>
@@ -826,8 +826,8 @@ export function CompanyViewPage({
                       <EmptyState
                         compact
                         icon={Users}
-                        title={`No Company Login Assigned to ${company.code}`}
-                        description='Click "Create Company Login" above to provision this customer portal account.'
+                        title={`No Customer Login Assigned to ${company.code}`}
+                        description='Click "Create Customer Login" above to provision this customer portal account.'
                       />
                     </td>
                   </tr>
@@ -929,7 +929,7 @@ export function CompanyViewPage({
                               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-end">
                                 <div>
                                   <label htmlFor={`edit-u-name-${u.id}`} className="field-label">
-                                    Company Display Name
+                                    Customer Display Name
                                   </label>
                                   <input
                                     id={`edit-u-name-${u.id}`}
@@ -959,7 +959,7 @@ export function CompanyViewPage({
                                     id={`edit-u-role-${u.id}`}
                                     type="text"
                                     readOnly
-                                    value="Company"
+                                    value="Customer"
                                     className="field-input bg-[#F5F6F7] text-xs font-bold text-[#D97706] cursor-not-allowed"
                                   />
                                 </div>
@@ -1121,7 +1121,7 @@ export function CompanyViewPage({
                   <Search className="w-4 h-4 text-[#606770] absolute left-3 top-3 pointer-events-none" />
                   <input
                     type="search"
-                    aria-label="Filter company parts"
+                    aria-label="Filter customer parts"
                     value={partSearch}
                     onChange={(e) => setPartSearch(e.target.value)}
                     placeholder="Filter parts..."
@@ -1263,7 +1263,7 @@ export function CompanyViewPage({
                 {isAdmin && availableCompanies.length > 0 && (
                   <div className="sm:col-span-2 lg:col-span-4 space-y-2">
                     <span className="field-label">
-                      Manufactured For Customer Companies (Single or Multiple)
+                      Manufactured For Customers (Single or Multiple)
                     </span>
                     <div className="flex flex-wrap gap-2">
                       {availableCompanies.map((c) => {
@@ -1536,7 +1536,7 @@ export function CompanyViewPage({
                                 {isAdmin && availableCompanies.length > 0 && (
                                   <div className="sm:col-span-2 lg:col-span-4 space-y-2">
                                     <span className="field-label">
-                                      Manufactured For Customer Companies (Single or Multiple)
+                                      Manufactured For Customers (Single or Multiple)
                                     </span>
                                     <div className="flex flex-wrap gap-2">
                                       {availableCompanies.map((c) => {
